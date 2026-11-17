@@ -2236,8 +2236,8 @@
       <h2 style="font-size:1.02rem" id="nlTit">Preciso do texto oficial</h2>
       <p class="muted" style="font-size:.82rem; line-height:1.55; margin-top:6px">A IA não tem o texto desta norma e, escrevendo de memória, poderia inventar artigos. Por isso esta aula só é feita a partir da lei de verdade: envie o arquivo e eu escrevo a aula, as questões e os cartões usando somente o que está nele.</p>
       <div class="nl-acoes">
-        <label class="btn small" style="margin:0; cursor:pointer">Enviar a lei (PDF ou TXT)
-          <input type="file" accept=".pdf,.txt,application/pdf,text/plain" style="display:none" onchange="nlArquivo(this)"></label>
+        <label class="btn small" style="margin:0; cursor:pointer">Enviar a lei (PDF, Word ou TXT)
+          <input type="file" style="display:none" onchange="nlArquivo(this)"></label>
         <button class="btn ghost small" onclick="nlMostrarColar()">Colar o texto</button>
         <a class="btn ghost small" id="nlBuscar" target="_blank" rel="noopener" style="margin:0; text-decoration:none">Procurar a lei na internet ↗</a>
       </div>
@@ -2298,10 +2298,12 @@
             <button class="btn small" style="margin:0" onclick="openLeitor()">Abrir a teoria completa no Leitor</button>
           </div>
           <p class="muted" style="font-size:.72rem; margin-top:6px">Leitura silenciosa ou em voz alta com teleprompter — a teoria vem antes da prática.</p>
+          <div id="alertasAula" class="nl-nota" style="display:none; margin-top:10px"></div>
           <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line)">
             <label class="linkbtn" style="font-size:.8rem">Quer melhorar esta aula? Envie sua apostila ou PDF deste assunto
-              <input type="file" accept=".pdf,.txt,application/pdf,text/plain" style="display:none" onchange="mtArquivo(this)"></label>
-            <p class="muted" id="mtStatus" style="font-size:.76rem; margin:6px 0 0"></p>
+              <input type="file" style="display:none" onchange="mtArquivo(this)"></label>
+            <p class="muted" style="font-size:.72rem; margin:4px 0 0">PDF com texto, Word (.docx) ou .txt, até 80 MB. Apostila grande pode: eu uso só a parte deste assunto.</p>
+            <p class="nl-nota" id="mtStatus" style="display:none; margin:8px 0 0"></p>
           </div>
         </div></div>
       </div>
@@ -3181,6 +3183,12 @@
     </div>
     <p class="muted" id="admEmailMsg" style="font-size:.76rem; margin:-6px 0 12px; line-height:1.55"></p>
     <div id="admVozMsg" style="font-size:.76rem; margin:-6px 0 12px; line-height:1.55"></div>
+
+    <div class="card" id="admQualCard" style="margin:0 0 16px; display:none">
+      <h2 style="font-size:1rem; margin-bottom:4px">Qualidade do conteúdo</h2>
+      <p class="muted" style="font-size:.76rem; margin-bottom:8px">Questões que alunos marcaram como erradas (já fora do ar) e aulas em que a conferência automática apontou frase com erro.</p>
+      <div id="admQualLista"></div>
+    </div>
 
     <div class="card" id="admPagCard" style="margin:0 0 16px; display:none">
       <h2 style="font-size:1rem; margin-bottom:8px">Pagamentos recebidos</h2>
@@ -4872,6 +4880,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(d.erro){ $('admLista').innerHTML = '<p class="muted">' + esc(d.erro) + '</p>'; return; }
       FUNIL = d.funil || null; ORIGENS = d.origens || null; admFunilRender();
       admPagamentosRender(d);
+      admQualidadeRender(d);
       var m = d.metricas;
       $('admMetricas').innerHTML =
         '<div><b class="num">' + m.alunos + '</b><span>alunos</span></div>' +
@@ -4900,7 +4909,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     teoria_ouvida: 'ouviu a teoria', voz_alta: 'leu em voz alta', recap: 'fez a revisão rápida', eco: 'usou o eco',
     viu_8_verbos: 'abriu os 8 verbos antes da hora',
     simulado_iniciado: 'começou um simulado', simulado_concluido: 'terminou um simulado',
-    app_instalado: 'instalou o app', viu_preco: 'viu a tela de preço', clicou_pagar: 'clicou para pagar',
+    app_instalado: 'instalou o app', questao_denunciada: 'marcou uma questão como errada', viu_preco: 'viu a tela de preço', clicou_pagar: 'clicou para pagar',
     material_proprio: 'enviou material próprio', norma_local: 'decidiu sobre uma lei local',
     assunto_concluido_auto: 'concluiu um assunto', flashcards_concluidos: 'treinou os cartões do assunto',
     revisao_aberta: 'abriu a revisão do dia', revisao_concluida: 'terminou a revisão do dia',
@@ -4948,6 +4957,33 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function admVersaoMostrar(){
     var el = $('admVersao');
     if(el) el.textContent = VERSAO;
+  }
+
+  /* ---------- qualidade do conteúdo ---------- */
+  var ADM_QUAL = null;
+  function admQualidadeRender(d){
+    ADM_QUAL = d;
+    var den = d.denuncias || [], al = d.alertas || [];
+    $('admQualCard').style.display = (den.length || al.length) ? 'block' : 'none';
+    var html = den.map(function(q, i){
+      return '<div style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><b>Questão denunciada</b>' + (q.vezes > 1 ? ' (' + q.vezes + ' vezes)' : '') +
+        (q.topico ? ' · ' + esc(q.topico) : '') + '<br>' + esc(String(q.enunciado).slice(0, 260)) +
+        (q.motivo ? '<br><i class="muted">Motivo: ' + esc(q.motivo) + '</i>' : '') +
+        '<br><button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'restaurar_questao\',\'' + q.chave + '\')">A questão está certa: restaurar</button></div>';
+    }).join('') + al.map(function(a){
+      return '<div style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><b>Aula com possível erro</b> · ' + esc(a.topico || '') +
+        (a.alertas || []).map(function(x){ return '<br>“' + esc(x.trecho) + '” — <i>' + esc(x.motivo) + '</i>'; }).join('') +
+        '<br><button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'refazer_aula\',\'' + a.chave + '\')">Escrever a aula de novo</button> · ' +
+        '<button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'manter_aula\',\'' + a.chave + '\')">A aula está certa: manter</button></div>';
+    }).join('');
+    $('admQualLista').innerHTML = html;
+  }
+  function admQual(acao, chave){
+    if(acao === 'refazer_aula' && !confirm('Apagar esta aula e escrever de novo na próxima abertura?')) return;
+    apiFetch('/api/admin', { acao: acao, chave: chave }).then(function(r){ return r.json(); }).then(function(x){
+      if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui agora'); return; }
+      toast('Feito ✓'); admCarregar();
+    }).catch(function(){ toast('Sem conexão'); });
   }
 
   /* ---------- pagamentos recebidos ---------- */
@@ -6610,7 +6646,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var sigla = String(a.sigla || '').trim();
     var itens = (a.itens || []).map(function(x){ return String(x || '').trim(); }).filter(Boolean);
     if(!sigla && !itens.length){
-      box.innerHTML = '<p class="muted" style="font-size:.85rem">Este assunto não rendeu mnemônico.</p>';
+      var tirado = CONT && CONT.conferencia && (CONT.conferencia.afirmacoes || []).indexOf('macete') >= 0;
+      box.innerHTML = '<p class="muted" style="font-size:.85rem">' + (tirado ? 'O macete deste assunto foi retirado: a conferência automática encontrou erro nele.' : 'Este assunto não rendeu mnemônico.') + '</p>';
       return;
     }
     var html = '<span class="sig">' + esc(sigla) + '</span>';
@@ -9051,6 +9088,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   limparVerbosTela();   // guarda como os selos vêm do HTML
   function enterLoading(){
+    CONFERINDO = false; CONFERENCIA_FALHOU = false;
     limparVerbosTela();
     limparNormaLocal();
     RESP = {};
@@ -9146,7 +9184,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function teoriaChegou(cracha, completo){
     var e = ESPERA;
     if(!e || e.cracha !== cracha) return;
-    if(completo){ e.completo = true; e.guardados = {}; prepararProxima(e.it); return; }
+    if(completo){ e.completo = true; e.guardados = {}; prepararProxima(e.it); conferirAssunto(e.it, cracha); return; }
     Object.keys(e.guardados).forEach(function(b){ juntarBloco(b, e.guardados[b]); });
     e.guardados = {};
     blocoTerminou(e);
@@ -9157,7 +9195,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(--e.faltam === 0 && CONT){
       // avisa o servidor para guardar o assunto inteiro: da próxima vez
       // que alguém abrir este tópico, ele vem pronto na hora
-      apiFetch(urlConteudo(e.it) + '&finalizar=1').catch(function(){});
+      apiFetch(urlConteudo(e.it) + '&finalizar=1').then(function(){ conferirAssunto(e.it, e.cracha); }).catch(function(){});
       CONT.parcial = false;
       prepararProxima(e.it);
     }
@@ -9344,6 +9382,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           if(c && c.resumo){
             CONT = c; CONT_DONO = cracha;
             aplicarConteudoReal(c);
+            mostrarAlertasAula(c);
             notaDaNorma(c);
             // quanto a aluna esperou a aula aparecer (o painel da gestora mostra)
             medirEspera(Date.now() - t0, !c.parcial);
@@ -9513,11 +9552,14 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function nlArquivo(inp){
     var f = inp.files && inp.files[0]; inp.value = '';
     if(!f) return;
-    $('nlStatus').textContent = 'Lendo o arquivo…';
-    nlLer(f).then(function(texto){
-      nlPost({ modo: 'texto', texto: texto, origem: f.name }, 'Enviando a lei…');
-    }).catch(function(){
-      $('nlStatus').textContent = 'Não consegui ler este arquivo. Tente colar o texto da lei.';
+    var st = $('nlStatus');
+    lerArquivo(f, null, function(m){ st.textContent = m; }).then(function(r){
+      if(r.texto.length > MAT_MAX_CHARS) throw arqErro('lei_grande');
+      nlPost({ modo: 'texto', texto: r.texto, origem: f.name }, 'Enviando a lei…');
+    }).catch(function(e){
+      var m = arqMensagem(e, f, true);
+      st.textContent = m; toast(m);
+      evento('arquivo_falhou', null, { onde: 'lei', motivo: (e && e.motivo) || 'outro', ext: extDe(f), mb: Math.round(f.size / 1048576) });
     });
   }
   // Material próprio em qualquer assunto: a aula passa a sair do arquivo da aluna.
@@ -9525,17 +9567,35 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var f = inp.files && inp.files[0], it = itemAtivo(); inp.value = '';
     if(!f || !it) return;
     if(!confirm('Melhorar a aula de "' + it.topico + '" com ' + f.name + '?\n\nA aula, as questões e o áudio deste assunto serão refeitos a partir do seu arquivo. Seus cartões e seu progresso ficam.')) return;
-    var st = $('mtStatus');
-    st.textContent = 'Lendo o arquivo…';
-    nlLer(f).then(function(texto){
-      st.textContent = 'Enviando…';
-      return apiFetch('/api/norma', { topico_id: it.topico_id, modo: 'material', texto: texto, origem: f.name });
-    }).then(function(r){ return r.json(); }).then(function(d){
-      if(!d || !d.ok){ st.textContent = (d && d.erro) || 'Não consegui usar este arquivo.'; return; }
-      st.textContent = '';
-      evento('material_proprio');
+    var st = $('mtStatus'), recortado = false;
+    var mostra = function(m){ st.textContent = m; st.style.display = m ? 'block' : 'none'; };
+    mostra('Lendo o arquivo…');
+    lerArquivo(f, it.topico, mostra).then(function(r){
+      recortado = r.recortado;
+      mostra(recortado ? 'Arquivo grande: separei as partes que falam deste assunto. Enviando…' : 'Enviando…');
+      return apiFetch('/api/norma', { topico_id: it.topico_id, modo: 'material', texto: r.texto, origem: f.name });
+    }).then(function(resp){
+      return resp.text().then(function(t){
+        var d = null; try { d = JSON.parse(t); } catch(_){}
+        if(!d && resp.status === 413) throw arqErro('envio_grande');
+        if(!d) throw arqErro('servidor');
+        return d;
+      });
+    }).then(function(d){
+      if(!d || !d.ok){
+        var m = (d && d.erro) || 'Não consegui usar este arquivo.';
+        mostra(m); toast(m);
+        evento('arquivo_falhou', null, { onde: 'material', motivo: 'recusado', erro: m.slice(0, 80), ext: extDe(f), mb: Math.round(f.size / 1048576) });
+        return;
+      }
+      mostra('');
+      evento('material_proprio', null, { ext: extDe(f), mb: Math.round(f.size / 1048576), recortado: recortado });
       FEITOS = {}; CONT = null; enterLoading(); carregarReal();
-    }).catch(function(){ st.textContent = 'Não consegui ler este arquivo. Se for digitalizado (uma foto), envie um PDF com texto selecionável.'; });
+    }).catch(function(e){
+      var m = arqMensagem(e, f, false);
+      mostra(m); toast(m);
+      evento('arquivo_falhou', null, { onde: 'material', motivo: (e && e.motivo) || 'outro', ext: extDe(f), mb: Math.round(f.size / 1048576) });
+    });
   }
   function mtVoltar(){
     var it = itemAtivo(); if(!it) return;
@@ -9545,19 +9605,160 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       FEITOS = {}; CONT = null; enterLoading(); carregarReal();
     }).catch(function(){ toast('Sem conexão. Tente de novo.'); });
   }
-  function nlLer(f){
-    var eTxt = /\.txt$/i.test(f.name) || f.type === 'text/plain';
-    return eTxt ? f.text() : carregarPdfJs().then(function(lib){
-      return f.arrayBuffer().then(function(buf){ return lib.getDocument({ data: buf }).promise; });
-    }).then(function(doc){
-      var partes = [], n = Math.min(doc.numPages, 600);
-      return (function pag(i){
-        if(i > n) return partes.join('\n');
-        return doc.getPage(i).then(function(p){ return p.getTextContent(); }).then(function(tc){
-          partes.push(tc.items.map(function(x){ return x.str; }).join(' '));
-          return pag(i + 1);
-        });
-      })(1);
+  /* ---------- leitura de arquivos da aluna (lei local e material próprio) ----------
+     Tudo é lido no aparelho e só o texto sobe. Cada falha vira um aviso claro
+     na tela e um evento 'arquivo_falhou', para a gestora ver no banco. */
+  var MAT_MAX_MB = 80, MAT_MAX_CHARS = 1400000, MAT_MAX_PAGINAS = 1500;
+  function arqErro(motivo){ var e = new Error(motivo); e.motivo = motivo; return e; }
+  function extDe(f){ var m = /\.([a-z0-9]{1,5})$/i.exec(f.name || ''); return m ? m[1].toLowerCase() : (f.type || '?'); }
+  function comPrazo(p, ms, motivo){
+    return new Promise(function(ok, falha){
+      var t = setTimeout(function(){ falha(arqErro(motivo)); }, ms);
+      p.then(function(v){ clearTimeout(t); ok(v); }, function(e){ clearTimeout(t); falha(e); });
+    });
+  }
+  function arqMensagem(e, f, ehLei){
+    var mb = (f.size / 1048576).toFixed(0), alt = ehLei ? ' Você também pode colar o texto da lei.' : '';
+    switch(e && e.motivo){
+      case 'grande': return 'O arquivo tem ' + mb + ' MB e o limite é ' + MAT_MAX_MB + ' MB. Envie só o capítulo deste assunto (no celular: abra o PDF, “Imprimir” → “Salvar como PDF” só das páginas que interessam).' + alt;
+      case 'imagem': return 'Foto ou imagem não dá para ler. Envie um PDF com texto selecionável, um Word (.docx) ou um .txt.' + alt;
+      case 'doc': return 'Arquivo .doc antigo não abre aqui. Abra no Word ou no Google Docs e salve como .docx ou PDF.' + alt;
+      case 'formato': return 'Este tipo de arquivo (.' + extDe(f) + ') não dá para ler. Envie PDF, Word (.docx) ou .txt.' + alt;
+      case 'senha': return 'Este PDF tem senha. Abra, salve uma cópia sem senha (ou “Imprimir” → “Salvar como PDF”) e envie de novo.' + alt;
+      case 'sem_texto': return 'Este arquivo não tem texto para ler: parece digitalizado (uma foto de cada página). Envie um PDF com texto selecionável, um Word ou um .txt.' + alt;
+      case 'leitor': return 'O leitor de PDF não carregou (internet lenta ou bloqueada). Confira a conexão e tente de novo.' + alt;
+      case 'lei_grande': return 'Arquivo grande demais para uma lei. Envie só a lei pedida no edital.' + alt;
+      case 'envio_grande': return 'O texto ficou grande demais para enviar. Envie só o capítulo deste assunto.' + alt;
+      case 'servidor': return 'O servidor não respondeu direito. Tente de novo em instantes.';
+      default: return navigator.onLine === false ? 'Sem conexão. Tente de novo quando a internet voltar.' : 'Não consegui ler este arquivo. Tente salvar de novo como PDF e envie outra vez.' + alt;
+    }
+  }
+  function normTexto(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' '); }
+  // apostila maior que o limite: fica com os trechos que falam do assunto (mesma regra do servidor)
+  function recortarPorAssunto(texto, topico){
+    var palavras = normTexto(topico).split(' ').filter(function(p){ return p.length >= 4; });
+    var J = 3000, jan = [];
+    for(var i = 0; i < texto.length; i += J){
+      var ped = texto.slice(i, i + J), base = normTexto(ped);
+      jan.push({ i: i, ped: ped, nota: palavras.reduce(function(s, p){ return s + base.split(p).length - 1; }, 0) });
+    }
+    var cabe = Math.floor(MAT_MAX_CHARS / J);
+    var boas = jan.filter(function(j){ return j.nota > 0; });
+    if(!boas.length) boas = jan;
+    return boas.sort(function(a, b){ return b.nota - a.nota; }).slice(0, cabe)
+      .sort(function(a, b){ return a.i - b.i; }).map(function(j){ return j.ped; }).join('\n');
+  }
+  var MAMMOTH = null;
+  function carregarMammoth(){
+    if(MAMMOTH) return Promise.resolve(MAMMOTH);
+    return new Promise(function(ok, falha){
+      var sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js';
+      sc.onload = function(){ window.mammoth ? ok(MAMMOTH = window.mammoth) : falha(arqErro('leitor')); };
+      sc.onerror = function(){ falha(arqErro('leitor')); };
+      document.head.appendChild(sc);
+    });
+  }
+  function lerArquivo(f, topico, avisar){
+    var nome = (f.name || '').toLowerCase(), tipo = f.type || '';
+    avisar = avisar || function(){};
+    if(f.size > MAT_MAX_MB * 1048576) return Promise.reject(arqErro('grande'));
+    var leitura;
+    if(/\.(txt|md|csv)$/.test(nome) || tipo === 'text/plain'){
+      leitura = f.text();
+    } else if(/\.docx$/.test(nome) || /wordprocessingml/.test(tipo)){
+      avisar('Abrindo o Word…');
+      leitura = comPrazo(carregarMammoth(), 25000, 'leitor').then(function(m){
+        return f.arrayBuffer().then(function(b){ return m.extractRawText({ arrayBuffer: b }); });
+      }).then(function(r){ return r.value || ''; });
+    } else if(/\.pdf$/.test(nome) || tipo === 'application/pdf'){
+      avisar('Abrindo o leitor de PDF…');
+      leitura = comPrazo(carregarPdfJs(), 25000, 'leitor').then(function(lib){
+        return f.arrayBuffer().then(function(buf){ return lib.getDocument({ data: buf }).promise; });
+      }).catch(function(e){
+        if(e && (e.name === 'PasswordException' || /password/i.test(e.message || ''))) throw arqErro('senha');
+        throw e;
+      }).then(function(doc){
+        var partes = [], n = Math.min(doc.numPages, MAT_MAX_PAGINAS);
+        return (function pag(i){
+          if(i > n) return partes.join('\n');
+          if(i === 1 || i % 10 === 0) avisar('Lendo a página ' + i + ' de ' + n + '…');
+          return doc.getPage(i).then(function(p){ return p.getTextContent(); }).then(function(tc){
+            partes.push(tc.items.map(function(x){ return x.str; }).join(' '));
+            return pag(i + 1);
+          });
+        })(1);
+      });
+    } else if(/^image\//.test(tipo) || /\.(jpe?g|png|heic|heif|webp|gif)$/.test(nome)){
+      return Promise.reject(arqErro('imagem'));
+    } else if(/\.doc$/.test(nome) || tipo === 'application/msword'){
+      return Promise.reject(arqErro('doc'));
+    } else {
+      return Promise.reject(arqErro('formato'));
+    }
+    return leitura.then(function(texto){
+      texto = String(texto || '').replace(/[ \t]+/g, ' ').trim();
+      if(texto.length < 300) throw arqErro('sem_texto');
+      if(topico && texto.length > MAT_MAX_CHARS) return { texto: recortarPorAssunto(texto, topico), recortado: true };
+      return { texto: texto, recortado: false };
+    });
+  }
+
+  /* ---------- conferência do assunto ----------
+     Depois que a aula chega, o servidor confere tudo uma vez (ver api/_questoes.js):
+     questões resolvidas às cegas, macete, números, pegadinhas, cartões, mapa e
+     trecho-chave. As questões só aparecem depois dela; o que não passou sai. */
+  var CONFERINDO = false, CONFERENCIA_FALHOU = false;
+  // se a conferência não responder, as questões aparecem assim mesmo (nunca travam o estudo)
+  function conferenciaFalhou(){ CONFERINDO = false; CONFERENCIA_FALHOU = true; renderQuestoes(); }
+  function conferirAssunto(it, cracha, tentativa){
+    if(!CONT || CONT.conferido_em || !API || !TOKEN) { CONFERINDO = false; return; }
+    if(!tentativa){ clearTimeout(conferirAssunto.relogio); conferirAssunto.relogio = setTimeout(function(){ if(CONT && !CONT.conferido_em && CONT_DONO === cracha) conferenciaFalhou(); }, 75000); }
+    CONFERINDO = true; renderQuestoes();
+    apiFetch(urlConteudo(it) + '&conferir=1').then(function(r){
+      return r.json().then(function(d){ return { s: r.status, d: d }; });
+    }).then(function(x){
+      if(CONT_DONO !== cracha) return;               // a aluna já está em outro assunto
+      if(x.s === 202 && (tentativa || 0) < 6){ setTimeout(function(){ conferirAssunto(it, cracha, (tentativa || 0) + 1); }, 4000); return; }
+      CONFERINDO = false;
+      if(x.s !== 200 || !x.d || !x.d.conferido_em){ conferenciaFalhou(); return; }
+      clearTimeout(conferirAssunto.relogio);
+      ['questoes','questoes_me','acronimo','numeros','pegadinhas','flashcards','mapa','trecho_chave','lei_seca',
+       'trecho_retirado','alertas_aula','conferido_em','conferencia'].forEach(function(k){ if(k in x.d) CONT[k] = x.d[k]; });
+      aplicarBloco('apoio', CONT);
+      aplicarBloco('pratica', CONT);
+      mostrarAlertasAula(CONT);
+    }).catch(function(){ conferenciaFalhou(); });
+  }
+  function mostrarAlertasAula(c){
+    var box = $('alertasAula'); if(!box) return;
+    var al = (c && c.alertas_aula) || [];
+    box.style.display = al.length ? 'block' : 'none';
+    box.innerHTML = al.length ? '<b>A conferência automática apontou possível erro nesta aula.</b> Leia com atenção e, na dúvida, confira na fonte:' +
+      al.map(function(a){ return '<div style="margin-top:6px">“' + esc(a.trecho) + '” — <i>' + esc(a.motivo) + '</i></div>'; }).join('') : '';
+  }
+
+  /* ---------- "esta questão está errada" ----------
+     A questão sai na hora para todos os alunos (aula, revisão, simulado e caderno)
+     e entra na lista da gestora, que pode restaurar se a denúncia não proceder. */
+  function denunciarQuestao(q, topicoId, depois){
+    var motivo = prompt('O que está errado nesta questão? (opcional)\n\nEla sai na hora para todos os alunos e a equipe confere.');
+    if(motivo === null) return;
+    apiFetch('/api/revisao', { denunciar: { questao: q, topico_id: topicoId || null, motivo: motivo || null } })
+      .then(function(r){ return r.json(); }).then(function(d){
+        if(!d || !d.ok){ toast('Não consegui enviar agora'); return; }
+        toast('Obrigada! A questão foi retirada para todos.');
+        evento('questao_denunciada');
+        if(depois) depois();
+      }).catch(function(){ toast('Sem conexão. Tente de novo.'); });
+  }
+  function denunciarDaAula(fmt, i){
+    var lista = fmt === 'me' ? (CONT.questoes_me || []) : (CONT.questoes || []), it = itemAtivo();
+    var q = lista[i]; if(!q) return;
+    denunciarQuestao(q, it && it.topico_id, function(){
+      lista.splice(i, 1);
+      Q_INICIO = Math.max(0, Math.min(i, lista.length - 1));
+      renderQuestoes();
     });
   }
 
@@ -9647,7 +9848,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       h += '<div class="q-btns"><button class="btn ghost small" onclick="rvResponder(true)">Certo</button>' +
            '<button class="btn ghost small" onclick="rvResponder(false)">Errado</button></div>';
     }
-    h += '<div class="fb" id="rvFb"></div><div id="rvProx" style="display:none; margin-top:12px"></div>';
+    h += '<div class="fb" id="rvFb"></div><div id="rvProx" style="display:none; margin-top:12px"></div>' +
+      '<button class="linkbtn" style="font-size:.72rem; margin-top:10px; color:var(--muted)" onclick="rvDenunciar()">Esta questão está errada?</button>';
     $('rvmBody').innerHTML = h; $('rvmBody').scrollTop = 0;
     RV.respondida = false;
   }
@@ -9673,6 +9875,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('rvProx').innerHTML = '<button class="btn small" onclick="' + (ult ? 'rvFim()' : 'rvAvancar()') + '">' + (ult ? 'Ver resultado' : 'Próxima →') + '</button>';
   }
   function rvAvancar(){ RV.i++; rvMostrar(); }
+  function rvDenunciar(){
+    var q = RV.qs[RV.i];
+    denunciarQuestao(q, q.topico_id, function(){
+      RV.resp = RV.resp.filter(function(r){ return r.q !== q; });
+      RV.qs.splice(RV.i, 1);
+      if(!RV.qs.length){ fecharRevisao(); return; }
+      if(RV.i >= RV.qs.length){ rvFim(); return; }
+      rvMostrar();
+    });
+  }
   function rvEnviar(){
     RV.enviado = true;
     var porTop = {}, erros = [];
@@ -9801,6 +10013,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function simResponder(v){ SIM.resp[SIM.i] = v; simMostrar(); }
   function simIr(k){ SIM.i = k; simMostrar(); }
+  function simDenunciar(k, el){
+    var q = SIM && SIM.qs[k]; if(!q) return;
+    denunciarQuestao(q, q.topico_id, function(){ el.textContent = 'Retirada para todos ✓'; el.disabled = true; });
+  }
   function simFechar(){
     if(SIM && !SIM.fim && !confirm('Sair agora? Este simulado será descartado.')) return;
     clearInterval(SIM_RELOGIO); SIM = null;
@@ -9838,7 +10054,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return '<div class="rv-res"><b>' + (k + 1) + '. ' + esc(i.enunciado) + '</b>' +
           '<small style="display:block; margin-top:4px; color:' + (i.resposta === null ? 'var(--muted)' : (i.certa ? 'var(--good)' : 'var(--crit)')) + '">' +
           (i.resposta === null ? 'Sem resposta' : (i.certa ? 'Acertou' : 'Errou')) + ' · Gabarito: ' + gab + '</small>' +
-          (i.comentario ? '<small style="display:block; margin-top:4px">' + esc(i.comentario) + '</small>' : '') + '</div>';
+          (i.comentario ? '<small style="display:block; margin-top:4px">' + esc(i.comentario) + '</small>' : '') +
+          '<button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="simDenunciar(' + k + ', this)">Esta questão está errada?</button></div>';
       }).join('') + '<button class="btn small" style="margin-top:8px" onclick="simFechar()">Fechar</button>';
     $('simBody').scrollTop = 0;
   }
@@ -9860,6 +10077,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('cadFTodos').classList.toggle('sel', f === 'todos');
     cadRender();
   }
+  function cadDenunciar(id){
+    var e = CAD.erros.filter(function(x){ return x.id === id; })[0]; if(!e) return;
+    denunciarQuestao(e.questao, null, function(){ CAD.erros = CAD.erros.filter(function(x){ return x.id !== id; }); cadRender(); });
+  }
   function cadRender(){
     var ativos = CAD.erros.filter(function(e){ return !e.dominado; }).length;
     $('cadSub').textContent = ativos + ' para dominar · ' + (CAD.erros.length - ativos) + ' já dominadas';
@@ -9877,7 +10098,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<span class="cad-st' + (e.dominado ? ' ok' : '') + '">' + (e.dominado ? 'dominada ✓' : (e.devido ? 'volta hoje' : 'errada ' + e.vezes_errada + 'x')) + '</span>' +
         '<span class="tp">' + esc(tp) + '</span>' +
         '<div class="fr">' + esc(q.enunciado) + '</div>' +
-        '<div class="vs"><b>' + resp + '</b><br>' + md(q.comentario || '') + '</div></div>';
+        '<div class="vs"><b>' + resp + '</b><br>' + md(q.comentario || '') +
+        '<br><button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="event.stopPropagation(); cadDenunciar(\'' + e.id + '\')">Esta questão está errada?</button></div></div>';
     }).join('');
   }
 
@@ -10084,7 +10306,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
              'style="width:' + larguraDaLacuna(w.trim()) + '" aria-label="lacuna ' + n + '">';
     });
     gapsTotal = n || 1; gapsDone = 0;
-    $('leiBox').innerHTML = lei ? '"' + lei + '"' : '<span class="muted">Preparando o trecho…</span>';
+    $('leiBox').innerHTML = lei ? '"' + lei + '"' : '<span class="muted">' + (c.trecho_retirado ? 'O trecho deste assunto foi retirado: a conferência automática encontrou erro nele.' : 'Preparando o trecho…') + '</span>';
     contarLacunas();
   }
 
@@ -10153,7 +10375,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if($('fcModoHoje')){ $('fcModoHoje').classList.add('sel'); $('fcModoRev').classList.remove('sel'); }
     fcI = 0; $('fcF').textContent = semMd(fcs[0][0]); $('fcB').textContent = semMd(fcs[0][1]);
     var it = itemAtivo();
-    if(it) apiFetch('/api/flashcard', { lote: c.flashcards, topico_id: it.topico_id }).catch(function(){});
+    if(it && c.conferido_em) apiFetch('/api/flashcard', { lote: c.flashcards, topico_id: it.topico_id }).catch(function(){});
   }
 
   function aplicarConteudoReal(c){
@@ -10219,13 +10441,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function renderQuestoes(){
     if(!CONT){ return; }
+    if(API && TOKEN && !CONT.conferido_em && !CONFERENCIA_FALHOU){
+      $('quizBox').innerHTML = '<p class="muted" style="font-size:.85rem">Conferindo as questões antes de mostrar: cada uma é resolvida de novo, sem o gabarito, e a que não bater sai. Leva alguns segundos.</p>';
+      return;
+    }
     $('fmtCE').classList.toggle('sel', Q_FMT === 'ce');
     $('fmtME').classList.toggle('sel', Q_FMT === 'me');
     var html = '';
+    var vazio = '<p class="muted" style="font-size:.85rem">As questões deste formato foram retiradas por erro. Troque o formato acima ou toque em “Quero mais questões deste assunto”.</p>';
     if(Q_FMT === 'me'){
       var me = CONT.questoes_me || [];
       if(!me.length){
-        $('quizBox').innerHTML = '<p class="muted" style="font-size:.85rem">Este assunto foi gerado antes da múltipla escolha existir. Use Certo/Errado ou estude um assunto novo para ver os dois formatos.</p>';
+        $('quizBox').innerHTML = CONT.conferido_em ? vazio : '<p class="muted" style="font-size:.85rem">Este assunto foi gerado antes da múltipla escolha existir. Use Certo/Errado ou estude um assunto novo para ver os dois formatos.</p>';
         return;
       }
       for(var q = 0; q < me.length; q++){
@@ -10236,10 +10463,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           html += '<button class="btn ghost small" style="text-align:left; justify-content:flex-start" onclick="ansME(' + q + ',' + k + ')">' +
             String.fromCharCode(65 + k) + ') ' + esc(alt) + '</button>';
         });
-        html += '</div><div class="fb" id="rfb_' + q + '"></div></div>';
+        html += '</div><div class="fb" id="rfb_' + q + '"></div>' +
+          '<button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="denunciarDaAula(\'me\',' + q + ')">Esta questão está errada?</button></div>';
       }
     } else {
       var qz = CONT.questoes || [];
+      if(!qz.length){ $('quizBox').innerHTML = vazio; return; }
       for(var i = 0; i < qz.length; i++){
         html += '<div id="rq_' + i + '" style="' + (i === Q_INICIO ? '' : 'display:none; margin-top:16px') + '">' +
           '<p class="q-src">Questão ' + (i + 1) + ' · certo/errado</p>' +
@@ -10247,7 +10476,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           '<div class="q-btns">' +
             '<button class="btn ghost small" onclick="ansReal(' + i + ',true)">Certo</button>' +
             '<button class="btn ghost small" onclick="ansReal(' + i + ',false)">Errado</button>' +
-          '</div><div class="fb" id="rfb_' + i + '"></div></div>';
+          '</div><div class="fb" id="rfb_' + i + '"></div>' +
+          '<button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="denunciarDaAula(\'ce\',' + i + ')">Esta questão está errada?</button></div>';
       }
     }
     $('quizBox').innerHTML = html;

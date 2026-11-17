@@ -83,6 +83,10 @@ const DDL = [
     proxima TEXT NOT NULL, dominado INTEGER NOT NULL DEFAULT 0,
     criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL,
     UNIQUE (aluno_id, chave))`,
+  // questão que um aluno marcou como errada: sai para todos até a gestora restaurar
+  `CREATE TABLE IF NOT EXISTS questoes_denunciadas (
+    chave TEXT PRIMARY KEY, topico_id TEXT, enunciado TEXT, motivo TEXT, aluno_id TEXT,
+    vezes INTEGER NOT NULL DEFAULT 1, restaurada INTEGER NOT NULL DEFAULT 0, criado_em TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS simulados (
     id TEXT PRIMARY KEY, aluno_id TEXT NOT NULL, edital_id TEXT, total INTEGER NOT NULL,
     respondidas INTEGER NOT NULL, acertos INTEGER NOT NULL, segundos INTEGER,

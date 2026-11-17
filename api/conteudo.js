@@ -7,6 +7,7 @@ const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGem
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
+const { conferirPacote, denunciadas, semDenunciadas } = require('./_questoes');
 
 function tamanhos(h) {
   const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.round(v)));
@@ -311,6 +312,25 @@ module.exports = async (req, res) => {
     const regraNorma = norma && norma.modo !== 'federal' ? regrasDaNorma(norma, parte, partes, t.rows[0].topico, ehLocal) : null;
 
     const chave = partes > 1 ? topicoId + ':' + parte + '/' + partes : topicoId;
+    const fora = await denunciadas(db);
+    const limpar = p => semDenunciadas(sanearSelos(p), fora);
+
+    // ?conferir=1 — conferência do assunto inteiro, uma vez só (ver _questoes.js).
+    // O site chama depois que a aula chegou; as questões só aparecem depois dela.
+    if (url.searchParams.get('conferir')) {
+      const g = await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [chave] });
+      if (!g.rows.length) return res.status(202).json({ pendente: true });
+      let p = JSON.parse(g.rows[0].json);
+      if (!p.conferido_em) {
+        p = await conferirPacote(p, {
+          contexto: `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n`,
+          anexo: regraNorma ? regraNorma.anexo : ''
+        });
+        await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
+      }
+      return res.status(200).json(limpar(p));
+    }
+
     // ?refazer=1 joga fora o conteúdo guardado e gera outro do zero
     if (url.searchParams.get('refazer')) {
       await db.execute({ sql: 'DELETE FROM conteudos WHERE topico_id = ? OR topico_id LIKE ?', args: [chave, chave + '::%'] });
@@ -319,7 +339,7 @@ module.exports = async (req, res) => {
       if (cache.rows.length) {
         const guardado = JSON.parse(cache.rows[0].json);
         // conteúdo antigo que ficou truncado no cache: refaz em vez de repetir o defeito
-        if (pacoteCompleto(guardado, 3)) return res.status(200).json(sanearSelos(guardado));
+        if (pacoteCompleto(guardado, 3)) return res.status(200).json(limpar(guardado));
         await db.execute({ sql: 'DELETE FROM conteudos WHERE topico_id = ?', args: [chave] });
       }
       // O mesmo assunto, na mesma disciplina e banca, já escrito para outro edital:
@@ -344,7 +364,7 @@ module.exports = async (req, res) => {
               sql: 'INSERT OR REPLACE INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)',
               args: [chave, igual.rows[0].json, agora()]
             });
-            return res.status(200).json(sanearSelos(copia));
+            return res.status(200).json(limpar(copia));
           }
         }
       }
@@ -401,7 +421,7 @@ module.exports = async (req, res) => {
       p.horas = horas;
       p.lei_seca = p.trecho_chave; // compatibilidade com pacotes antigos
       if (norma && norma.modo !== 'federal') p.norma_local = norma.modo;
-      return sanearSelos(p);
+      return limpar(p);
     };
 
     // Gera um bloco (ou devolve o que já está guardado dele).

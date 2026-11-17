@@ -4,6 +4,7 @@
 // POST {topico_id, parte, partes, tipo:'questoes'|'questoes_me'|'flashcards'}
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA } = require('./_lib');
 const { normaLocal, registroDaNorma, regrasDaNorma } = require('./_normas');
+const { conferirQuestoes } = require('./_questoes');
 
 const LOTES = {
   questoes: {
@@ -133,8 +134,16 @@ Cobre pontos DIFERENTES dos que já foram usados. Quando afirmar regra jurídica
       (jaTem ? `\n\nJá foram usados (não repita nem reformule):\n- ${jaTem}` : '');
 
     const bruto = await chamarGemini(sis, pedido, cfg.schema);
-    const novos = (JSON.parse(bruto).itens || []).filter(Boolean);
-    if (!novos.length) return res.status(422).json({ erro: 'O modelo não devolveu itens novos' });
+    let novos = (JSON.parse(bruto).itens || []).filter(Boolean);
+    // questões novas passam pela resolução às cegas antes de chegar ao aluno
+    if (tipo === 'questoes' || tipo === 'questoes_me') {
+      const c = await conferirQuestoes({
+        ce: tipo === 'questoes' ? novos : [], me: tipo === 'questoes_me' ? novos : [],
+        contexto: `Disciplina: ${info.disciplina || ''}\nTópico: ${info.topico || ''}\n`, anexo: regraNorma ? regraNorma.anexo : ''
+      });
+      novos = tipo === 'questoes' ? c.ce : c.me;
+    }
+    if (!novos.length) return res.status(422).json({ erro: 'As questões novas não passaram na conferência. Tente de novo.' });
 
     pacote[tipo] = (pacote[tipo] || []).concat(novos);
     await db.execute({

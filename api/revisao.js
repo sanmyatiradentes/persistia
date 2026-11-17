@@ -7,6 +7,7 @@
 const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo } = require('./_lib');
 const R = require('./_revisao');
 const { topicosSuspensos } = require('./_normas');
+const { denunciadas, semDenunciadas, chaveDaQuestao } = require('./_questoes');
 
 const MAX_ASSUNTOS = 4;      // assuntos por revisão (os outros ficam para amanhã)
 const POR_ASSUNTO = 3;       // questões de cada assunto
@@ -38,10 +39,22 @@ module.exports = async (req, res) => {
   const hoje = R.hojeISO();
   // norma local sem texto oficial: nem revisão, nem caderno, porque veio de memória
   const suspensos = await topicosSuspensos(db, aluno.id);
+  const fora = await denunciadas(db);
 
   try {
     if (req.method === 'POST') {
       const b = req.body || {};
+      // "esta questão está errada": sai para todos até a gestora restaurar
+      if (b.denunciar && b.denunciar.questao && b.denunciar.questao.enunciado) {
+        const q = b.denunciar.questao;
+        await db.execute({
+          sql: `INSERT INTO questoes_denunciadas (chave, topico_id, enunciado, motivo, aluno_id, criado_em) VALUES (?,?,?,?,?,?)
+                ON CONFLICT(chave) DO UPDATE SET vezes = vezes + 1, restaurada = 0, motivo = COALESCE(excluded.motivo, motivo)`,
+          args: [chaveDaQuestao(q), b.denunciar.topico_id || null, String(q.enunciado).slice(0, 2000),
+                 b.denunciar.motivo ? String(b.denunciar.motivo).slice(0, 500) : null, aluno.id, new Date().toISOString()]
+        });
+        return res.status(200).json({ ok: true });
+      }
       if (b.erro && b.erro.questao) {
         await R.anotarErro(db, aluno.id, editalId, b.erro.topico_id, b.erro.parte, b.erro.partes, b.erro.questao);
         return res.status(200).json({ ok: true });
@@ -69,7 +82,7 @@ module.exports = async (req, res) => {
         args: [aluno.id, editalId, editalId]
       });
       return res.status(200).json({
-        erros: r.rows.filter(x => !suspensos.has(x.topico_id)).map(x => ({
+        erros: r.rows.filter(x => !suspensos.has(x.topico_id) && !fora.has(chaveDaQuestao(JSON.parse(x.questao)))).map(x => ({
           id: x.id, questao: JSON.parse(x.questao), topico: x.topico, disciplina: x.disciplina,
           parte: x.parte, partes: x.partes, vezes_errada: x.vezes_errada,
           dominado: !!x.dominado, acertos_seguidos: x.acertos_seguidos, devido: !x.dominado && x.proxima <= hoje
@@ -109,7 +122,7 @@ module.exports = async (req, res) => {
     for (const v of venc.rows) {
       if (assuntos.length >= MAX_ASSUNTOS) break;
       if (suspensos.has(v.topico_id)) continue;
-      const p = await pacoteDe(db, v.topico_id, v.parte, v.partes);
+      const p = semDenunciadas(await pacoteDe(db, v.topico_id, v.parte, v.partes), fora);
       if (!p) continue;
       const ce = embaralhar((p.questoes || []).filter(q => q && q.enunciado && !usadas.has(R.chaveDaQuestao(q))));
       const me = embaralhar((p.questoes_me || []).filter(q => q && q.enunciado && Array.isArray(q.alternativas) && !usadas.has(R.chaveDaQuestao(q))));
@@ -134,7 +147,7 @@ module.exports = async (req, res) => {
       }
     }
     for (const e of errosVenc.rows) {
-      if (suspensos.has(e.topico_id)) continue;
+      if (suspensos.has(e.topico_id) || fora.has(e.chave)) continue;
       let q; try { q = JSON.parse(e.questao); } catch (_) { continue; }
       questoes.push(Object.assign({ origem: 'erro', erro_id: e.id, topico_id: e.topico_id, parte: e.parte,
         topico: e.topico, disciplina: e.disciplina }, q));

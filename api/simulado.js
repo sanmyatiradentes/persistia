@@ -5,6 +5,7 @@
 // POST {resultado: {itens, segundos, formato}} → grava a nota; o que errou vai para o caderno
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, acessoDoAluno } = require('./_lib');
 const { topicosSuspensos } = require('./_normas');
+const { denunciadas, chaveDaQuestao } = require('./_questoes');
 const R = require('./_revisao');
 
 const MIN_QUESTOES = 5;
@@ -17,6 +18,7 @@ function embaralhar(a) {
 
 async function acervo(db, alunoId, editalId, formato) {
   const suspensos = await topicosSuspensos(db, alunoId);
+  const fora = await denunciadas(db);
   const r = await db.execute({
     sql: `SELECT c.topico_id, c.parte, c.partes, t.nome AS topico, d.nome AS disciplina, d.questoes AS peso,
                  json_extract(k.json, '$.questoes') AS ce, json_extract(k.json, '$.questoes_me') AS me
@@ -34,7 +36,7 @@ async function acervo(db, alunoId, editalId, formato) {
     const entra = (lista, tipo) => {
       let qs = []; try { qs = JSON.parse(lista || '[]'); } catch (_) {}
       for (const q of qs) {
-        if (!q || !q.enunciado || vistas.has(q.enunciado)) continue;
+        if (!q || !q.enunciado || vistas.has(q.enunciado) || fora.has(chaveDaQuestao(q))) continue;
         if (tipo === 'me' && !Array.isArray(q.alternativas)) continue;
         vistas.add(q.enunciado);
         const o = porDisc[x.disciplina] = porDisc[x.disciplina] || { peso: Number(x.peso) || 1, itens: [] };

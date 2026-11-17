@@ -29,6 +29,23 @@ module.exports = async (req, res) => {
   const db = getDb();
 
   try {
+    if (req.method === 'POST' && (req.body || {}).acao === 'restaurar_questao') {
+      await db.execute({ sql: 'UPDATE questoes_denunciadas SET restaurada = 1 WHERE chave = ?', args: [String(req.body.chave || '')] });
+      return res.status(200).json({ ok: true });
+    }
+    // aula com frase apontada: apaga o conteúdo guardado; a próxima abertura escreve de novo
+    if (req.method === 'POST' && (req.body || {}).acao === 'refazer_aula') {
+      const ch = String(req.body.chave || '');
+      if (!ch) return res.status(400).json({ erro: 'chave é obrigatória' });
+      await db.execute({ sql: 'DELETE FROM conteudos WHERE topico_id = ? OR topico_id LIKE ?', args: [ch, ch + '::%'] });
+      try { await db.execute({ sql: 'DELETE FROM audios WHERE topico_id = ?', args: [ch] }); } catch (_) {}
+      return res.status(200).json({ ok: true });
+    }
+    if (req.method === 'POST' && (req.body || {}).acao === 'manter_aula') {
+      const ch = String(req.body.chave || '');
+      await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.alertas_aula', json('[]')) WHERE topico_id = ?", args: [ch] });
+      return res.status(200).json({ ok: true });
+    }
     if (req.method === 'POST') {
       const { aluno_id, acao, dias } = req.body || {};
       if (!aluno_id || !acao) return res.status(400).json({ erro: 'Informe aluno_id e acao' });
@@ -423,6 +440,17 @@ module.exports = async (req, res) => {
     const espera_mediana_s = esperas.length ? esperas[Math.floor(esperas.length / 2)] : null;
     const sairam_esperando = lista.filter(a => a.saidas_esperando > 0).length;
     const ativos7 = lista.filter(a => a.ultimo_evento && (Date.now() - new Date(a.ultimo_evento)) < 7 * 86400000).length;
+    // qualidade: questões denunciadas por alunos e aulas com frase apontada pela conferência
+    let denuncias = [], alertas = [];
+    try {
+      denuncias = (await db.execute(`SELECT q.chave, q.enunciado, q.motivo, q.vezes, q.criado_em, t.nome AS topico
+        FROM questoes_denunciadas q LEFT JOIN topicos t ON t.id = q.topico_id
+        WHERE q.restaurada = 0 ORDER BY q.criado_em DESC LIMIT 50`)).rows;
+      alertas = (await db.execute(`SELECT topico_id, json_extract(json, '$.topico') AS topico, json_extract(json, '$.alertas_aula') AS alertas
+        FROM conteudos WHERE json_array_length(json, '$.alertas_aula') > 0 ORDER BY criado_em DESC LIMIT 30`)).rows
+        .map(r => ({ chave: r.topico_id, topico: r.topico, alertas: JSON.parse(r.alertas || '[]') }));
+    } catch (_) {}
+
     const pagos = await db.execute(`
       SELECT p.id, p.meses, p.valor, p.meio, p.criado_em, p.confirmacao_em, a.nome, a.email
       FROM pagamentos p LEFT JOIN alunos a ON a.id = p.aluno_id
@@ -433,6 +461,7 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       pagamentos: pagos.rows,
+      denuncias, alertas,
       conferencia,
       confirmacoes,
       metricas: {
