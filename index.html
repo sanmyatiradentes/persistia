@@ -3186,7 +3186,7 @@
 
     <div class="card" id="admQualCard" style="margin:0 0 16px; display:none">
       <h2 style="font-size:1rem; margin-bottom:4px">Qualidade do conteúdo</h2>
-      <p class="muted" style="font-size:.76rem; margin-bottom:8px">Questões que alunos marcaram como erradas (já fora do ar) e aulas em que a conferência automática apontou frase com erro.</p>
+      <p class="muted" style="font-size:.76rem; margin-bottom:8px">Questões que alunos marcaram como erradas (já fora do ar), trechos de aula que o sistema corrigiu sozinho com a lei oficial (antes e depois, para você conferir) e o que ele não conseguiu corrigir.</p>
       <div id="admQualLista"></div>
     </div>
 
@@ -4963,8 +4963,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   var ADM_QUAL = null;
   function admQualidadeRender(d){
     ADM_QUAL = d;
-    var den = d.denuncias || [], al = d.alertas || [];
-    $('admQualCard').style.display = (den.length || al.length) ? 'block' : 'none';
+    var den = d.denuncias || [], al = d.alertas || [], cor = d.correcoes || [];
+    $('admQualCard').style.display = (den.length || al.length || cor.length) ? 'block' : 'none';
     var html = den.map(function(q, i){
       return '<div style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><b>Questão denunciada</b>' + (q.vezes > 1 ? ' (' + q.vezes + ' vezes)' : '') +
         (q.topico ? ' · ' + esc(q.topico) : '') + '<br>' + esc(String(q.enunciado).slice(0, 260)) +
@@ -4975,6 +4975,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         (a.alertas || []).map(function(x){ return '<br>“' + esc(x.trecho) + '” — <i>' + esc(x.motivo) + '</i>'; }).join('') +
         '<br><button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'refazer_aula\',\'' + a.chave + '\')">Escrever a aula de novo</button> · ' +
         '<button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'manter_aula\',\'' + a.chave + '\')">A aula está certa: manter</button></div>';
+    }).join('') + (cor.length ? '<p class="eyebrow" style="margin:14px 0 2px">Corrigidas sozinhas, com a lei oficial</p>' : '') + cor.map(function(a){
+      var feitas = (a.correcoes || []).filter(function(x){ return x.resultado === 'corrigido'; });
+      var falsos = (a.correcoes || []).length - feitas.length;
+      return '<details style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><summary><b>' + esc(a.topico || '') + '</b> · ' +
+        feitas.length + ' trecho(s) corrigido(s)' + (falsos ? ' · ' + falsos + ' alarme(s) falso(s) descartado(s)' : '') + '</summary>' +
+        feitas.map(function(x){
+          return '<div style="margin-top:8px"><i class="muted">Motivo: ' + esc(x.motivo) + '</i>' +
+            '<div style="margin-top:4px; padding:6px 8px; border-radius:8px; background:var(--warm-soft); text-decoration:line-through">' + esc(x.antes) + '</div>' +
+            '<div style="margin-top:4px; padding:6px 8px; border-radius:8px; background:var(--accent-soft, #e6f2ec)">' + esc(x.depois) + '</div></div>';
+        }).join('') +
+        '<button class="linkbtn" style="font-size:.78rem; margin-top:6px" onclick="admQual(\'refazer_aula\',\'' + a.chave + '\')">Não gostei: escrever a aula de novo</button></details>';
     }).join('');
     $('admQualLista').innerHTML = html;
   }
@@ -9712,7 +9723,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // se a conferência não responder, as questões aparecem assim mesmo (nunca travam o estudo)
   function conferenciaFalhou(){ CONFERINDO = false; CONFERENCIA_FALHOU = true; renderQuestoes(); }
   function conferirAssunto(it, cracha, tentativa){
-    if(!CONT || CONT.conferido_em || !API || !TOKEN) { CONFERINDO = false; return; }
+    // aula conferida antes do conserto automático, com aviso pendente: pede o conserto uma vez
+    var consertar = CONT && CONT.conferido_em && (CONT.alertas_aula || []).length && !CONT.corrigido_em;
+    if(!CONT || (CONT.conferido_em && !consertar) || !API || !TOKEN) { CONFERINDO = false; return; }
     if(!tentativa){ clearTimeout(conferirAssunto.relogio); conferirAssunto.relogio = setTimeout(function(){ if(CONT && !CONT.conferido_em && CONT_DONO === cracha) conferenciaFalhou(); }, 75000); }
     CONFERINDO = true; renderQuestoes();
     apiFetch(urlConteudo(it) + '&conferir=1').then(function(r){
@@ -9724,7 +9737,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(x.s !== 200 || !x.d || !x.d.conferido_em){ conferenciaFalhou(); return; }
       clearTimeout(conferirAssunto.relogio);
       ['questoes','questoes_me','acronimo','numeros','pegadinhas','flashcards','mapa','trecho_chave','lei_seca',
-       'trecho_retirado','alertas_aula','conferido_em','conferencia'].forEach(function(k){ if(k in x.d) CONT[k] = x.d[k]; });
+       'trecho_retirado','alertas_aula','conferido_em','conferencia',
+       'resumo','explicacao_simples','correcoes_aula','corrigido_em'].forEach(function(k){ if(k in x.d) CONT[k] = x.d[k]; });
       aplicarBloco('apoio', CONT);
       aplicarBloco('pratica', CONT);
       mostrarAlertasAula(CONT);

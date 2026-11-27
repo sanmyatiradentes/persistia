@@ -450,6 +450,14 @@ module.exports = async (req, res) => {
         FROM conteudos WHERE json_array_length(json, '$.alertas_aula') > 0 ORDER BY criado_em DESC LIMIT 30`)).rows
         .map(r => ({ chave: r.topico_id, topico: r.topico, alertas: JSON.parse(r.alertas || '[]') }));
     } catch (_) {}
+    // aulas consertadas sozinhas (ver corrigirAula em _questoes.js): antes/depois para conferir
+    let correcoes = [];
+    try {
+      correcoes = (await db.execute(`SELECT topico_id, json_extract(json, '$.topico') AS topico, json_extract(json, '$.correcoes_aula') AS c,
+          json_extract(json, '$.corrigido_em') AS em
+        FROM conteudos WHERE json_array_length(json, '$.correcoes_aula') > 0 ORDER BY json_extract(json, '$.corrigido_em') DESC LIMIT 30`)).rows
+        .map(r => ({ chave: r.topico_id, topico: r.topico, em: r.em, correcoes: JSON.parse(r.c || '[]') }));
+    } catch (_) {}
 
     const pagos = await db.execute(`
       SELECT p.id, p.meses, p.valor, p.meio, p.criado_em, p.confirmacao_em, a.nome, a.email
@@ -461,7 +469,7 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       pagamentos: pagos.rows,
-      denuncias, alertas,
+      denuncias, alertas, correcoes,
       conferencia,
       confirmacoes,
       metricas: {

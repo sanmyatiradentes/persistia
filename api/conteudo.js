@@ -7,7 +7,8 @@ const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGem
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
-const { conferirPacote, denunciadas, semDenunciadas } = require('./_questoes');
+const { conferirPacote, corrigirAula, denunciadas, semDenunciadas } = require('./_questoes');
+const { anexoDasLeis } = require('./_artigos');
 
 function tamanhos(h) {
   const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.round(v)));
@@ -321,11 +322,13 @@ module.exports = async (req, res) => {
       const g = await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [chave] });
       if (!g.rows.length) return res.status(202).json({ pendente: true });
       let p = JSON.parse(g.rows[0].json);
+      const ctx = { contexto: `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n`, anexo: regraNorma ? regraNorma.anexo : '' };
       if (!p.conferido_em) {
-        p = await conferirPacote(p, {
-          contexto: `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n`,
-          anexo: regraNorma ? regraNorma.anexo : ''
-        });
+        p = await conferirPacote(p, ctx);
+        await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
+      } else if (Array.isArray(p.alertas_aula) && p.alertas_aula.length && !p.corrigido_em) {
+        // aula conferida antes do conserto automático (até 27/11/2026): conserta agora, uma vez
+        p = await corrigirAula(p, Object.assign({}, ctx, { anexo: (ctx.anexo || '') + anexoDasLeis(p, ctx.contexto).anexo }));
         await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
       }
       return res.status(200).json(limpar(p));
