@@ -41,6 +41,32 @@ module.exports = async (req, res) => {
       try { await db.execute({ sql: 'DELETE FROM audios WHERE topico_id = ?', args: [ch] }); } catch (_) {}
       return res.status(200).json({ ok: true });
     }
+    // conserta agora as aulas com aviso, sem esperar o aluno abrir (6 por vez: limite de 60 s)
+    if (req.method === 'POST' && (req.body || {}).acao === 'consertar_aulas') {
+      const { corrigirAula } = require('./_questoes');
+      const { anexoDasLeis } = require('./_artigos');
+      const r = await db.execute(`SELECT c.topico_id, c.json, t.nome AS topico, d.nome AS disciplina,
+            (SELECT modo FROM normas_locais n WHERE n.topico_id = t.id LIMIT 1) AS norma
+          FROM conteudos c LEFT JOIN topicos t ON t.id = (CASE WHEN instr(c.topico_id, ':') > 0 THEN substr(c.topico_id, 1, instr(c.topico_id, ':') - 1) ELSE c.topico_id END)
+          LEFT JOIN disciplinas d ON d.id = t.disciplina_id
+          WHERE json_array_length(c.json, '$.alertas_aula') > 0 AND json_extract(c.json, '$.consertar_tentou') IS NULL LIMIT 6`);
+      const feitas = await Promise.all(r.rows.map(async row => {
+        let p = JSON.parse(row.json);
+        const contexto = `Disciplina: ${row.disciplina || ''}\nTópico: ${row.topico || p.topico || ''}\n`;
+        // aula feita de material ou lei local: o texto enviado não está aqui; fica para o conserto ao abrir
+        if (row.norma) { p.consertar_tentou = agora(); }
+        else {
+          p.corrigido_em = null;
+          p = await corrigirAula(p, { contexto, anexo: anexoDasLeis(p, contexto).anexo });
+          if ((p.alertas_aula || []).length) p.consertar_tentou = agora();   // não tenta em laço
+        }
+        await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), row.topico_id] });
+        return (p.alertas_aula || []).length ? 0 : 1;
+      }));
+      const resta = await db.execute(`SELECT COUNT(*) AS n FROM conteudos
+        WHERE json_array_length(json, '$.alertas_aula') > 0 AND json_extract(json, '$.consertar_tentou') IS NULL`);
+      return res.status(200).json({ ok: true, consertadas: feitas.reduce((a, b) => a + b, 0), tentadas: feitas.length, restantes: Number(resta.rows[0].n) });
+    }
     if (req.method === 'POST' && (req.body || {}).acao === 'manter_aula') {
       const ch = String(req.body.chave || '');
       await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.alertas_aula', json('[]')) WHERE topico_id = ?", args: [ch] });

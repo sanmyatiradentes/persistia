@@ -4965,7 +4965,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     ADM_QUAL = d;
     var den = d.denuncias || [], al = d.alertas || [], cor = d.correcoes || [];
     $('admQualCard').style.display = (den.length || al.length || cor.length) ? 'block' : 'none';
-    var html = den.map(function(q, i){
+    var html = (al.length ? '<button class="btn small" id="admConsertar" style="margin:4px 0 8px" onclick="admConsertarAulas(0, 0)">Corrigir agora (' + al.length + (al.length === 1 ? ' aula' : ' aulas') + ' com aviso)</button>' : '') + den.map(function(q, i){
       return '<div style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><b>Questão denunciada</b>' + (q.vezes > 1 ? ' (' + q.vezes + ' vezes)' : '') +
         (q.topico ? ' · ' + esc(q.topico) : '') + '<br>' + esc(String(q.enunciado).slice(0, 260)) +
         (q.motivo ? '<br><i class="muted">Motivo: ' + esc(q.motivo) + '</i>' : '') +
@@ -4988,6 +4988,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<button class="linkbtn" style="font-size:.78rem; margin-top:6px" onclick="admQual(\'refazer_aula\',\'' + a.chave + '\')">Não gostei: escrever a aula de novo</button></details>';
     }).join('');
     $('admQualLista').innerHTML = html;
+  }
+  // conserta em lotes de 6 até não sobrar nada; no fim recarrega o card
+  function admConsertarAulas(feitas, rodada){
+    var b = $('admConsertar');
+    if(b){ b.disabled = true; b.textContent = 'Corrigindo com a lei oficial… ' + feitas + ' prontas'; }
+    apiFetch('/api/admin', { acao: 'consertar_aulas' }).then(function(r){ return r.json(); }).then(function(x){
+      if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui agora'); admCarregar(); return; }
+      feitas += x.consertadas || 0;
+      if(x.restantes > 0 && x.tentadas > 0 && rodada < 10) return admConsertarAulas(feitas, rodada + 1);
+      toast(feitas + ' aula(s) corrigida(s). O que sobrar na lista precisa da sua decisão: manter ou escrever de novo.'); admCarregar();
+    }).catch(function(){ toast('Sem conexão'); admCarregar(); });
   }
   function admQual(acao, chave){
     if(acao === 'refazer_aula' && !confirm('Apagar esta aula e escrever de novo na próxima abertura?')) return;
