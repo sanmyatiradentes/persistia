@@ -9583,7 +9583,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var f = inp.files && inp.files[0]; inp.value = '';
     if(!f) return;
     var st = $('nlStatus');
-    lerArquivo(f, null, function(m){ st.textContent = m; }).then(function(r){
+    lerArquivoDaAluna(f, null, function(m){ st.textContent = m; }).then(function(r){
       if(r.texto.length > MAT_MAX_CHARS) throw arqErro('lei_grande');
       nlPost({ modo: 'texto', texto: r.texto, origem: f.name }, 'Enviando a lei…');
     }).catch(function(e){
@@ -9600,7 +9600,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var st = $('mtStatus'), recortado = false;
     var mostra = function(m){ st.textContent = m; st.style.display = m ? 'block' : 'none'; };
     mostra('Lendo o arquivo…');
-    lerArquivo(f, it.topico, mostra).then(function(r){
+    lerArquivoDaAluna(f, it.topico, mostra).then(function(r){
       recortado = r.recortado;
       mostra(recortado ? 'Arquivo grande: separei as partes que falam deste assunto. Enviando…' : 'Enviando…');
       return apiFetch('/api/norma', { topico_id: it.topico_id, modo: 'material', texto: r.texto, origem: f.name });
@@ -9689,7 +9689,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       document.head.appendChild(sc);
     });
   }
-  function lerArquivo(f, topico, avisar){
+  function lerArquivoDaAluna(f, topico, avisar){
     var nome = (f.name || '').toLowerCase(), tipo = f.type || '';
     avisar = avisar || function(){};
     if(f.size > MAT_MAX_MB * 1048576) return Promise.reject(arqErro('grande'));
