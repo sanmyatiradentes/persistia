@@ -167,8 +167,16 @@ async function corrigirAula(p, { contexto, anexo } = {}) {
   const novos = {}; (d.trechos || []).forEach(t => { if (t && t.n) novos[t.n] = String(t.novo || '').trim(); });
   let resumo = String(p.resumo || '');
   const restam = [], correcoes = [];
+  // Trava (27/11/2026): sem texto oficial na mão, o conserto trocou regra certa por errada
+  // (Lei 11.788, RDC 222/2018). Norma fora da base /leis não é mudada sozinha: vira decisão da gestora.
+  const temLeiOficial = /<leis_oficiais>|<norma>|<material>/.test(anexo || '');
+  const falaDeNorma = t => /\b(lei|legisla|estatuto|c[óo]digo|decreto|resolu[çc][ãa]o|rdc|nr-?\s?\d|portaria|instru[çc][ãa]o normativa|s[úu]mula|art(?:igo)?s?\.?\s*\d|§)/i.test(t);
+  const normaSemBase = !temLeiOficial || /\b(rdc|nr-?\s?\d|portaria|resolu[çc][ãa]o|instru[çc][ãa]o normativa|s[úu]mula)/i.test(contexto || '');
   alertas.forEach((a, i) => {
     const antes = String(a.trecho).trim(), novo = novos[i + 1];
+    if (novo && novo !== antes && normaSemBase && (falaDeNorma(antes) || falaDeNorma(novo) || falaDeNorma(contexto || ''))) { restam.push(a); return; }
+    // símbolo perdido no caminho (∧ → ¬ ↔ virando quebra de linha) não entra
+    if (novo && /[∧∨→↔¬]/.test(antes) && (novo.match(/[∧∨→↔¬]/g) || []).length < (antes.match(/[∧∨→↔¬]/g) || []).length) { restam.push(a); return; }
     // conserto suspeito (vazio, curto demais ou enorme) não entra
     if (!novo || novo.length < antes.length * 0.5 || novo.length > antes.length * 2.5 + 200 || !resumo.includes(antes)) { restam.push(a); return; }
     if (novo === antes) { correcoes.push({ antes, depois: antes, motivo: a.motivo, resultado: 'estava_certo' }); return; }

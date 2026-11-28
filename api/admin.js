@@ -67,6 +67,30 @@ module.exports = async (req, res) => {
         WHERE json_array_length(json, '$.alertas_aula') > 0 AND json_extract(json, '$.consertar_tentou') IS NULL`);
       return res.status(200).json({ ok: true, consertadas: feitas.reduce((a, b) => a + b, 0), tentadas: feitas.length, restantes: Number(resta.rows[0].n) });
     }
+    // desfaz um conserto automático (volta o trecho de antes) ou troca um trecho à mão
+    if (req.method === 'POST' && ['desfazer_correcao', 'trocar_trecho'].includes((req.body || {}).acao)) {
+      const { acao, chave, i, de, para } = req.body;
+      const g = await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [String(chave || '')] });
+      if (!g.rows.length) return res.status(404).json({ erro: 'Aula não encontrada' });
+      const p = JSON.parse(g.rows[0].json);
+      const lista = Array.isArray(p.correcoes_aula) ? p.correcoes_aula : [];
+      let velho, novo;
+      if (acao === 'desfazer_correcao') {
+        const c = lista[Number(i)];
+        if (!c || c.resultado !== 'corrigido') return res.status(400).json({ erro: 'Correção não encontrada' });
+        velho = c.depois; novo = c.antes; c.resultado = 'desfeito';
+      } else {
+        velho = String(de || ''); novo = String(para || '');
+        if (velho.length < 10 || !novo) return res.status(400).json({ erro: 'Informe o trecho e o texto novo' });
+        lista.push({ antes: velho, depois: novo, motivo: 'troca feita pela gestora', resultado: 'corrigido', manual: true });
+      }
+      if (!String(p.resumo || '').includes(velho)) return res.status(400).json({ erro: 'O trecho não está mais na aula' });
+      p.resumo = String(p.resumo).replace(velho, novo);
+      if (p.explicacao_simples && String(p.explicacao_simples).includes(velho)) p.explicacao_simples = String(p.explicacao_simples).replace(velho, novo);
+      p.correcoes_aula = lista;
+      await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), String(chave)] });
+      return res.status(200).json({ ok: true });
+    }
     if (req.method === 'POST' && (req.body || {}).acao === 'manter_aula') {
       const ch = String(req.body.chave || '');
       await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.alertas_aula', json('[]')) WHERE topico_id = ?", args: [ch] });
