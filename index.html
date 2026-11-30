@@ -9225,7 +9225,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(--e.faltam === 0 && CONT){
       // avisa o servidor para guardar o assunto inteiro: da próxima vez
       // que alguém abrir este tópico, ele vem pronto na hora
-      apiFetch(urlConteudo(e.it) + '&finalizar=1').then(function(){ conferirAssunto(e.it, e.cracha); }).catch(function(){});
+      // mesmo se a gravação falhar, a conferência é pedida (senão as questões ficam esperando)
+      apiFetch(urlConteudo(e.it) + '&finalizar=1').catch(function(){}).then(function(){ conferirAssunto(e.it, e.cracha); });
       CONT.parcial = false;
       prepararProxima(e.it);
     }
@@ -10476,6 +10477,22 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!CONT){ return; }
     if(API && TOKEN && !CONT.conferido_em && !CONFERENCIA_FALHOU){
       $('quizBox').innerHTML = '<p class="muted" style="font-size:.85rem">Conferindo as questões antes de mostrar: cada uma é resolvida de novo, sem o gabarito, e a que não bater sai. Leva alguns segundos.</p>';
+      // Nunca fica preso aqui (29/11/2026: uma aluna ficou parada nesta mensagem).
+      // Se ninguém pediu a conferência — a gravação da aula falhou no meio, ou a aula
+      // foi refeita — a própria tela pede; e, passado 1 min e meio, as questões aparecem.
+      var dono = CONT_DONO;
+      var blocosVindo = ESPERA && ESPERA.cracha === dono && !ESPERA.completo && ESPERA.faltam > 0;
+      if(!CONFERINDO && !blocosVindo){
+        var itc = itemAtivo();
+        if(itc) setTimeout(function(){ if(CONT_DONO === dono && !CONFERINDO) conferirAssunto(itc, dono); }, 0);
+        else { CONFERENCIA_FALHOU = true; return renderQuestoes(); }
+      }
+      if(renderQuestoes.vigiaDe !== dono){
+        clearTimeout(renderQuestoes.vigia); renderQuestoes.vigiaDe = dono;
+        renderQuestoes.vigia = setTimeout(function(){
+          if(CONT && CONT_DONO === dono && !CONT.conferido_em && !CONFERENCIA_FALHOU) conferenciaFalhou();
+        }, 90000);
+      }
       return;
     }
     $('fmtCE').classList.toggle('sel', Q_FMT === 'ce');
