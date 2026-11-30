@@ -117,6 +117,9 @@ const DDL = [
 
 const MIGRACOES = [
   'ALTER TABLE editais ADD COLUMN banca TEXT',
+  // formato da prova objetiva tirado do edital (ver _formato.js)
+  'ALTER TABLE editais ADD COLUMN formato TEXT',
+  'ALTER TABLE catalogo_editais ADD COLUMN formato TEXT',
   'ALTER TABLE config ADD COLUMN estilo_questao TEXT',
   // peso = horas de estudo que o tópico realmente exige (estimadas na leitura do edital)
   'ALTER TABLE topicos ADD COLUMN peso REAL',
@@ -171,13 +174,13 @@ async function editalAtivo(db, alunoId) {
   const marcado = (cfg.rows[0] || {}).edital_ativo;
   if (marcado) {
     const r = await db.execute({
-      sql: 'SELECT id, titulo, data_prova, banca, cargo, criado_em FROM editais WHERE id = ? AND aluno_id = ?',
+      sql: 'SELECT id, titulo, data_prova, banca, cargo, formato, criado_em FROM editais WHERE id = ? AND aluno_id = ?',
       args: [marcado, alunoId]
     });
     if (r.rows.length) return r.rows[0];
   }
   const ult = await db.execute({
-    sql: 'SELECT id, titulo, data_prova, banca, cargo, criado_em FROM editais WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 1',
+    sql: 'SELECT id, titulo, data_prova, banca, cargo, formato, criado_em FROM editais WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 1',
     args: [alunoId]
   });
   if (!ult.rows.length) return null;

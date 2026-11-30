@@ -4,7 +4,7 @@
 // GET  ?painel=1     → últimas rodadas e números (gestora)
 // POST {acao:'ocultar'|'mostrar', id} | {acao:'rodar'}  (gestora)
 const { getDb, ensureSchema, alunoDoToken, cors, ehAdmin } = require('./_lib');
-const { rodarMotor, DIAS_SUMIDO } = require('./_catalogo');
+const { rodarMotor, formatar, DIAS_SUMIDO } = require('./_catalogo');
 
 const POR_PAGINA = 30;
 
@@ -34,6 +34,34 @@ module.exports = async (req, res) => {
     }
     try { return res.status(200).json({ ok: true, resumo: await rodarMotor(db) }); }
     catch (e) { return res.status(500).json({ erro: 'O motor falhou', detalhe: String(e && e.message).slice(0, 200) }); }
+  }
+
+  // formato da prova de cada edital (Decifrando Bancas): agendamento diário ou gestora
+  if (req.method === 'GET' && q.formatos) {
+    const aluno = await alunoDoToken(req);
+    if (!(aluno && ehAdmin(aluno.email)) && !chamadaDoAgendamento(req)) return res.status(403).json({ erro: 'Só a gestora ou o agendamento' });
+    try { return res.status(200).json({ ok: true, resumo: await formatar(db, { limite: 6 }) }); }
+    catch (e) { return res.status(500).json({ erro: 'Falhou', detalhe: String(e && e.message).slice(0, 200) }); }
+  }
+
+  // Decifrando Bancas: o que os editais lidos dizem sobre a prova de cada banca (aberto a todos)
+  if (req.method === 'GET' && q.bancas) {
+    const r = await db.execute(`SELECT banca, COALESCE(orgao, titulo) AS nome, url, situacao, formato FROM catalogo_editais
+      WHERE oculto = 0 AND formato IS NOT NULL AND formato NOT LIKE '%falhou%' ORDER BY criado_em DESC`);
+    const por = {};
+    for (const x of r.rows) {
+      let f; try { f = JSON.parse(x.formato); } catch (_) { continue; }
+      if (!f || !f.tipo) continue;
+      const b = por[x.banca] || (por[x.banca] = { banca: x.banca, editais: 0, multipla_escolha: 0, certo_errado: 0, misto: 0,
+        alternativas: {}, penalidade: 0, discursiva: 0, exemplos: [] });
+      b.editais++; b[f.tipo] = (b[f.tipo] || 0) + 1;
+      if (f.alternativas) b.alternativas[f.alternativas] = (b.alternativas[f.alternativas] || 0) + 1;
+      if (f.penalidade) b.penalidade++;
+      if (f.discursiva) b.discursiva++;
+      if (b.exemplos.length < 3 && f.trecho) b.exemplos.push({ nome: x.nome, url: x.url, item: f.item, trecho: f.trecho, tipo: f.tipo });
+    }
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    return res.status(200).json({ ok: true, bancas: Object.values(por).sort((a, b) => b.editais - a.editais) });
   }
 
   if (req.method === 'GET' && q.painel) {

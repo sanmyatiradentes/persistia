@@ -546,6 +546,7 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       edital: edital.titulo, edital_id: edital.id, banca: edital.banca || null, data_prova: dataProvaFinal,
+      formato: (() => { try { return edital.formato ? JSON.parse(edital.formato) : null; } catch (_) { return null; } })(),
       // o app precisa saber com que ritmo o plano foi montado, para mostrar e
       // deixar a aluna corrigir sem refazer o edital inteiro
       horas_dia: horasDiaAtual, dias_semana: diasSemanaAtual,

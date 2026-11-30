@@ -18,6 +18,7 @@
 // atualização, e editais pequenos, seguem funcionando).
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, chamarGeminiPartes, acessoDoAluno, falhaIA, marcarEditalAtivo } = require('./_lib');
 const { pdfsDoCatalogo } = require('./_catalogo');
+const { SCHEMA_FORMATO, REGRA_FORMATO, normalizarFormato } = require('./_formato');
 
 const REGRA_RETIFICACAO = `
 O material pode vir em MAIS DE UM DOCUMENTO, separados por linhas "===== DOCUMENTO n =====".
@@ -32,7 +33,7 @@ Responda APENAS com o que está no documento:
 - banca: nome da banca organizadora (ex.: "Cebraspe", "FGV", "Vunesp", "Instituto AOCP"), ou null se o documento não disser.
 - cargos: lista dos cargos (ou áreas/ênfases/especialidades) para os quais o edital traz conteúdo programático.
   Use o nome exato do edital (ex.: "Ênfase 2: Ambiental"). Se o edital for de um cargo único, retorne uma lista com um item.
-Não invente cargos.` + REGRA_RETIFICACAO;
+Não invente cargos.` + REGRA_FORMATO + REGRA_RETIFICACAO;
 
 const SCHEMA_CARGOS = {
   type: 'object',
@@ -40,7 +41,8 @@ const SCHEMA_CARGOS = {
     titulo: { type: 'string' },
     data_prova: { type: 'string', nullable: true },
     banca: { type: 'string', nullable: true },
-    cargos: { type: 'array', items: { type: 'string' } }
+    cargos: { type: 'array', items: { type: 'string' } },
+    formato: SCHEMA_FORMATO
   },
   required: ['titulo', 'cargos']
 };
@@ -220,14 +222,14 @@ async function tentar(sistema, partes, schema, vezes) {
 }
 
 // Grava edital, disciplinas e tópicos, e aposenta o edital anterior.
-async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas }) {
+async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, formato }) {
   const db = getDb();
   const editalId = id();
   const tituloFinal = (String(titulo || 'Meu edital') + (cargo ? ' — ' + cargo : '')).slice(0, 220);
 
   await db.execute({
-    sql: 'INSERT INTO editais (id, aluno_id, titulo, data_prova, banca, cargo, criado_em) VALUES (?,?,?,?,?,?,?)',
-    args: [editalId, aluno.id, tituloFinal, dataProva || null, banca || null, cargo || null, agora()]
+    sql: 'INSERT INTO editais (id, aluno_id, titulo, data_prova, banca, cargo, formato, criado_em) VALUES (?,?,?,?,?,?,?,?)',
+    args: [editalId, aluno.id, tituloFinal, dataProva || null, banca || null, cargo || null, formato ? JSON.stringify(formato) : null, agora()]
   });
 
   let nTop = 0;
@@ -297,6 +299,16 @@ module.exports = async (req, res) => {
     return r.rows.length ? Object.assign({}, r.rows[0], { disciplinas: JSON.parse(r.rows[0].disciplinas) }) : null;
   };
 
+  // formato da prova: o que veio na leitura do edital; se faltar, o que a Biblioteca já sabe
+  const formatoParaSalvar = async () => {
+    const f = normalizarFormato(body.formato);
+    if (f || !catalogoId) return f;
+    try {
+      const r = await db.execute({ sql: 'SELECT formato FROM catalogo_editais WHERE id = ?', args: [catalogoId] });
+      return r.rows.length && r.rows[0].formato ? normalizarFormato(JSON.parse(r.rows[0].formato)) : null;
+    } catch (_) { return null; }
+  };
+
   /* ---------------- etapa 'salvar': só banco, nenhuma chamada de IA ---------------- */
   if (etapa === 'salvar') {
     const discs = Array.isArray(body.disciplinas) ? body.disciplinas : [];
@@ -318,7 +330,8 @@ module.exports = async (req, res) => {
         cargo: cargoEscolhido,
         dataProva: normalizarData(body.data_prova),
         banca: String(body.banca || '') || null,
-        disciplinas: discs
+        disciplinas: discs,
+        formato: await formatoParaSalvar()
       });
       return res.status(200).json({
         ok: true, edital_id: r.editalId, titulo: r.tituloFinal,
@@ -393,10 +406,12 @@ module.exports = async (req, res) => {
         SCHEMA_CARGOS
       );
       const cargos = Array.isArray(info.cargos) ? info.cargos.filter(Boolean).slice(0, 40) : [];
+      const formato = normalizarFormato(info.formato);
       if (catalogoId && cargos.length) {
         try {
-          await db.execute({ sql: 'UPDATE catalogo_editais SET cargos_edital = ? WHERE id = ?', args: [JSON.stringify({
-            titulo: info.titulo || null, data_prova: normalizarData(info.data_prova), banca: info.banca || null, cargos }), catalogoId] });
+          await db.execute({ sql: 'UPDATE catalogo_editais SET cargos_edital = ?, formato = COALESCE(?, formato) WHERE id = ?', args: [JSON.stringify({
+            titulo: info.titulo || null, data_prova: normalizarData(info.data_prova), banca: info.banca || null, cargos, formato }),
+            formato ? JSON.stringify(formato) : null, catalogoId] });
         } catch (_) {}
       }
       return res.status(200).json({
@@ -405,6 +420,7 @@ module.exports = async (req, res) => {
         data_prova: normalizarData(info.data_prova),
         banca: info.banca || null,
         cargos,
+        formato,
         precisa_cargo: cargos.length > 1
       });
     }

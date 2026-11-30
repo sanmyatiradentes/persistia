@@ -9,6 +9,7 @@ const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSel
 const { conferirNoPlanalto } = require('./_leis');
 const { conferirPacote, corrigirAula, denunciadas, semDenunciadas } = require('./_questoes');
 const { anexoDasLeis } = require('./_artigos');
+const { normalizarFormato, instrucaoDoFormato } = require('./_formato');
 
 function tamanhos(h) {
   const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.round(v)));
@@ -32,10 +33,15 @@ function tamanhos(h) {
   };
 }
 
-function sistema(banca, t, recorte) {
-  const estilo = banca
+function sistema(banca, t, recorte, formato) {
+  // o formato vem do edital do aluno (Decifrando Bancas, ver _formato.js); a fama da banca é só complemento
+  const doEdital = instrucaoDoFormato(formato, banca);
+  const estilo = doEdital
+    ? doEdital
+    : banca
     ? `A banca do concurso é ${banca}. Escreva os itens de Certo/Errado no estilo dessa banca e as questões de múltipla escolha também no padrão dela.`
     : 'A banca ainda não é conhecida. Gere os dois formatos em estilo neutro e clássico de concurso, sem imitar uma banca específica.';
+  const nAlt = (formato && formato.alternativas === 4) ? 4 : 5;
 
   return `Você produz material de estudo para concursos públicos brasileiros, em português do Brasil.
 
@@ -49,7 +55,7 @@ Regras:
 - "explicacao_simples": cerca de ${t.palavras_simples} palavras. Explique este assunto COMO SE O ALUNO TIVESSE 12 ANOS — e faça isso a fundo, não por cima. Escreva de 4 a 6 parágrafos, em linguagem do dia a dia, cada parágrafo separado por linha em branco. Regras: (a) comece dizendo, em uma frase, para que serve isso no mundo real; (b) sempre que aparecer um termo técnico ou uma palavra difícil do assunto — inclusive os termos em latim e o "juridiquês" —, PARE e explique o que ela significa em palavras simples, entre travessões, antes de seguir; (c) use pelo menos duas analogias concretas do cotidiano (escola, casa, jogo, fila, futebol) para os conceitos centrais; (d) mostre um exemplo real, com nomes e situação, de como isso aparece na prática; (e) termine com o "resumo da ópera" em duas ou três frases. NÃO repita o texto do "resumo" com outras palavras: aqui o compromisso é fazer entender, não cobrir o edital.
 - "trecho_chave": o trecho essencial para memorizar — lei seca, definição canônica, súmula, fórmula ou regra central — com 40 a 90 palavras, completo o bastante para o aluno digitar de memória e sair sabendo. OBRIGATÓRIO: marque ${t.chaves} palavras-chave entre colchetes duplos (são as lacunas que o aluno vai digitar; trecho sem colchetes não serve), ex.: "obedecerá aos princípios de [[legalidade]], [[impessoalidade]]...". Se o assunto tiver mais de um dispositivo central, junte-os no mesmo trecho separando por " // ".
 - "questoes": ${t.questoes} itens inéditos no formato Certo/Errado, atacando armadilhas clássicas e cobrindo pontos diferentes; "gabarito" true = Certo; "comentario" explica em até 45 palavras.
-- "questoes_me": ${t.me} questões inéditas de MÚLTIPLA ESCOLHA, cada uma com "enunciado", 5 "alternativas" (texto puro, sem letras A) B) etc.), "correta" (índice de 0 a 4) e "comentario" de até 45 palavras.
+- "questoes_me": ${t.me} questões inéditas de MÚLTIPLA ESCOLHA, cada uma com "enunciado", ${nAlt} "alternativas" (texto puro, sem letras A) B) etc.), "correta" (índice de 0 a ${nAlt - 1}) e "comentario" de até 45 palavras.
 - "flashcards": ${t.flashcards} pares frente/verso curtos, cobrindo o recorte inteiro.
 - "feynman": ${t.feynman} perguntas para o aluno explicar em voz alta, cada uma com 3 pontos-chave esperados.
 - "mapa": "centro" (2 a 4 palavras) e ${t.ramos} "ramos" que cubram o assunto inteiro, cada um com "titulo" (até 3 palavras) e ${t.itens} "itens" curtos (até 6 palavras cada). Os itens devem trazer conteúdo de prova — classificação, exceção, prazo — e não rótulos genéricos.
@@ -279,7 +285,7 @@ module.exports = async (req, res) => {
   const db = getDb();
   try {
     const t = await db.execute({
-      sql: `SELECT t.nome AS topico, t.peso AS peso, d.nome AS disciplina, e.banca AS banca, e.titulo AS edital FROM topicos t
+      sql: `SELECT t.nome AS topico, t.peso AS peso, d.nome AS disciplina, e.banca AS banca, e.titulo AS edital, e.formato AS formato FROM topicos t
             JOIN disciplinas d ON d.id = t.disciplina_id
             JOIN editais e ON e.id = d.edital_id WHERE t.id = ?`,
       args: [topicoId]
@@ -378,7 +384,9 @@ module.exports = async (req, res) => {
       : 'Este tópico cabe em uma única sessão de estudo. Cubra-o por inteiro, sem inflar: se o assunto é curto, o pacote é curto e completo.';
 
     const alvo = tamanhos(horas);
-    const sis = sistema(t.rows[0].banca || null, alvo, regraNorma ? regraNorma.recorte + '\n\n' + recorte : recorte);
+    let formato = null;
+    try { formato = t.rows[0].formato ? normalizarFormato(JSON.parse(t.rows[0].formato)) : null; } catch (_) {}
+    const sis = sistema(t.rows[0].banca || null, alvo, regraNorma ? regraNorma.recorte + '\n\n' + recorte : recorte, formato);
     const cabecalho = `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n` +
       (partes > 1 ? `Sessão: parte ${parte} de ${partes}\n` : '') +
       `Duração prevista da sessão: ${horas} h\n\n` + (regraNorma ? regraNorma.anexo : '');
@@ -419,6 +427,7 @@ module.exports = async (req, res) => {
       p.topico = t.rows[0].topico;
       p.disciplina = t.rows[0].disciplina;
       p.banca = t.rows[0].banca || null;
+      try { p.formato = t.rows[0].formato ? normalizarFormato(JSON.parse(t.rows[0].formato)) : null; } catch (_) { p.formato = null; }
       p.parte = parte;
       p.partes = partes;
       p.horas = horas;

@@ -1150,6 +1150,15 @@
   .bed-acoes{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; align-items:center}
   @media (max-width:420px){ #bedFiltros{grid-template-columns:1fr} }
   @media (max-width:430px){ .st-nav-ed{display:none} }
+  /* Decifrando Bancas */
+  .dec-raiz{text-align:left}
+  .dec-grade{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; margin-top:10px}
+  .dec-card{border:1px solid var(--line); border-radius:14px; padding:12px; background:var(--card, #fff)}
+  .dec-card b{font-size:.95rem}
+  .dec-card p{font-size:.78rem; line-height:1.5; margin:6px 0 0}
+  .dec-ex{font-size:.72rem; color:var(--muted); margin-top:6px; padding-left:8px; border-left:3px solid var(--line)}
+  .dec-est{margin-top:12px; font-size:.8rem; line-height:1.55}
+  .dec-est li{margin:4px 0}
   #realEdital textarea{
     width:100%; min-height:120px; border:1.5px solid var(--line); background:var(--card); color:var(--ink);
     border-radius:14px; padding:12px 14px; font:400 .85rem "Albert Sans",sans-serif; resize:vertical;
@@ -1675,6 +1684,14 @@
       <h2>Encontre o <em>seu</em> concurso</h2>
       <p class="sub">Todo dia a PersisteIA lê as páginas oficiais das bancas e reúne os concursos com inscrições abertas, previstos e em andamento. Escolha o seu e toque em “Estudar com este edital”: o cronograma sai pronto, sem você baixar nada.</p>
       <div id="bedSite"></div>
+    </div>
+
+    <!-- ================= DECIFRANDO BANCAS (dados dos editais lidos) ================= -->
+    <div class="st-sec" id="bancas">
+      <div class="st-olho"><span>Decifrando Bancas</span></div>
+      <h2>A sua prova está no <em>seu</em> edital</h2>
+      <p class="sub">Cada banca tem fama de um jeito de cobrar, mas quem manda no formato é o edital de cada concurso. A PersisteIA lê o item do edital que descreve a prova e escreve as suas questões no mesmo formato.</p>
+      <div class="dec-raiz" data-onde="site"></div>
     </div>
 
     <!-- ================= LEITURA DO DIA (js/leitura.js) ================= -->
@@ -2912,6 +2929,12 @@
       <button class="btn ghost small" onclick="sair()" style="flex:none">Sair</button>
     </div>
     <div class="card" style="margin-bottom:18px">
+      <p class="eyebrow" style="margin-bottom:4px">Decifrando Bancas</p>
+      <h2 style="font-size:1.1rem; margin-bottom:6px">A sua prova está no seu edital</h2>
+      <p class="muted" style="font-size:.8rem; margin-bottom:8px">O formato vem do item do edital que descreve a prova, não da fama da banca — e as suas questões seguem esse formato.</p>
+      <div class="dec-raiz" data-onde="app"></div>
+    </div>
+    <div class="card" style="margin-bottom:18px">
       <p class="eyebrow" style="margin-bottom:4px">Leitura do dia</p>
       <h2 style="font-size:1.1rem; margin-bottom:12px">Cinco minutos para estudar melhor hoje</h2>
       <div class="ld-raiz" data-modo="app"></div>
@@ -3245,6 +3268,7 @@
       <p class="muted" style="font-size:.76rem; margin-bottom:8px">O motor lê todo dia as páginas oficiais das bancas e guarda os concursos ativos. Os alunos encontram o edital na tela de envio e estudam sem baixar nada.</p>
       <div id="admMotor" style="font-size:.8rem"></div>
       <button class="btn small" id="admMotorBtn" style="margin-top:8px" onclick="admMotorRodar()">Procurar editais agora</button>
+      <button class="btn ghost small" id="admFormBtn" style="margin-top:8px" onclick="admFormatos()">Ler formato das provas (Decifrando Bancas)</button>
     </div>
     <div class="card" id="admQualCard" style="margin:0 0 16px; display:none">
       <h2 style="font-size:1rem; margin-bottom:4px">Qualidade do conteúdo</h2>
@@ -3652,6 +3676,7 @@
       ED.titulo = d.titulo || 'Meu edital';
       ED.prova = d.data_prova || null;
       ED.banca = d.banca || null;
+      ED.formato = d.formato || null;   // formato da prova, tirado do edital (Decifrando Bancas)
       if(d.precisa_cargo){
         edLimparPassos();
         edStatus('Encontrei ' + d.cargos.length + ' cargos neste edital.');
@@ -3733,7 +3758,8 @@
         etapa: 'salvar', titulo: ED.titulo, cargo: ED.cargo,
         data_prova: ED.prova, banca: ED.banca || (CATALOGO && CATALOGO.banca) || null, disciplinas: ED.feitas,
         // edital da Biblioteca lido por inteiro: fica pronto para o próximo aluno do mesmo cargo
-        catalogo: CATALOGO ? CATALOGO.id : undefined, completo: !(ED.falhou && ED.falhou.length)
+        catalogo: CATALOGO ? CATALOGO.id : undefined, completo: !(ED.falhou && ED.falhou.length),
+        formato: ED.formato || null
       }, 'Salvando');
     }).then(function(d){
       if(d === 'parar' || !d) return;
@@ -4004,6 +4030,7 @@
   // acabara de ser capturado — e o aluno recebia "Link inválido" ao salvar.
   var TOKEN_NOVA_SENHA = '';
   initReal();
+  decCarregar();   // Decifrando Bancas: público, vale no site e no app
 
   /* ---------- onboarding ---------- */
   // Saída de emergência: quem entrou no envio do edital sem querer volta ao app.
@@ -4087,6 +4114,49 @@
         '</div></div>';
     }).join('') + (mais ? '<button class="linkbtn" style="font-size:.8rem; margin-top:8px" onclick="bedBuscar(' + (BED.pagina + 1) + ')">Ver mais concursos</button>' : '');
   }
+  /* ---------- Decifrando Bancas ----------
+     Tudo sai dos editais lidos (api/catalogo.js?bancas=1): o item do edital que
+     descreve a prova, contado por banca. Nada de fama de banca escrita à mão. */
+  function decCarregar(){
+    var raizes = document.querySelectorAll('.dec-raiz'); if(!raizes.length) return;
+    fetch('/api/catalogo?bancas=1').then(function(r){ return r.json(); }).then(function(d){
+      var bs = (d && d.bancas) || [];
+      var html;
+      if(!bs.length){
+        html = '<p class="muted" style="font-size:.8rem">Os editais da Biblioteca estão sendo lidos agora. Em breve aparece aqui o formato de prova de cada banca.</p>';
+      } else {
+        var cebraspe = bs.filter(function(b){ return /cebraspe|cespe/i.test(b.banca); })[0];
+        var achado = cebraspe && cebraspe.multipla_escolha
+          ? '<p style="font-size:.82rem; margin:0 0 4px"><b>Exemplo de por que isso importa:</b> a Cebraspe é famosa pelo Certo/Errado, mas em ' + cebraspe.multipla_escolha + ' dos ' + cebraspe.editais +
+            ' editais dela lidos aqui a prova é de múltipla escolha.</p>' : '';
+        html = achado + '<div class="dec-grade">' + bs.map(function(b){
+          var partes = [];
+          if(b.multipla_escolha){
+            var alts = Object.keys(b.alternativas || {}).map(function(k){ return k + ' alternativas'; }).join(' ou ');
+            partes.push(b.multipla_escolha + ' de múltipla escolha' + (alts ? ' (' + alts + ')' : ''));
+          }
+          if(b.certo_errado) partes.push(b.certo_errado + ' de Certo/Errado');
+          if(b.misto) partes.push(b.misto + ' mista(s)');
+          var ex = (b.exemplos || [])[0];
+          return '<div class="dec-card"><b>' + esc(b.banca) + '</b> <span class="muted" style="font-size:.72rem">· ' + b.editais + ' edita' + (b.editais === 1 ? 'l lido' : 'is lidos') + '</span>' +
+            '<p>' + esc(partes.join('; ')) + '.' +
+            (b.penalidade ? ' Em ' + b.penalidade + ', resposta errada desconta uma certa.' : ' Em nenhum, resposta errada desconta.') +
+            (b.discursiva ? ' ' + b.discursiva + ' com prova discursiva.' : '') + '</p>' +
+            (ex ? '<div class="dec-ex">' + esc(ex.nome) + (ex.item ? ', item ' + esc(ex.item) : '') + ': “' + esc(ex.trecho.slice(0, 220)) + (ex.trecho.length > 220 ? '…' : '') + '” ' +
+              '<a href="' + esc(ex.url) + '" target="_blank" rel="noopener">edital ↗</a></div>' : '') +
+          '</div>';
+        }).join('') + '</div>';
+      }
+      html += '<div class="dec-est"><b>Como usar o formato a seu favor</b><ul style="margin:4px 0 0; padding-left:18px">' +
+        '<li><b>Resposta errada desconta uma certa</b> (comum no Certo/Errado): chutar dá saldo zero em média — metade das vezes ganha um ponto, metade perde um. Marque quando tiver mais certeza do que dúvida; é por isso que a PersisteIA pede a sua confiança antes de cada resposta.</li>' +
+        '<li><b>Sem desconto</b> (a maior parte das provas de múltipla escolha): branco vale zero, então nunca deixe em branco. Elimine as alternativas impossíveis e escolha entre as que sobram.</li>' +
+        '<li><b>Com prova discursiva:</b> o verbo Escrever treina a resposta por escrito, com o tempo e o tamanho que a prova pede.</li>' +
+        '<li><b>Na PersisteIA:</b> quando o edital diz o formato, as questões de cada assunto saem nele — inclusive o número de alternativas — e a tela de questões mostra o item do edital.</li>' +
+        '</ul></div>';
+      raizes.forEach(function(r){ r.innerHTML = html; });
+    }).catch(function(){});
+  }
+
   // A mesma caixa de busca aparece em três lugares: no site (aberta a todos), na aba
   // Biblioteca do app e no envio do edital. Ela é uma só e muda de lugar.
   function bedMontar(destino, modo){
@@ -4840,8 +4910,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // O assunto guarda a banca de quando foi escrito: se ele nasceu antes de a
   // banca ser conhecida, a tela dizia "banca não identificada" mesmo com a
   // banca cadastrada. "Quero mais questões" já usa a banca do edital.
-  function textoBanca(bancaDoAssunto){
+  function textoBanca(bancaDoAssunto, formato){
     var banca = (REAL && REAL.banca) || bancaDoAssunto || '';
+    formato = (REAL && REAL.formato) || formato;   // vale o do edital ativo, mesmo em aula escrita antes
+    // Decifrando Bancas: o formato vem do edital da aluna, com o item citado
+    if(formato && formato.tipo){
+      var f = formato.tipo === 'certo_errado' ? 'itens Certo/Errado' + (formato.penalidade ? ' (cada errado anula um certo)' : '')
+        : formato.tipo === 'misto' ? 'múltipla escolha e itens Certo/Errado'
+        : 'múltipla escolha com ' + (formato.alternativas || 5) + ' alternativas';
+      return 'Sua prova' + (banca ? ' (' + banca + ')' : '') + ', pelo edital' + (formato.item ? ', item ' + formato.item : '') + ': ' + f +
+        '. As questões seguem esse formato — o outro fica como treino extra.';
+    }
     if(!banca) return 'Banca ainda não identificada: questões em estilo clássico. Informe a banca em Plano › Minha conta para as próximas saírem no estilo dela.';
     if(bancaDoAssunto && mesmaBanca(bancaDoAssunto, banca)) return 'Questões no estilo da banca ' + banca + ' — troque o formato quando quiser.';
     return 'Banca do seu concurso: ' + banca + '. Estas questões foram escritas antes de a banca atual ser cadastrada — toque em "Quero mais questões deste assunto" para receber questões no estilo dela.';
@@ -4863,7 +4942,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(REAL) REAL.banca = d.banca;
         if(CONT) CONT.banca = d.banca;
         if($('qBanca')){
-          $('qBanca').textContent = textoBanca(CONT && CONT.banca);
+          $('qBanca').textContent = textoBanca(CONT && CONT.banca, CONT && CONT.formato);
         }
         av.innerHTML = d.banca
           ? '<b style="color:var(--accent)">Banca salva: ' + esc(d.banca) + '.</b> Vale para o conteúdo gerado daqui para frente. ' +
@@ -5192,6 +5271,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
             Object.keys(ult.resumo.bancas || {}).filter(function(b){ return ult.resumo.bancas[b].erro; }).map(function(b){ return ' · ' + b + ' não respondeu'; }).join('') : ' · não terminou') + '</p>'
           : '<p class="muted" style="margin:6px 0 0">O motor ainda não rodou.</p>');
     }).catch(function(){});
+  }
+  function admFormatos(){
+    var b = $('admFormBtn'); b.disabled = true; b.textContent = 'Lendo os editais… (até 1 min)';
+    apiFetch('/api/catalogo?formatos=1').then(function(r){ return r.json(); }).then(function(d){
+      b.disabled = false; b.textContent = 'Ler formato das provas (Decifrando Bancas)';
+      if(!d || !d.ok){ toast((d && d.erro) || 'Não respondeu'); return; }
+      toast(d.resumo.lidos + ' editais lidos' + (d.resumo.faltam ? ', faltam ' + d.resumo.faltam + ' — toque de novo' : ' — todos prontos'));
+      decCarregar();
+    }).catch(function(){ b.disabled = false; b.textContent = 'Ler formato das provas (Decifrando Bancas)'; toast('Sem conexão'); });
   }
   function admMotorRodar(){
     var b = $('admMotorBtn'); b.disabled = true; b.textContent = 'Procurando nas bancas… (até 1 min)';
@@ -10658,7 +10746,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     aplicarLeiSeca(c);
     if(c.trecho_chave || c.lei_seca || !parcial) montarLacunas(c);
 
-    $('qBanca').textContent = textoBanca(c.banca);
+    $('qBanca').textContent = textoBanca(c.banca, c.formato);
+    // prova de múltipla escolha (pelo edital): abre nesse formato, se a aluna ainda não escolheu outro
+    var fmtEd = (REAL && REAL.formato) || c.formato;
+    if(fmtEd && fmtEd.tipo === 'multipla_escolha'){
+      var escolheu = null; try { escolheu = localStorage.getItem('persisteia_formato'); } catch(e){}
+      if(!escolheu) Q_FMT = 'me';
+    }
     if(c.questoes || c.questoes_me || !parcial) renderQuestoes();
 
     aplicarFlashcards(c);
