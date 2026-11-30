@@ -1150,6 +1150,10 @@
   .bed-acoes{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; align-items:center}
   @media (max-width:420px){ #bedFiltros{grid-template-columns:1fr} }
   @media (max-width:430px){ .st-nav-ed{display:none} }
+  /* edital escolhido na Biblioteca: só o nome, o andamento e a escolha do cargo */
+  #realEdital.ed-catalogo > #bedCadastro, #realEdital.ed-catalogo > .oudivisor, #realEdital.ed-catalogo > #edTexto,
+  #realEdital.ed-catalogo > #drop, #realEdital.ed-catalogo > #edDocs, #realEdital.ed-catalogo > p.muted:not(#edStatus){display:none}
+  #realEdital.ed-catalogo #edStatus{font-size:.86rem; margin-top:12px}
   /* Decifrando Bancas */
   .dec-raiz{text-align:left}
   .dec-grade{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; margin-top:10px}
@@ -4202,12 +4206,13 @@
     ch.innerHTML = '<span class="ed-tag">biblioteca</span><span class="ed-nome">' + esc(CATALOGO.titulo) + ' · ' + esc(it.banca) + '</span>' +
       '<button class="iconbtn" style="width:26px;height:26px;font-size:.75rem" onclick="bedDesfazer()" title="Escolher outro" aria-label="Escolher outro edital">✕</button>';
     ch.style.display = 'flex';
+    $('realEdital').classList.add('ed-catalogo');
+    window.scrollTo(0, 0);
     evento('biblioteca_edital', null, { banca: it.banca, pronto: !!it.prontos });
     ED.cargo = '';
     analisarEdital();
-    ch.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
-  function bedDesfazer(){ CATALOGO = null; $('bedEscolhido').style.display = 'none'; edStatus(''); $('cargoBox').style.display = 'none'; }
+  function bedDesfazer(){ CATALOGO = null; $('realEdital').classList.remove('ed-catalogo'); $('bedEscolhido').style.display = 'none'; edStatus(''); $('cargoBox').style.display = 'none'; }
   function enterApp(){
     try { history.replaceState({ tela: 'hoje' }, '', '#hoje'); } catch(e){}
     $('ob').style.display = 'none';
