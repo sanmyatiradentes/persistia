@@ -8,6 +8,10 @@
   },
   "rewrites": [
     {
+      "source": "/editais",
+      "destination": "/index.html"
+    },
+    {
       "source": "/pericia",
       "destination": "/api/assuntos?area=pericia"
     },

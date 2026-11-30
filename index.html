@@ -1135,20 +1135,21 @@
   .oudivisor::before, .oudivisor::after{content:''; flex:1; height:1px; background:var(--line)}
   #cargoLista .optchip{text-align:left; padding:12px 16px; font-size:.86rem; line-height:1.35}
   /* Biblioteca de Editais */
-  .bib-ed{margin:14px 0 4px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--card, #fff); text-align:left}
-  .bib-ed input[type=search]{flex:1; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:.86rem; background:transparent; color:inherit}
-  #bibFiltros{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px}
-  #bibFiltros select{width:100%; min-width:0; padding:8px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:.78rem; background:transparent; color:inherit}
-  #bibLista{margin-top:8px; max-height:420px; overflow-y:auto}
-  .bib-it{padding:10px 2px; border-top:1px solid var(--line)}
-  .bib-it:first-child{border-top:0}
-  .bib-it b{display:block; font-size:.86rem; line-height:1.35}
-  .bib-meta{font-size:.72rem; color:var(--muted); margin-top:2px}
-  .bib-sit{display:inline-block; font-size:.66rem; font-weight:600; padding:2px 7px; border-radius:99px; background:var(--accent-soft, #e6f2ec); color:var(--accent); margin-right:4px}
-  .bib-sit.prev{background:var(--warm-soft); color:var(--warm)}
-  .bib-sit.and{background:var(--line); color:var(--muted)}
-  .bib-acoes{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; align-items:center}
-  @media (max-width:420px){ #bibFiltros{grid-template-columns:1fr} }
+  .bed-box{margin:14px 0 4px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--card, #fff); text-align:left}
+  .bed-box input[type=search]{flex:1; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:.86rem; background:transparent; color:inherit}
+  #bedFiltros{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px}
+  #bedFiltros select{width:100%; min-width:0; padding:8px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:.78rem; background:transparent; color:inherit}
+  #bedLista{margin-top:8px; max-height:420px; overflow-y:auto}
+  .bed-it{padding:10px 2px; border-top:1px solid var(--line)}
+  .bed-it:first-child{border-top:0}
+  .bed-it b{display:block; font-size:.86rem; line-height:1.35}
+  .bed-meta{font-size:.72rem; color:var(--muted); margin-top:2px}
+  .bed-sit{display:inline-block; font-size:.66rem; font-weight:600; padding:2px 7px; border-radius:99px; background:var(--accent-soft, #e6f2ec); color:var(--accent); margin-right:4px}
+  .bed-sit.prev{background:var(--warm-soft); color:var(--warm)}
+  .bed-sit.and{background:var(--line); color:var(--muted)}
+  .bed-acoes{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; align-items:center}
+  @media (max-width:420px){ #bedFiltros{grid-template-columns:1fr} }
+  @media (max-width:430px){ .st-nav-ed{display:none} }
   #realEdital textarea{
     width:100%; min-height:120px; border:1.5px solid var(--line); background:var(--card); color:var(--ink);
     border-radius:14px; padding:12px 14px; font:400 .85rem "Albert Sans",sans-serif; resize:vertical;
@@ -1641,6 +1642,7 @@
     <div class="st-nav">
       <div class="brand"><img class="mk" src="logo-persisteia.png" alt="" aria-hidden="true"><span>Persiste<span class="ia">IA</span></span></div>
       <div class="sp"></div>
+      <a class="lg-alt st-nav-ed" style="margin:0; text-decoration:none" href="#editais" onclick="event.preventDefault(); document.getElementById('editais').scrollIntoView({behavior:'smooth'})">Editais</a>
       <button class="lg-alt" style="margin:0" onclick="abrirConta('login')">Entrar</button>
       <button class="btn small" onclick="abrirConta('cadastro')">Testar grátis</button>
     </div>
@@ -1665,6 +1667,14 @@
         <p>“Ninguém é aprovado porque estudou <em>mais</em>. É aprovado porque estudou do jeito que o cérebro aprende — e sustentou isso todo dia.”</p>
         <span class="aut">Manifesto PersisteIA</span>
       </div>
+    </div>
+
+    <!-- ================= BIBLIOTECA DE EDITAIS (aberta a todos) ================= -->
+    <div class="st-sec" id="editais">
+      <div class="st-olho"><span>Biblioteca de Editais</span></div>
+      <h2>Encontre o <em>seu</em> concurso</h2>
+      <p class="sub">Todo dia a PersisteIA lê as páginas oficiais das bancas e reúne os concursos com inscrições abertas, previstos e em andamento. Escolha o seu e toque em “Estudar com este edital”: o cronograma sai pronto, sem você baixar nada.</p>
+      <div id="bedSite"></div>
     </div>
 
     <!-- ================= LEITURA DO DIA (js/leitura.js) ================= -->
@@ -2087,31 +2097,31 @@
         <p class="muted" style="font-size:.85rem">Mande o PDF inteiro que a IA lê para você — ou cole só a parte do conteúdo programático. Em seguida eu monto seu plano.</p>
         <div id="realEdital">
           <!-- BIBLIOTECA DE EDITAIS: o motor diário lê as páginas oficiais das bancas (api/_catalogo.js) -->
-          <div class="bib-ed" id="bibEd">
+          <div id="bedCadastro"><div class="bed-box" id="bedBox">
             <p class="optlbl" style="margin:0 0 6px">Procure seu concurso na Biblioteca de Editais</p>
             <div style="display:flex; gap:6px">
-              <input id="bibQ" type="search" placeholder="Órgão, cargo ou cidade (ex.: polícia civil, perito)" aria-label="Buscar concurso"
-                     oninput="bibBuscarDepois()" onkeydown="if(event.key==='Enter'){event.preventDefault(); bibBuscar(0);}">
-              <button class="btn ghost small" style="margin:0; flex:none" onclick="bibFiltrosAbrir()" aria-expanded="false" id="bibFBtn">Filtros</button>
+              <input id="bedQ" type="search" placeholder="Órgão, cargo ou cidade (ex.: polícia civil, perito)" aria-label="Buscar concurso"
+                     oninput="bedBuscarDepois()" onkeydown="if(event.key==='Enter'){event.preventDefault(); bedBuscar(0);}">
+              <button class="btn ghost small" style="margin:0; flex:none" onclick="bedFiltrosAbrir()" aria-expanded="false" id="bedFBtn">Filtros</button>
             </div>
-            <div id="bibFiltros" style="display:none">
-              <select id="bibUf" onchange="bibBuscar(0)" aria-label="Estado"><option value="">Todos os estados</option></select>
-              <select id="bibBanca" onchange="bibBuscar(0)" aria-label="Banca"><option value="">Todas as bancas</option></select>
-              <select id="bibSit" onchange="bibBuscar(0)" aria-label="Situação das inscrições">
+            <div id="bedFiltros" style="display:none">
+              <select id="bedUf" onchange="bedBuscar(0)" aria-label="Estado"><option value="">Todos os estados</option></select>
+              <select id="bedBanca" onchange="bedBuscar(0)" aria-label="Banca"><option value="">Todas as bancas</option></select>
+              <select id="bedSit" onchange="bedBuscar(0)" aria-label="Situação das inscrições">
                 <option value="">Qualquer situação</option><option value="inscricoes_abertas">Inscrições abertas</option>
                 <option value="previsto">Inscrições ainda não abertas</option><option value="em_andamento">Inscrições encerradas, concurso em andamento</option>
               </select>
-              <select id="bibEsc" onchange="bibBuscar(0)" aria-label="Escolaridade">
+              <select id="bedEsc" onchange="bedBuscar(0)" aria-label="Escolaridade">
                 <option value="">Qualquer escolaridade</option><option value="fundamental">Fundamental</option><option value="medio">Médio</option>
                 <option value="tecnico">Técnico</option><option value="superior">Superior</option>
               </select>
-              <select id="bibArea" onchange="bibBuscar(0)" aria-label="Área"><option value="">Todas as áreas</option></select>
+              <select id="bedArea" onchange="bedBuscar(0)" aria-label="Área"><option value="">Todas as áreas</option></select>
             </div>
-            <div id="bibLista" aria-live="polite"></div>
-            <p class="muted" style="font-size:.7rem; margin:6px 0 0">Atualizada todo dia a partir das páginas oficiais das bancas. Não achou o seu? Envie o PDF abaixo.</p>
-          </div>
-          <div id="bibEscolhido" class="ed-doc" style="display:none"></div>
-          <p class="oudivisor" id="bibOu">ou envie o seu edital</p>
+            <div id="bedLista" aria-live="polite"></div>
+            <p class="muted" style="font-size:.7rem; margin:6px 0 0" id="bedRodape">Atualizada todo dia a partir das páginas oficiais das bancas. Não achou o seu? Envie o PDF abaixo.</p>
+          </div></div>
+          <div id="bedEscolhido" class="ed-doc" style="display:none"></div>
+          <p class="oudivisor" id="bedOu">ou envie o seu edital</p>
           <textarea id="edTexto" placeholder="Ex.: DIREITO CONSTITUCIONAL: 1 Princípios fundamentais. 2 Direitos e garantias… DIREITO ADMINISTRATIVO: 1 Princípios…" aria-label="Texto do edital"></textarea>
           <p class="oudivisor">ou</p>
           <div class="drop" id="drop" onclick="document.getElementById('edArquivo').click()" role="button" tabindex="0"
@@ -3187,6 +3197,11 @@
       </div>
       <button class="btn ghost small" onclick="sair()" style="flex:none">Sair</button>
     </div>
+    <div class="card" style="margin:0 0 16px">
+      <h2 style="font-size:.98rem">📚 Biblioteca de Editais</h2>
+      <p class="muted" style="font-size:.76rem; margin-bottom:4px">Concursos atualizados todo dia, direto das bancas. Escolha um para montar outro cronograma — o seu atual continua guardado em “Meus editais”.</p>
+      <div id="bedApp"></div>
+    </div>
     <p class="muted" style="font-size:.8rem; margin-bottom:14px" id="bibResumo">—</p>
 
     <div class="bib-f">
@@ -3279,7 +3294,7 @@
     <button class="tab" data-scr="evolucao" onclick="nav('evolucao',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M5 17l4-6 4 3 6-9"/></svg>
       Evolução</button>
-    <button class="tab" data-scr="biblioteca" onclick="nav('biblioteca',this); bibCarregar()">
+    <button class="tab" data-scr="biblioteca" onclick="nav('biblioteca',this); bibCarregar(); bedMontar('bedApp','app')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a2 2 0 012-2h5v18H6a2 2 0 01-2-2V5zm9-2h5a2 2 0 012 2v14a2 2 0 01-2 2h-5V3z"/></svg>
       Biblioteca</button>
     <button class="tab" data-scr="metodo" onclick="nav('metodo',this)">
@@ -3461,6 +3476,7 @@
           var dataCfg = (d.config && d.config.data_prova) || d.edital_data_prova || null;
           if(dataCfg){ PROVA_ISO = dataCfg; temData = true; if($('dtInput')) $('dtInput').value = dataCfg; }
           if($('obVoltarApp')) $('obVoltarApp').style.display = d.tem_edital ? 'block' : 'none';
+          if(bedPendente()){ if(d.tem_edital) trocarEdital(true); else obGo(2); bedRetomar(); return; }
           if(d.config && d.tem_edital){ JA_CONFIG = true; enterApp(); }
           else if(d.tem_edital){ obGo(4); calcTempo(); }
           else { obGo(2); }
@@ -3806,7 +3822,7 @@
 
   function lerArquivo(inp){
     var fs = inp.files ? Array.prototype.slice.call(inp.files) : [];
-    if(fs.length && CATALOGO) bibDesfazer();   // enviou o próprio PDF: vale o arquivo, não a Biblioteca
+    if(fs.length && CATALOGO) bedDesfazer();   // enviou o próprio PDF: vale o arquivo, não a Biblioteca
     (function proximo(i){
       if(i >= fs.length){ inp.value = ''; return; }
       usarArquivo(fs[i]).then(function(){ proximo(i + 1); });
@@ -4006,7 +4022,7 @@
     document.querySelectorAll('.ob-step').forEach(function(s){ s.classList.remove('active'); });
     $('ob'+n).classList.add('active');
     window.scrollTo(0, 0);
-    if(n === 2 && !BIB.carregou) bibBuscar(0);
+    if(n === 2){ bedMontar('bedCadastro', 'cadastro'); if(!BED.carregou) bedBuscar(0); }
   }
 
   /* ---------- Biblioteca de Editais ----------
@@ -4014,20 +4030,20 @@
      aluna procura o concurso e toca em "Estudar com este edital": o servidor
      busca o PDF no site da banca, e quem vier depois para o mesmo cargo começa
      na hora, com o programa já lido. */
-  var BIB = { carregou: false, pagina: 0, itens: [], relogio: null };
+  var BED = { carregou: false, pagina: 0, itens: [], relogio: null };
   var CATALOGO = null;   // edital escolhido na Biblioteca: {id, titulo, banca}
   var SIT_NOME = { inscricoes_abertas: 'Inscrições abertas', previsto: 'Inscrições ainda não abertas', em_andamento: 'Inscrições encerradas' };
   var AREA_NOME = { policial: 'Policial', pericia: 'Perícia', tribunais: 'Tribunais', ministerio_publico: 'Ministério Público',
     defensoria: 'Defensoria', fiscal: 'Fiscal', controle: 'Controle', legislativo: 'Legislativo', saude: 'Saúde', educacao: 'Educação',
     administrativa: 'Administrativa', bancaria: 'Bancária', ti: 'Tecnologia', militar: 'Militar', conselho_profissional: 'Conselhos profissionais', outras: 'Outras' };
 
-  function bibFiltrosAbrir(){
-    var f = $('bibFiltros'), aberto = f.style.display !== 'none';
+  function bedFiltrosAbrir(){
+    var f = $('bedFiltros'), aberto = f.style.display !== 'none';
     f.style.display = aberto ? 'none' : 'grid';
-    $('bibFBtn').setAttribute('aria-expanded', String(!aberto));
+    $('bedFBtn').setAttribute('aria-expanded', String(!aberto));
   }
-  function bibBuscarDepois(){ clearTimeout(BIB.relogio); BIB.relogio = setTimeout(function(){ bibBuscar(0); }, 350); }
-  function bibOpcoes(sel, lista, nomes){
+  function bedBuscarDepois(){ clearTimeout(BED.relogio); BED.relogio = setTimeout(function(){ bedBuscar(0); }, 350); }
+  function bedOpcoes(sel, lista, nomes){
     var el = $(sel); if(!el) return;
     var atual = el.value, primeiro = el.options[0].outerHTML;
     el.innerHTML = primeiro + (lista || []).slice().sort(function(a, b){ return String(a.v).localeCompare(String(b.v)); }).map(function(o){
@@ -4035,57 +4051,93 @@
     }).join('');
     el.value = atual;
   }
-  function bibBuscar(pagina){
-    BIB.carregou = true; BIB.pagina = pagina || 0;
-    var p = { q: $('bibQ').value.trim(), uf: $('bibUf').value, banca: $('bibBanca').value, situacao: $('bibSit').value,
-              escolaridade: $('bibEsc').value, area: $('bibArea').value, pagina: BIB.pagina };
+  function bedBuscar(pagina){
+    BED.carregou = true; BED.pagina = pagina || 0;
+    var p = { q: $('bedQ').value.trim(), uf: $('bedUf').value, banca: $('bedBanca').value, situacao: $('bedSit').value,
+              escolaridade: $('bedEsc').value, area: $('bedArea').value, pagina: BED.pagina };
     var qs = Object.keys(p).filter(function(k){ return p[k] !== '' && p[k] !== 0; }).map(function(k){ return k + '=' + encodeURIComponent(p[k]); }).join('&');
-    if(!BIB.pagina) $('bibLista').innerHTML = '<p class="muted" style="font-size:.8rem; padding:8px 0">Procurando…</p>';
+    if(!BED.pagina) $('bedLista').innerHTML = '<p class="muted" style="font-size:.8rem; padding:8px 0">Procurando…</p>';
     fetch('/api/catalogo' + (qs ? '?' + qs : '')).then(function(r){ return r.json(); }).then(function(d){
-      if(!d || !d.ok){ $('bibLista').innerHTML = '<p class="muted" style="font-size:.8rem">A Biblioteca não respondeu agora. Envie o PDF abaixo.</p>'; return; }
-      bibOpcoes('bibUf', d.filtros.uf); bibOpcoes('bibBanca', d.filtros.banca); bibOpcoes('bibArea', d.filtros.area, AREA_NOME);
-      BIB.itens = (BIB.pagina ? BIB.itens : []).concat(d.itens);
-      bibDesenhar(d.mais);
-    }).catch(function(){ $('bibLista').innerHTML = '<p class="muted" style="font-size:.8rem">Sem conexão com a Biblioteca agora. Envie o PDF abaixo.</p>'; });
+      if(!d || !d.ok){ $('bedLista').innerHTML = '<p class="muted" style="font-size:.8rem">A Biblioteca não respondeu agora. Envie o PDF abaixo.</p>'; return; }
+      bedOpcoes('bedUf', d.filtros.uf); bedOpcoes('bedBanca', d.filtros.banca); bedOpcoes('bedArea', d.filtros.area, AREA_NOME);
+      BED.itens = (BED.pagina ? BED.itens : []).concat(d.itens);
+      bedDesenhar(d.mais);
+    }).catch(function(){ $('bedLista').innerHTML = '<p class="muted" style="font-size:.8rem">Sem conexão com a Biblioteca agora. Envie o PDF abaixo.</p>'; });
   }
-  function bibDesenhar(mais){
-    var box = $('bibLista');
-    if(!BIB.itens.length){
+  function bedDesenhar(mais){
+    var box = $('bedLista');
+    if(!BED.itens.length){
       box.innerHTML = '<p class="muted" style="font-size:.8rem; padding:8px 0">Nenhum concurso com esses filtros. Tente outra palavra, ou envie o PDF do seu edital abaixo.</p>';
       return;
     }
-    box.innerHTML = BIB.itens.map(function(it, i){
-      var sit = it.situacao ? '<span class="bib-sit' + (it.situacao === 'previsto' ? ' prev' : it.situacao === 'em_andamento' ? ' and' : '') + '">' +
+    box.innerHTML = BED.itens.map(function(it, i){
+      var sit = it.situacao ? '<span class="bed-sit' + (it.situacao === 'previsto' ? ' prev' : it.situacao === 'em_andamento' ? ' and' : '') + '">' +
         esc(SIT_NOME[it.situacao] || it.situacao) + (it.situacao === 'inscricoes_abertas' && it.inscricoes_ate ? ' até ' + it.inscricoes_ate.split('-').reverse().slice(0, 2).join('/') : '') + '</span>' : '';
       var meta = [it.banca, it.uf, it.vagas ? it.vagas + ' vagas' : '', (it.escolaridade || []).map(function(e){ return { fundamental: 'fundamental', medio: 'médio', tecnico: 'técnico', superior: 'superior' }[e] || e; }).join(', ')]
         .filter(Boolean).join(' · ');
       var cargos = (it.cargos || []).slice(0, 4).join(' · ') + ((it.cargos || []).length > 4 ? ' · +' + (it.cargos.length - 4) : '');
-      return '<div class="bib-it"><b>' + esc(it.orgao || it.titulo) + '</b>' +
-        (it.orgao && it.titulo && it.orgao !== it.titulo ? '<div class="bib-meta">' + esc(it.titulo) + '</div>' : '') +
-        '<div class="bib-meta">' + sit + esc(meta) + '</div>' +
-        (cargos ? '<div class="bib-meta">' + esc(cargos) + '</div>' : '') +
-        '<div class="bib-acoes">' +
-          (it.tem_pdf ? '<button class="btn small" style="margin:0" onclick="bibEstudar(' + i + ')">Estudar com este edital' + (it.prontos ? ' · pronto na hora' : '') + '</button>' : '') +
+      return '<div class="bed-it"><b>' + esc(it.orgao || it.titulo) + '</b>' +
+        (it.orgao && it.titulo && it.orgao !== it.titulo ? '<div class="bed-meta">' + esc(it.titulo) + '</div>' : '') +
+        '<div class="bed-meta">' + sit + esc(meta) + '</div>' +
+        (cargos ? '<div class="bed-meta">' + esc(cargos) + '</div>' : '') +
+        '<div class="bed-acoes">' +
+          (it.tem_pdf ? '<button class="btn small" style="margin:0" onclick="bedEstudar(' + i + ')">Estudar com este edital' + (it.prontos ? ' · pronto na hora' : '') + '</button>' : '') +
           '<a class="linkbtn" style="font-size:.76rem" href="' + esc(it.url) + '" target="_blank" rel="noopener">Ver no site oficial ↗</a>' +
           (!it.tem_pdf ? '<span class="muted" style="font-size:.7rem">baixe o edital lá e envie abaixo</span>' : '') +
         '</div></div>';
-    }).join('') + (mais ? '<button class="linkbtn" style="font-size:.8rem; margin-top:8px" onclick="bibBuscar(' + (BIB.pagina + 1) + ')">Ver mais concursos</button>' : '');
+    }).join('') + (mais ? '<button class="linkbtn" style="font-size:.8rem; margin-top:8px" onclick="bedBuscar(' + (BED.pagina + 1) + ')">Ver mais concursos</button>' : '');
   }
-  function bibEstudar(i){
-    var it = BIB.itens[i]; if(!it) return;
+  // A mesma caixa de busca aparece em três lugares: no site (aberta a todos), na aba
+  // Biblioteca do app e no envio do edital. Ela é uma só e muda de lugar.
+  function bedMontar(destino, modo){
+    var box = $('bedBox'), alvo = $(destino); if(!box || !alvo) return;
+    if(box.parentNode !== alvo) alvo.appendChild(box);
+    BED.modo = modo;
+    $('bedRodape').textContent = modo === 'cadastro'
+      ? 'Atualizada todo dia a partir das páginas oficiais das bancas. Não achou o seu? Envie o PDF abaixo.'
+      : 'Atualizada todo dia a partir das páginas oficiais das bancas. Não achou o seu? Você também pode enviar o PDF do edital.';
+    if(!BED.carregou) bedBuscar(0);
+  }
+  // Escolheu no site (sem conta) ou na aba Biblioteca: guarda a escolha e segue para o cadastro do edital.
+  function bedPendente(){ try { return JSON.parse(localStorage.getItem('persis_catalogo') || 'null'); } catch(e){ return null; } }
+  function bedRetomar(){
+    var it = bedPendente(); if(!it) return false;
+    try { localStorage.removeItem('persis_catalogo'); } catch(e){}
+    bedMontar('bedCadastro', 'cadastro');
+    setTimeout(function(){ bedEstudarItem(it); }, 300);
+    return true;
+  }
+  function bedEstudar(i){
+    var it = BED.itens[i]; if(!it) return;
+    if(BED.modo === 'cadastro'){ bedEstudarItem(it); return; }
+    try { localStorage.setItem('persis_catalogo', JSON.stringify({ id: it.id, orgao: it.orgao, titulo: it.titulo, banca: it.banca, prontos: it.prontos })); } catch(e){}
+    evento('biblioteca_escolheu', null, { onde: BED.modo, banca: it.banca });
+    if(!TOKEN){
+      abrirConta('cadastro');
+      toast('Crie sua conta grátis: logo em seguida eu monto o cronograma de ' + (it.orgao || it.titulo));
+      return;
+    }
+    if(!confirm('Montar um cronograma novo com o edital de ' + (it.orgao || it.titulo) + '?\n\nO seu edital atual continua guardado em "Meus editais", com todo o progresso.')) {
+      try { localStorage.removeItem('persis_catalogo'); } catch(e){}
+      return;
+    }
+    trocarEdital(true);
+    bedRetomar();
+  }
+  function bedEstudarItem(it){
     if(!TOKEN){ $('login').classList.add('show'); return; }
     CATALOGO = { id: it.id, titulo: it.orgao || it.titulo, banca: it.banca };
     DOCS = []; PDF64 = null; PAGINAS = null; renderDocs();
-    var ch = $('bibEscolhido');
+    var ch = $('bedEscolhido');
     ch.innerHTML = '<span class="ed-tag">biblioteca</span><span class="ed-nome">' + esc(CATALOGO.titulo) + ' · ' + esc(it.banca) + '</span>' +
-      '<button class="iconbtn" style="width:26px;height:26px;font-size:.75rem" onclick="bibDesfazer()" title="Escolher outro" aria-label="Escolher outro edital">✕</button>';
+      '<button class="iconbtn" style="width:26px;height:26px;font-size:.75rem" onclick="bedDesfazer()" title="Escolher outro" aria-label="Escolher outro edital">✕</button>';
     ch.style.display = 'flex';
     evento('biblioteca_edital', null, { banca: it.banca, pronto: !!it.prontos });
     ED.cargo = '';
     analisarEdital();
     ch.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
-  function bibDesfazer(){ CATALOGO = null; $('bibEscolhido').style.display = 'none'; edStatus(''); $('cargoBox').style.display = 'none'; }
+  function bedDesfazer(){ CATALOGO = null; $('bedEscolhido').style.display = 'none'; edStatus(''); $('cargoBox').style.display = 'none'; }
   function enterApp(){
     try { history.replaceState({ tela: 'hoje' }, '', '#hoje'); } catch(e){}
     $('ob').style.display = 'none';
@@ -4225,6 +4277,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function mostrarSite(){
     document.body.classList.add('sitemode');
     $('site').classList.add('show');
+    bedMontar('bedSite', 'site');
+    // link compartilhável persisteia.com.br/editais: abre o site já na Biblioteca
+    if(/^\/editais/.test(location.pathname)) setTimeout(function(){ var e = $('editais'); if(e) e.scrollIntoView(); }, 400);
     $('ob').style.display = 'none';
     $('login').classList.remove('show');
     window.scrollTo(0, 0);
@@ -4682,8 +4737,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   /* ---------- trocar de edital / refazer cronograma ---------- */
   // Cadastrar outro edital NÃO apaga mais o atual: os dois passam a conviver na
   // conta e o aluno escolhe qual está estudando, em "Meus editais".
-  function trocarEdital(){
-    if(!confirm('Vou abrir o cadastro para você enviar OUTRO edital. O edital atual continua guardado, com o cronograma e o progresso dele — dá para voltar quando quiser em "Meus editais". Continuar?')) return;
+  function trocarEdital(semPerguntar){
+    if(!semPerguntar && !confirm('Vou abrir o cadastro para você enviar OUTRO edital. O edital atual continua guardado, com o cronograma e o progresso dele — dá para voltar quando quiser em "Meus editais". Continuar?')) return;
     ESCOLHIDO = null; CONT = null; REAL = null;
     try { localStorage.removeItem('persisteia_topico'); } catch(e){}
     $('paywall').classList.remove('show');
