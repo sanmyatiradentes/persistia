@@ -25,7 +25,15 @@ async function baixar(url, ms = 15000) {
   try {
     const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR' }, signal: ctl.signal, redirect: 'follow' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return await r.text();
+    // a FCC (e outras) publica em ISO-8859-1: lido como UTF-8, "Espírito" vira "Esprito"
+    const buf = Buffer.from(await r.arrayBuffer());
+    const cab = String(r.headers.get('content-type') || '');
+    const meta = /<meta[^>]+charset=["']?\s*([\w-]+)/i.exec(buf.slice(0, 4000).toString('latin1'));
+    const cs = ((/charset=([\w-]+)/i.exec(cab) || [])[1] || (meta && meta[1]) || 'utf-8').toLowerCase();
+    if (/8859|latin|1252/.test(cs)) return buf.toString('latin1');
+    const txt = buf.toString('utf8');
+    // sem aviso de charset e cheio de caractere inválido: é Latin-1
+    return (txt.match(/�/g) || []).length > 5 ? buf.toString('latin1') : txt;
   } finally { clearTimeout(t); }
 }
 
@@ -131,7 +139,7 @@ async function descobrir(db) {
       const x = await db.execute({
         sql: `INSERT INTO catalogo_editais (id, banca, titulo, url, situacao, vagas, visto_em, criado_em)
               VALUES (?,?,?,?,?,?,?,?)
-              ON CONFLICT(id) DO UPDATE SET visto_em = excluded.visto_em,
+              ON CONFLICT(id) DO UPDATE SET visto_em = excluded.visto_em, titulo = excluded.titulo,
                 situacao = COALESCE(excluded.situacao, catalogo_editais.situacao),
                 vagas = COALESCE(excluded.vagas, catalogo_editais.vagas)
               RETURNING (criado_em = visto_em) AS novo`,
