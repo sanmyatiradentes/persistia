@@ -1,0 +1,107 @@
+// Biblioteca de Editais (ver _catalogo.js). Endereço: /api/catalogo
+// GET  ?q=&uf=&banca=&situacao=&escolaridade=&area=&pagina=  → busca (aberta, sem login)
+// GET  ?motor=1      → uma rodada do motor (agendamento diário da Vercel ou gestora)
+// GET  ?painel=1     → últimas rodadas e números (gestora)
+// POST {acao:'ocultar'|'mostrar', id} | {acao:'rodar'}  (gestora)
+const { getDb, ensureSchema, alunoDoToken, cors, ehAdmin } = require('./_lib');
+const { rodarMotor, DIAS_SUMIDO } = require('./_catalogo');
+
+const POR_PAGINA = 30;
+
+function chamadaDoAgendamento(req) {
+  const h = req.headers || {};
+  const segredo = process.env.CRON_SECRET;
+  if (segredo) return h.authorization === 'Bearer ' + segredo;
+  return /vercel-cron/i.test(String(h['user-agent'] || '')) || !!h['x-vercel-cron'];
+}
+
+module.exports = async (req, res) => {
+  cors(res);
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  await ensureSchema();
+  const db = getDb();
+  const q = req.query || {};
+
+  // ---------- motor ----------
+  if (req.method === 'GET' && q.motor) {
+    const aluno = await alunoDoToken(req);
+    const gestora = aluno && ehAdmin(aluno.email);
+    if (!gestora && !chamadaDoAgendamento(req)) return res.status(403).json({ erro: 'Só a gestora ou o agendamento' });
+    if (!gestora) {
+      // agendamento: no máximo uma rodada a cada 20 h (protege as bancas e a cota da IA)
+      const ult = await db.execute(`SELECT inicio FROM motor_execucoes ORDER BY inicio DESC LIMIT 1`);
+      if (ult.rows.length && Date.now() - new Date(ult.rows[0].inicio) < 20 * 3600000) return res.status(200).json({ ok: true, pulou: 'rodou há pouco' });
+    }
+    try { return res.status(200).json({ ok: true, resumo: await rodarMotor(db) }); }
+    catch (e) { return res.status(500).json({ erro: 'O motor falhou', detalhe: String(e && e.message).slice(0, 200) }); }
+  }
+
+  if (req.method === 'GET' && q.painel) {
+    const aluno = await alunoDoToken(req);
+    if (!aluno || !ehAdmin(aluno.email)) return res.status(403).json({ erro: 'Só a gestora' });
+    const exec = await db.execute(`SELECT inicio, fim, resumo FROM motor_execucoes ORDER BY inicio DESC LIMIT 5`);
+    const n = await db.execute(`SELECT banca, COUNT(*) AS total, SUM(detalhado_em IS NOT NULL) AS detalhados,
+        SUM(url_edital IS NOT NULL) AS com_pdf, SUM(situacao = 'inscricoes_abertas') AS abertas
+        FROM catalogo_editais WHERE oculto = 0 GROUP BY banca ORDER BY total DESC`);
+    const est = await db.execute(`SELECT COUNT(*) AS n, SUM(usos) AS usos FROM catalogo_estruturas`);
+    return res.status(200).json({
+      ok: true, execucoes: exec.rows.map(r => ({ inicio: r.inicio, fim: r.fim, resumo: JSON.parse(r.resumo || 'null') })),
+      bancas: n.rows, programas_prontos: Number(est.rows[0].n || 0), usos: Number(est.rows[0].usos || 0)
+    });
+  }
+
+  if (req.method === 'POST') {
+    const aluno = await alunoDoToken(req);
+    if (!aluno || !ehAdmin(aluno.email)) return res.status(403).json({ erro: 'Só a gestora' });
+    const { acao, id } = req.body || {};
+    if (acao === 'ocultar' || acao === 'mostrar') {
+      await db.execute({ sql: 'UPDATE catalogo_editais SET oculto = ? WHERE id = ?', args: [acao === 'ocultar' ? 1 : 0, String(id || '')] });
+      return res.status(200).json({ ok: true });
+    }
+    return res.status(400).json({ erro: 'Ação inválida' });
+  }
+
+  // ---------- busca ----------
+  const where = ['oculto = 0', "COALESCE(situacao, '') <> 'encerrado'", 'visto_em >= ?'];
+  const args = [new Date(Date.now() - DIAS_SUMIDO * 86400000).toISOString()];
+  const termo = String(q.q || '').trim().slice(0, 80);
+  if (termo) {
+    for (const p of termo.split(/\s+/).filter(Boolean).slice(0, 5)) {
+      where.push(`(titulo LIKE ? OR COALESCE(orgao,'') LIKE ? OR COALESCE(cargos,'') LIKE ?)`);
+      const l = '%' + p + '%'; args.push(l, l, l);
+    }
+  }
+  if (q.uf) { where.push('uf = ?'); args.push(String(q.uf).toUpperCase().slice(0, 2)); }
+  if (q.banca) { where.push('banca = ?'); args.push(String(q.banca).slice(0, 40)); }
+  if (q.situacao) { where.push('situacao = ?'); args.push(String(q.situacao).slice(0, 30)); }
+  if (q.area) { where.push('area = ?'); args.push(String(q.area).slice(0, 30)); }
+  if (q.escolaridade) { where.push('escolaridade LIKE ?'); args.push('%"' + String(q.escolaridade).slice(0, 20) + '"%'); }
+  const pagina = Math.max(0, Number(q.pagina) || 0);
+
+  const r = await db.execute({
+    sql: `SELECT c.id, c.banca, c.titulo, c.url, c.orgao, c.uf, c.escolaridade, c.area, c.situacao, c.inscricoes_ate, c.vagas,
+            c.cargos, c.url_edital IS NOT NULL AS tem_pdf,
+            (SELECT COUNT(*) FROM catalogo_estruturas e WHERE e.catalogo_id = c.id) AS prontos
+          FROM catalogo_editais c WHERE ${where.join(' AND ')}
+          ORDER BY CASE c.situacao WHEN 'inscricoes_abertas' THEN 0 WHEN 'previsto' THEN 1 WHEN 'em_andamento' THEN 2 ELSE 3 END,
+            COALESCE(c.inscricoes_ate, '9999'), c.criado_em DESC
+          LIMIT ${POR_PAGINA + 1} OFFSET ${pagina * POR_PAGINA}`,
+    args
+  });
+  const itens = r.rows.slice(0, POR_PAGINA).map(x => ({
+    id: x.id, banca: x.banca, titulo: x.titulo, url: x.url, orgao: x.orgao, uf: x.uf, area: x.area,
+    escolaridade: JSON.parse(x.escolaridade || '[]'), situacao: x.situacao, inscricoes_ate: x.inscricoes_ate,
+    vagas: x.vagas, cargos: JSON.parse(x.cargos || '[]').slice(0, 30), tem_pdf: !!Number(x.tem_pdf), prontos: Number(x.prontos)
+  }));
+  // opções dos filtros (só o que existe na base)
+  const ops = await db.execute({
+    sql: `SELECT 'uf' AS k, uf AS v, COUNT(*) AS n FROM catalogo_editais WHERE uf IS NOT NULL AND oculto = 0 AND COALESCE(situacao,'') <> 'encerrado' AND visto_em >= ? GROUP BY uf
+          UNION ALL SELECT 'banca', banca, COUNT(*) FROM catalogo_editais WHERE oculto = 0 AND COALESCE(situacao,'') <> 'encerrado' AND visto_em >= ? GROUP BY banca
+          UNION ALL SELECT 'area', area, COUNT(*) FROM catalogo_editais WHERE area IS NOT NULL AND oculto = 0 AND COALESCE(situacao,'') <> 'encerrado' AND visto_em >= ? GROUP BY area`,
+    args: [args[0], args[0], args[0]]
+  });
+  const filtros = { uf: [], banca: [], area: [] };
+  ops.rows.forEach(o => filtros[o.k] && filtros[o.k].push({ v: o.v, n: Number(o.n) }));
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  return res.status(200).json({ ok: true, itens, mais: r.rows.length > POR_PAGINA, filtros });
+};

@@ -17,6 +17,7 @@
 // Sem "etapa" o caminho antigo continua valendo (páginas abertas antes da
 // atualização, e editais pequenos, seguem funcionando).
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, chamarGeminiPartes, acessoDoAluno, falhaIA, marcarEditalAtivo } = require('./_lib');
+const { pdfsDoCatalogo } = require('./_catalogo');
 
 const REGRA_RETIFICACAO = `
 O material pode vir em MAIS DE UM DOCUMENTO, separados por linhas "===== DOCUMENTO n =====".
@@ -193,6 +194,11 @@ function juntarDocumentos(docs, cargo) {
 }
 
 function partesDe(pdf, texto, instrucao, paginas) {
+  // edital da Biblioteca: abertura + retificações, na ordem (vale a mais nova)
+  if (Array.isArray(pdf) && pdf.length) {
+    return pdf.map(d => ({ inlineData: { mimeType: 'application/pdf', data: d } }))
+      .concat([{ text: (pdf.length > 1 ? 'O 1º PDF é o edital de abertura; os seguintes são retificações, em ordem. ' + REGRA_RETIFICACAO + '\n\n' : '') + instrucao }]);
+  }
   if (pdf) return [{ inlineData: { mimeType: 'application/pdf', data: pdf } }, { text: instrucao }];
   // edital digitalizado: as páginas chegam como imagem, lidas no aparelho do aluno
   if (paginas && paginas.length) {
@@ -282,10 +288,30 @@ module.exports = async (req, res) => {
   const etapa = String(body.etapa || '').trim();
   const cargoEscolhido = String(body.cargo || '').trim();
 
+  // edital escolhido na Biblioteca: o PDF vem do site oficial, e o programa já lido é reaproveitado
+  const catalogoId = String(body.catalogo || '').slice(0, 200);
+  const db = getDb();
+  const estruturaPronta = async () => {
+    if (!catalogoId || !cargoEscolhido) return null;
+    const r = await db.execute({ sql: 'SELECT * FROM catalogo_estruturas WHERE catalogo_id = ? AND cargo = ?', args: [catalogoId, cargoEscolhido] });
+    return r.rows.length ? Object.assign({}, r.rows[0], { disciplinas: JSON.parse(r.rows[0].disciplinas) }) : null;
+  };
+
   /* ---------------- etapa 'salvar': só banco, nenhuma chamada de IA ---------------- */
   if (etapa === 'salvar') {
     const discs = Array.isArray(body.disciplinas) ? body.disciplinas : [];
     if (!discs.length) return res.status(400).json({ erro: 'Nada para salvar' });
+    // programa completo de um edital da Biblioteca: guardado para o próximo aluno do mesmo cargo
+    if (catalogoId && cargoEscolhido && body.completo) {
+      try {
+        await db.execute({
+          sql: `INSERT INTO catalogo_estruturas (catalogo_id, cargo, titulo, data_prova, banca, disciplinas, usos, criado_em)
+                VALUES (?,?,?,?,?,?,1,?) ON CONFLICT(catalogo_id, cargo) DO UPDATE SET usos = usos + 1`,
+          args: [catalogoId, cargoEscolhido, String(body.titulo || '').slice(0, 220), normalizarData(body.data_prova),
+            String(body.banca || '') || null, JSON.stringify(discs), agora()]
+        });
+      } catch (_) {}
+    }
     try {
       const r = await gravar(aluno, {
         titulo: body.titulo,
@@ -318,13 +344,34 @@ module.exports = async (req, res) => {
     ? body.documentos.filter(d => d && typeof d.texto === 'string' && d.texto.trim().length > 40).slice(0, 6)
     : [];
   const texto = String(body.texto || '').slice(0, 400000);
-  const pdf = typeof body.pdf_base64 === 'string' ? body.pdf_base64 : '';
+  let pdf = typeof body.pdf_base64 === 'string' ? body.pdf_base64 : '';
   const paginas = Array.isArray(body.paginas) ? body.paginas.filter(p => typeof p === 'string').slice(0, 40) : [];
+
+  if (catalogoId) {
+    const cat = await db.execute({ sql: 'SELECT titulo, orgao, banca, cargos_edital FROM catalogo_editais WHERE id = ?', args: [catalogoId] });
+    if (!cat.rows.length) return res.status(404).json({ erro: 'Este edital saiu da Biblioteca. Envie o PDF do seu edital.' });
+    // já lido antes: cargos e programa saem do banco, sem IA e sem baixar o PDF
+    if (etapa === 'cargos' && cat.rows[0].cargos_edital) {
+      const c = JSON.parse(cat.rows[0].cargos_edital);
+      return res.status(200).json(Object.assign({ ok: true, de_novo: true }, c, { precisa_cargo: (c.cargos || []).length > 1 }));
+    }
+    const pronta = await estruturaPronta();
+    if (pronta && etapa === 'disciplinas') {
+      return res.status(200).json({ ok: true, titulo: pronta.titulo, data_prova: pronta.data_prova, disciplinas: pronta.disciplinas.map(d => d.nome), de_novo: true });
+    }
+    if (pronta && etapa === 'topicos') {
+      const lote = (Array.isArray(body.lote) ? body.lote : []).map(String);
+      return res.status(200).json({ ok: true, disciplinas: pronta.disciplinas.filter(d => lote.includes(d.nome)), de_novo: true });
+    }
+    const pdfs = await pdfsDoCatalogo(db, catalogoId);
+    if (!pdfs) return res.status(422).json({ erro: 'Não consegui baixar o PDF deste edital no site da banca agora. Tente de novo mais tarde, ou envie o PDF.' });
+    pdf = pdfs;
+  }
 
   if (!pdf && !paginas.length && !docs.length && texto.length < 200) {
     return res.status(400).json({ erro: 'Cole o conteúdo programático do edital, ou envie o PDF' });
   }
-  if (pdf && pdf.length > 3800000) {
+  if (pdf && !Array.isArray(pdf) && pdf.length > 3800000) {
     return res.status(413).json({ erro: 'Este PDF é grande demais para enviar inteiro. Envie só o anexo do conteúdo programático, ou cole o texto.' });
   }
 
@@ -346,6 +393,12 @@ module.exports = async (req, res) => {
         SCHEMA_CARGOS
       );
       const cargos = Array.isArray(info.cargos) ? info.cargos.filter(Boolean).slice(0, 40) : [];
+      if (catalogoId && cargos.length) {
+        try {
+          await db.execute({ sql: 'UPDATE catalogo_editais SET cargos_edital = ? WHERE id = ?', args: [JSON.stringify({
+            titulo: info.titulo || null, data_prova: normalizarData(info.data_prova), banca: info.banca || null, cargos }), catalogoId] });
+        } catch (_) {}
+      }
       return res.status(200).json({
         ok: true,
         titulo: info.titulo || 'Meu edital',

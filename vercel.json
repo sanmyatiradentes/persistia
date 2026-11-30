@@ -23,5 +23,11 @@
       "source": "/sitemap.xml",
       "destination": "/api/assuntos?sitemap=1"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/catalogo?motor=1",
+      "schedule": "0 9 * * *"
+    }
   ]
 }

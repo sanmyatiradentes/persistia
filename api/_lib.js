@@ -97,7 +97,22 @@ const DDL = [
     texto TEXT, origem TEXT, criado_em TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS duvidas (
     id TEXT PRIMARY KEY, aluno_id TEXT, assunto TEXT, pergunta TEXT NOT NULL,
-    resposta TEXT NOT NULL, criado_em TEXT NOT NULL)`
+    resposta TEXT NOT NULL, criado_em TEXT NOT NULL)`,
+  // Biblioteca de Editais: o que o motor diário achou nas páginas oficiais das bancas
+  `CREATE TABLE IF NOT EXISTS catalogo_editais (
+    id TEXT PRIMARY KEY, banca TEXT NOT NULL, titulo TEXT NOT NULL, url TEXT NOT NULL,
+    orgao TEXT, uf TEXT, escolaridade TEXT, area TEXT, situacao TEXT, inscricoes_ate TEXT,
+    periodo TEXT, vagas TEXT, cargos TEXT, url_edital TEXT, urls_retificacao TEXT,
+    cargos_edital TEXT, oculto INTEGER NOT NULL DEFAULT 0,
+    detalhado_em TEXT, tentativas INTEGER NOT NULL DEFAULT 0,
+    visto_em TEXT NOT NULL, criado_em TEXT NOT NULL)`,
+  // programa já lido de um edital da biblioteca, por cargo: o próximo aluno começa sem IA
+  `CREATE TABLE IF NOT EXISTS catalogo_estruturas (
+    catalogo_id TEXT NOT NULL, cargo TEXT NOT NULL, titulo TEXT, data_prova TEXT, banca TEXT,
+    disciplinas TEXT NOT NULL, usos INTEGER NOT NULL DEFAULT 0, criado_em TEXT NOT NULL,
+    PRIMARY KEY (catalogo_id, cargo))`,
+  `CREATE TABLE IF NOT EXISTS motor_execucoes (
+    id TEXT PRIMARY KEY, inicio TEXT NOT NULL, fim TEXT, resumo TEXT)`
 ];
 
 const MIGRACOES = [
