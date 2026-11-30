@@ -2773,7 +2773,11 @@
         <p class="optlbl" style="margin:0 0 4px">Meus editais</p>
         <p class="muted" style="font-size:.76rem; margin:0 0 10px" id="edQuantos">—</p>
         <div id="edListaBox"></div>
-        <button class="btn ghost small" style="margin-top:10px" onclick="trocarEdital()">+ Cadastrar outro edital</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
+          <button class="btn small" style="margin:0" onclick="outroEditalPelaBusca()">Procurar outro concurso na Biblioteca</button>
+          <button class="btn ghost small" style="margin:0" onclick="trocarEdital()">+ Enviar outro edital (PDF ou texto)</button>
+        </div>
+        <p class="muted" style="font-size:.72rem; margin:6px 0 0">O edital atual continua guardado aqui, com o cronograma e o progresso — dá para voltar a ele quando quiser.</p>
       </div>
 
       <div id="ritmoBox" style="margin-top:16px; border-top:1px solid var(--line); padding-top:14px">
@@ -4812,6 +4816,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   /* ---------- trocar de edital / refazer cronograma ---------- */
   // Cadastrar outro edital NÃO apaga mais o atual: os dois passam a conviver na
   // conta e o aluno escolhe qual está estudando, em "Meus editais".
+  // Plano › Meus editais: abre a Biblioteca de Editais (aba Biblioteca) com a busca pronta para digitar
+  function outroEditalPelaBusca(){
+    var tab = document.querySelector('.tab[data-scr="biblioteca"]');
+    if(tab) tab.click();
+    setTimeout(function(){ var b = $('bedBox'); if(b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); var q = $('bedQ'); if(q) q.focus(); }, 400);
+  }
   function trocarEdital(semPerguntar){
     if(!semPerguntar && !confirm('Vou abrir o cadastro para você enviar OUTRO edital. O edital atual continua guardado, com o cronograma e o progresso dele — dá para voltar quando quiser em "Meus editais". Continuar?')) return;
     ESCOLHIDO = null; CONT = null; REAL = null;
