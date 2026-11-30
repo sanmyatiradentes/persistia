@@ -64,13 +64,10 @@ module.exports = async (req, res) => {
   // ---------- busca ----------
   const where = ['oculto = 0', "COALESCE(situacao, '') <> 'encerrado'", 'visto_em >= ?'];
   const args = [new Date(Date.now() - DIAS_SUMIDO * 86400000).toISOString()];
-  const termo = String(q.q || '').trim().slice(0, 80);
-  if (termo) {
-    for (const p of termo.split(/\s+/).filter(Boolean).slice(0, 5)) {
-      where.push(`(titulo LIKE ? OR COALESCE(orgao,'') LIKE ? OR COALESCE(cargos,'') LIKE ?)`);
-      const l = '%' + p + '%'; args.push(l, l, l);
-    }
-  }
+  // a busca por palavra é feita aqui, sem acento e sem maiúscula ("policia" acha "Polícia"):
+  // o LIKE do banco diferencia acento. O catálogo é pequeno (centenas), então cabe filtrar em memória.
+  const sem = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const palavras = sem(String(q.q || '').trim().slice(0, 80)).split(/\s+/).filter(p => p.length >= 2).slice(0, 5);
   if (q.uf) { where.push('uf = ?'); args.push(String(q.uf).toUpperCase().slice(0, 2)); }
   if (q.banca) { where.push('banca = ?'); args.push(String(q.banca).slice(0, 40)); }
   if (q.situacao) { where.push('situacao = ?'); args.push(String(q.situacao).slice(0, 30)); }
@@ -85,10 +82,15 @@ module.exports = async (req, res) => {
           FROM catalogo_editais c WHERE ${where.join(' AND ')}
           ORDER BY CASE c.situacao WHEN 'inscricoes_abertas' THEN 0 WHEN 'previsto' THEN 1 WHEN 'em_andamento' THEN 2 ELSE 3 END,
             COALESCE(c.inscricoes_ate, '9999'), c.criado_em DESC
-          LIMIT ${POR_PAGINA + 1} OFFSET ${pagina * POR_PAGINA}`,
+          ${palavras.length ? 'LIMIT 2000' : `LIMIT ${POR_PAGINA + 1} OFFSET ${pagina * POR_PAGINA}`}`,
     args
   });
-  const itens = r.rows.slice(0, POR_PAGINA).map(x => ({
+  let linhas = r.rows;
+  if (palavras.length) {
+    linhas = linhas.filter(x => { const t = sem(`${x.titulo} ${x.orgao || ''} ${x.cargos || ''} ${x.banca} ${x.uf || ''}`); return palavras.every(p => t.includes(p)); })
+      .slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA + 1);
+  }
+  const itens = linhas.slice(0, POR_PAGINA).map(x => ({
     id: x.id, banca: x.banca, titulo: x.titulo, url: x.url, orgao: x.orgao, uf: x.uf, area: x.area,
     escolaridade: JSON.parse(x.escolaridade || '[]'), situacao: x.situacao, inscricoes_ate: x.inscricoes_ate,
     vagas: x.vagas, cargos: JSON.parse(x.cargos || '[]').slice(0, 30), tem_pdf: !!Number(x.tem_pdf), prontos: Number(x.prontos)
@@ -103,5 +105,5 @@ module.exports = async (req, res) => {
   const filtros = { uf: [], banca: [], area: [] };
   ops.rows.forEach(o => filtros[o.k] && filtros[o.k].push({ v: o.v, n: Number(o.n) }));
   res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.status(200).json({ ok: true, itens, mais: r.rows.length > POR_PAGINA, filtros });
+  return res.status(200).json({ ok: true, itens, mais: linhas.length > POR_PAGINA, filtros });
 };
