@@ -239,6 +239,10 @@ async function rodarMotor(db, { detalharAte = 10 } = {}) {
   const inicio = agora(), idExec = 'm' + Date.now();
   await db.execute({ sql: 'INSERT INTO motor_execucoes (id, inicio) VALUES (?, ?)', args: [idExec, inicio] });
   const t0 = Date.now();
+  // registro lido com a codificação errada, mesmo que já tenha saído da página da banca: lê de novo
+  await db.execute(`UPDATE catalogo_editais SET detalhado_em = NULL, tentativas = 0
+    WHERE detalhado_em IS NOT NULL AND (instr(COALESCE(orgao, ''), char(10)) > 0 OR instr(COALESCE(orgao, ''), char(65533)) > 0
+      OR instr(COALESCE(cargos, ''), '\\n') > 0)`);
   const descobertos = await descobrir(db);
   const det = { detalhados: 0, falhas: 0, faltam: 0 };
   for (let k = 0; k < detalharAte && Date.now() - t0 < 30000; k++) {
