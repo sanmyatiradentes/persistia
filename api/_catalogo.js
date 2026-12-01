@@ -141,6 +141,12 @@ async function descobrir(db) {
         sql: `INSERT INTO catalogo_editais (id, banca, titulo, url, situacao, vagas, visto_em, criado_em)
               VALUES (?,?,?,?,?,?,?,?)
               ON CONFLICT(id) DO UPDATE SET visto_em = excluded.visto_em, titulo = excluded.titulo,
+                -- lido antes com a codificação errada (quebra de linha ou caractere inválido no nome): lê de novo
+                detalhado_em = CASE WHEN instr(COALESCE(catalogo_editais.orgao, ''), char(10)) > 0
+                  OR instr(COALESCE(catalogo_editais.orgao, ''), char(65533)) > 0
+                  OR instr(COALESCE(catalogo_editais.cargos, ''), '\\n') > 0 THEN NULL ELSE catalogo_editais.detalhado_em END,
+                tentativas = CASE WHEN instr(COALESCE(catalogo_editais.orgao, ''), char(10)) > 0
+                  OR instr(COALESCE(catalogo_editais.orgao, ''), char(65533)) > 0 THEN 0 ELSE catalogo_editais.tentativas END,
                 situacao = COALESCE(excluded.situacao, catalogo_editais.situacao),
                 vagas = COALESCE(excluded.vagas, catalogo_editais.vagas)
               RETURNING (criado_em = visto_em) AS novo`,

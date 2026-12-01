@@ -8,6 +8,20 @@ const { rodarMotor, formatar, DIAS_SUMIDO } = require('./_catalogo');
 
 const POR_PAGINA = 30;
 
+// Quem procura digita a cidade ou o nome do estado ("Manaus", "Pará"): cada UF responde
+// pelo nome do estado e pela capital. Concurso estadual vale para o estado inteiro.
+const UFS = {
+  AC: 'acre rio branco', AL: 'alagoas maceio', AM: 'amazonas manaus', AP: 'amapa macapa', BA: 'bahia salvador',
+  CE: 'ceara fortaleza', DF: 'distrito federal brasilia', ES: 'espirito santo vitoria', GO: 'goias goiania',
+  MA: 'maranhao sao luis', MG: 'minas gerais belo horizonte', MS: 'mato grosso do sul campo grande', MT: 'mato grosso cuiaba',
+  PA: 'para belem', PB: 'paraiba joao pessoa', PE: 'pernambuco recife', PI: 'piaui teresina', PR: 'parana curitiba',
+  RJ: 'rio de janeiro', RN: 'rio grande do norte natal', RO: 'rondonia porto velho', RR: 'roraima boa vista',
+  RS: 'rio grande do sul porto alegre', SC: 'santa catarina florianopolis', SE: 'sergipe aracaju', SP: 'sao paulo',
+  TO: 'tocantins palmas', BR: 'federal nacional brasil'
+};
+// texto com quebra de linha ou caractere inválido veio de página lida com a codificação errada
+const quebrado = s => /[\n\uFFFD]/.test(String(s || ''));
+
 function chamadaDoAgendamento(req) {
   const h = req.headers || {};
   const segredo = process.env.CRON_SECRET;
@@ -115,13 +129,16 @@ module.exports = async (req, res) => {
   });
   let linhas = r.rows;
   if (palavras.length) {
-    linhas = linhas.filter(x => { const t = sem(`${x.titulo} ${x.orgao || ''} ${x.cargos || ''} ${x.banca} ${x.uf || ''}`); return palavras.every(p => t.includes(p)); })
+    linhas = linhas.filter(x => {
+      const t = sem(`${x.titulo} ${x.orgao || ''} ${x.cargos || ''} ${x.banca} ${x.uf || ''} ${UFS[x.uf] || ''} ${x.area || ''}`);
+      return palavras.every(p => t.includes(p));
+    })
       .slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA + 1);
   }
   const itens = linhas.slice(0, POR_PAGINA).map(x => ({
-    id: x.id, banca: x.banca, titulo: x.titulo, url: x.url, orgao: x.orgao, uf: x.uf, area: x.area,
+    id: x.id, banca: x.banca, titulo: x.titulo, url: x.url, orgao: quebrado(x.orgao) ? x.titulo : x.orgao, uf: x.uf, area: x.area,
     escolaridade: JSON.parse(x.escolaridade || '[]'), situacao: x.situacao, inscricoes_ate: x.inscricoes_ate,
-    vagas: x.vagas, cargos: JSON.parse(x.cargos || '[]').slice(0, 30), tem_pdf: !!Number(x.tem_pdf), prontos: Number(x.prontos)
+    vagas: x.vagas, cargos: JSON.parse(x.cargos || '[]').filter(c => !quebrado(c)).slice(0, 30), tem_pdf: !!Number(x.tem_pdf), prontos: Number(x.prontos)
   }));
   // opções dos filtros (só o que existe na base)
   const ops = await db.execute({
