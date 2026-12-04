@@ -3286,6 +3286,15 @@
       <div id="admMotor" style="font-size:.8rem"></div>
       <button class="btn small" id="admMotorBtn" style="margin-top:8px" onclick="admMotorRodar()">Procurar editais agora</button>
       <button class="btn ghost small" id="admFormBtn" style="margin-top:8px" onclick="admFormatos()">Ler formato das provas (Decifrando Bancas)</button>
+      <details style="margin-top:12px">
+        <summary style="font-size:.84rem; font-weight:600; cursor:pointer">Cadastrar concurso de banca que bloqueia (Vunesp e outras)</summary>
+        <p class="muted" style="font-size:.74rem; margin:6px 0 8px; line-height:1.5">Quadrix e Cesgranrio chegam sozinhas pelo seu Mac, todo dia às 7h30. A Vunesp bloqueia qualquer leitura automática: cole aqui o link do concurso e escolha o PDF do edital de abertura (baixado no seu navegador). A IA tira órgão, cargos e situação do próprio edital, e o concurso entra na busca.</p>
+        <input id="admLinkUrl" type="url" inputmode="url" placeholder="Link do concurso (ex.: https://www.vunesp.com.br/PMES2603)" style="width:100%; margin-bottom:6px">
+        <input id="admLinkTit" type="text" placeholder="Nome do concurso (opcional)" style="width:100%; margin-bottom:6px">
+        <input id="admLinkPdf" type="file" accept="application/pdf,.pdf" style="width:100%; margin-bottom:6px; font-size:.8rem">
+        <button class="btn small" id="admLinkBtn" onclick="admLinkEnviar()">Cadastrar na Biblioteca</button>
+        <div id="admLinkMsg" style="font-size:.76rem; margin-top:6px; line-height:1.5"></div>
+      </details>
     </div>
     <div class="card" id="admQualCard" style="margin:0 0 16px; display:none">
       <h2 style="font-size:1rem; margin-bottom:4px">Qualidade do conteúdo</h2>
@@ -5288,7 +5297,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     apiFetch('/api/catalogo?painel=1').then(function(r){ return r.json(); }).then(function(d){
       if(!d || !d.ok){ $('admMotor').textContent = 'Sem dados do motor.'; return; }
       var tot = d.bancas.reduce(function(s, b){ return s + Number(b.total || 0); }, 0);
-      var ult = d.execucoes[0];
+      var ult = d.execucoes.filter(function(e){ return !(e.resumo && e.resumo.pelo_mac); })[0];
+      var mac = d.execucoes.filter(function(e){ return e.resumo && e.resumo.pelo_mac; })[0];
       $('admMotor').innerHTML =
         '<p style="margin:0 0 6px"><b>' + tot + '</b> concursos na Biblioteca · <b>' + d.programas_prontos + '</b> programas prontos (usados ' + (d.usos || 0) + ' vezes)</p>' +
         '<div style="overflow-x:auto"><table style="width:100%; font-size:.76rem; border-collapse:collapse"><tr style="text-align:left"><th>Banca</th><th>Concursos</th><th>Detalhados</th><th>Com PDF</th><th>Abertas</th></tr>' +
@@ -5297,8 +5307,43 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         (ult ? '<p class="muted" style="margin:6px 0 0">Última rodada: ' + new Date(ult.inicio).toLocaleString('pt-BR') +
           (ult.resumo ? ' · ' + ult.resumo.detalhados + ' detalhados, faltam ' + ult.resumo.faltam +
             Object.keys(ult.resumo.bancas || {}).filter(function(b){ return ult.resumo.bancas[b].erro; }).map(function(b){ return ' · ' + b + ' não respondeu'; }).join('') : ' · não terminou') + '</p>'
-          : '<p class="muted" style="margin:6px 0 0">O motor ainda não rodou.</p>');
+          : '<p class="muted" style="margin:6px 0 0">O motor ainda não rodou.</p>') +
+        (mac ? '<p class="muted" style="margin:4px 0 0">Pelo seu Mac: ' + new Date(mac.inicio).toLocaleString('pt-BR') + ' · ' +
+          Object.keys(mac.resumo.bancas || {}).map(function(b){ return b + ' ' + mac.resumo.bancas[b].encontrados; }).join(' · ') + '</p>'
+          : '<p class="muted" style="margin:4px 0 0">Pelo seu Mac: ainda não rodou (Quadrix e Cesgranrio).</p>');
     }).catch(function(){});
+  }
+  // concurso de banca que bloqueia: link + PDF do edital, enviado em partes de ~1 MB (o proxy recusa envio grande)
+  function admLinkEnviar(){
+    var url = ($('admLinkUrl').value || '').trim(), tit = ($('admLinkTit').value || '').trim();
+    var arq = $('admLinkPdf').files && $('admLinkPdf').files[0], msg = $('admLinkMsg'), b = $('admLinkBtn');
+    if(!/^https?:\/\//i.test(url)){ msg.textContent = 'Cole o link do concurso (começa com https://).'; return; }
+    if(!arq){ msg.textContent = 'Escolha o PDF do edital de abertura.'; return; }
+    if(arq.size > 18 * 1024 * 1024){ msg.textContent = 'O PDF passa de 18 MB: envie só o edital de abertura.'; return; }
+    b.disabled = true; msg.textContent = 'Cadastrando…';
+    var pronto = function(t){ b.disabled = false; msg.innerHTML = t; };
+    var leitor = new FileReader();
+    leitor.onload = function(){
+      var b64 = String(leitor.result).split(',')[1] || '', TAM = 1000000, total = Math.ceil(b64.length / TAM);
+      apiFetch('/api/catalogo', { acao: 'adicionar_link', url: url, titulo: tit }).then(function(r){ return r.json(); }).then(function(d){
+        if(!d || !d.ok) return pronto(esc((d && d.erro) || 'Não consegui cadastrar'));
+        var manda = function(k){
+          msg.textContent = k < total - 1 ? 'Enviando o PDF… ' + Math.round(k / total * 100) + '%' : 'A IA está lendo o edital… (até 1 min)';
+          return apiFetch('/api/catalogo', { acao: 'pdf_parte', id: d.id, parte: k, total: total, dados: b64.slice(k * TAM, (k + 1) * TAM) })
+            .then(function(r){ return r.json(); }).then(function(x){
+              if(!x || !x.ok) return pronto(esc((x && x.erro) || 'Falhou no envio do PDF'));
+              if(k < total - 1) return manda(k + 1);
+              var c = x.catalogado || {};
+              pronto('✓ <b>' + esc(c.orgao || tit || d.banca) + '</b> (' + esc(d.banca) + (c.uf ? ' · ' + esc(c.uf) : '') + ') entrou na Biblioteca com ' + (c.cargos || 0) + ' cargo(s).');
+              $('admLinkUrl').value = ''; $('admLinkTit').value = ''; $('admLinkPdf').value = '';
+              admMotorCarregar();
+            });
+        };
+        return manda(0);
+      }).catch(function(){ pronto('Sem conexão — tente de novo.'); });
+    };
+    leitor.onerror = function(){ pronto('Não consegui ler o arquivo.'); };
+    leitor.readAsDataURL(arq);
   }
   function admFormatos(){
     var b = $('admFormBtn'); b.disabled = true; b.textContent = 'Lendo os editais… (até 1 min)';

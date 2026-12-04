@@ -12,147 +12,37 @@
 //               inscrições e qual link é o edital de abertura (só entre os links
 //               que a página tem: a IA escolhe, não inventa endereço).
 //
-// Banca que bloqueia acesso automático (Vunesp, AOCP, IBFC em 29/11/2026; Vunesp
-// conferida de novo em 04/12/2026: "Access Denied" para qualquer robô) fica de fora:
-// não forçamos a entrada. O aluno ainda pode enviar o PDF do edital pelo cadastro.
+// Bancas que recusam o servidor da Vercel (Quadrix e Cesgranrio, 403 desde nov/2026)
+// mas abrem para um computador comum: o Mac da gestora lê a lista e as páginas uma vez
+// por dia (scripts/catalogo-mac.js) e manda para cá (receberDoMac). Banca que bloqueia
+// qualquer robô, até o Mac (Vunesp, AOCP, IBFC): não forçamos a entrada — a gestora
+// cadastra pelo Painel colando o link e enviando o PDF (adicionarManual/guardarPdfParte).
+// A leitura das páginas fica em _bancas.js (sem banco e sem IA), usada aqui e no Mac.
 const { getDb, agora, chamarGemini, chamarGeminiPartes, MODELO_LEVE } = require('./_lib');
 const { SCHEMA_FORMATO, REGRA_FORMATO, normalizarFormato } = require('./_formato');
 
-const UA = 'Mozilla/5.0 (compatible; PersisteIA-catalogo/1.0; +https://www.persisteia.com.br)';
+const { UA, baixar, desembrulhar, linksDe, FONTES, paginaDe } = require('./_bancas');
 const DIAS_SUMIDO = 45;          // concurso que saiu da lista da banca há tanto tempo some da busca
 
-async function baixar(url, ms = 15000) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR' }, signal: ctl.signal, redirect: 'follow' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    // a FCC (e outras) publica em ISO-8859-1: lido como UTF-8, "Espírito" vira "Esprito"
-    const buf = Buffer.from(await r.arrayBuffer());
-    const cab = String(r.headers.get('content-type') || '');
-    const meta = /<meta[^>]+charset=["']?\s*([\w-]+)/i.exec(buf.slice(0, 4000).toString('latin1'));
-    const cs = ((/charset=([\w-]+)/i.exec(cab) || [])[1] || (meta && meta[1]) || 'utf-8').toLowerCase();
-    if (/8859|latin|1252/.test(cs)) return buf.toString('latin1');
-    const txt = buf.toString('utf8');
-    // sem aviso de charset e cheio de caractere inválido: é Latin-1
-    return (txt.match(/�/g) || []).length > 5 ? buf.toString('latin1') : txt;
-  } finally { clearTimeout(t); }
+// Grava (ou atualiza) um concurso da lista de uma banca. Devolve true se é novo.
+async function anotar(db, it, hoje) {
+  const x = await db.execute({
+    sql: `INSERT INTO catalogo_editais (id, banca, titulo, url, situacao, vagas, visto_em, criado_em)
+          VALUES (?,?,?,?,?,?,?,?)
+          ON CONFLICT(id) DO UPDATE SET visto_em = excluded.visto_em, titulo = excluded.titulo,
+            -- lido antes com a codificação errada (quebra de linha ou caractere inválido no nome): lê de novo
+            detalhado_em = CASE WHEN instr(COALESCE(catalogo_editais.orgao, ''), char(10)) > 0
+              OR instr(COALESCE(catalogo_editais.orgao, ''), char(65533)) > 0
+              OR instr(COALESCE(catalogo_editais.cargos, ''), '\\n') > 0 THEN NULL ELSE catalogo_editais.detalhado_em END,
+            tentativas = CASE WHEN instr(COALESCE(catalogo_editais.orgao, ''), char(10)) > 0
+              OR instr(COALESCE(catalogo_editais.orgao, ''), char(65533)) > 0 THEN 0 ELSE catalogo_editais.tentativas END,
+            situacao = COALESCE(excluded.situacao, catalogo_editais.situacao),
+            vagas = COALESCE(excluded.vagas, catalogo_editais.vagas)
+          RETURNING (criado_em = visto_em) AS novo`,
+    args: [it.id, it.banca, it.titulo, it.url, it.situacao || null, it.vagas || null, hoje, hoje]
+  });
+  return !!(x.rows[0] && Number(x.rows[0].novo));
 }
-
-const ent = s => String(s || '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")
-  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&[a-z]+;/gi, ' ');
-const limpo = s => ent(String(s || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-
-// "…/rybena/web/index.html?file=https://…/edital.pdf" → o PDF de verdade
-function desembrulhar(u) {
-  try {
-    const x = new URL(u);
-    for (const k of ['file', 'pdf', 'url', 'arquivo']) {
-      const v = x.searchParams.get(k);
-      if (v && /^https?:\/\//i.test(v)) return v;
-    }
-  } catch (_) {}
-  return u;
-}
-
-function linksDe(html, base) {
-  const out = [];
-  const re = /<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  let m;
-  while ((m = re.exec(html))) {
-    let url; try { url = new URL(ent(m[1]), base).href; } catch (_) { continue; }
-    out.push({ texto: limpo(m[2]).slice(0, 200), url });
-  }
-  return out;
-}
-
-function textoDaPagina(html) {
-  return limpo(String(html).replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<(header|footer|nav)[\s\S]*?<\/\1>/gi, ' ')).slice(0, 14000);
-}
-
-// ---------- fontes ----------
-// Cada uma devolve [{id, banca, titulo, url, situacao?}] — rápido, sem IA.
-const listaHtml = (banca, prefixo, lista, filtro) => async () => {
-  const html = await baixar(lista);
-  const vistos = new Set(), out = [];
-  for (const l of linksDe(html, lista)) {
-    if (!filtro(l.url) || l.texto.length < 6 || vistos.has(l.url)) continue;
-    vistos.add(l.url);
-    const chave = l.url.replace(/^https?:\/\/[^/]+/, '').replace(/\/(index\.html)?$/, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
-    out.push({ id: prefixo + ':' + chave, banca, titulo: l.texto.slice(0, 200), url: l.url });
-  }
-  return out;
-};
-
-const CEBRASPE_API = 'https://apis.cebraspe.org.br/cebraspe/eventos';
-const FONTES = [
-  {
-    banca: 'Cebraspe',
-    listar: async () => {
-      const fases = JSON.parse(await baixar(CEBRASPE_API + '/tipo/concursos/'));
-      const sit = f => /inscri/i.test(f) ? 'inscricoes_abertas' : /novo/i.test(f) ? 'previsto' : /andamento/i.test(f) ? 'em_andamento' : null;
-      const out = [];
-      for (const f of fases || []) {
-        const s = sit(f.faseEvento || '');
-        if (!s) continue;                                     // encerrados ficam de fora
-        for (const e of f.eventos || []) {
-          if (!e || !e.eventoURL) continue;
-          out.push({ id: 'cebraspe:' + String(e.eventoURL).toLowerCase(), banca: 'Cebraspe',
-            titulo: String(e.eventoNomeCompleto || e.eventoNomeAbreviado || e.eventoURL).slice(0, 200),
-            url: 'https://www.cebraspe.org.br/concursos/' + e.eventoURL, situacao: s, vagas: e.eventoTotalVagas || null });
-        }
-      }
-      return out;
-    },
-    // a Cebraspe publica os dados do concurso em JSON: página e arquivos vêm prontos
-    pagina: async item => {
-      const cod = item.url.split('/').pop();
-      const d = JSON.parse(await baixar(CEBRASPE_API + '/' + cod));
-      const arquivos = (d.arquivosEdital || []).filter(a => /pdf/i.test(a.tipoExtensaoArquivo || ''))
-        .map(a => ({ texto: `${a.descricaoArquivo || ''} (${a.dataArquivo || ''})`, url: `https://cdn.cebraspe.org.br/concursos/${cod}/arquivos/${a.nomeArquivo}` }));
-      const texto = [`Concurso: ${d.eventoNomeCompleto || d.eventoNomeAbreviado || cod}`, `Vagas: ${d.eventoTotalVagas || ''}`,
-        `Inscrições: ${d.periodoInscricao || 'sem período informado'}${d.isInscricaoAberta ? ' (ABERTAS)' : ''}`,
-        'Cargos: ' + (d.eventoCargos || []).map(c => c.area).join('; ')].join('\n');
-      return { texto, links: arquivos };
-    }
-  },
-  { banca: 'FGV', listar: listaHtml('FGV', 'fgv', 'https://conhecimento.fgv.br/concursos',
-      u => /^https:\/\/conhecimento\.fgv\.br\/(concursos\/[a-z0-9-]+|[a-z0-9]+)$/i.test(u) && !/portfolio|candidatos|duvidas|contato|noticias/i.test(u)) },
-  { banca: 'FCC', listar: listaHtml('FCC', 'fcc', 'https://www.concursosfcc.com.br/',
-      u => /concursosfcc\.com\.br\/concursos\/[a-z0-9]+\/index\.html$/i.test(u)) },
-  { banca: 'Cesgranrio', listar: listaHtml('Cesgranrio', 'cesgranrio', 'https://www.cesgranrio.org.br/concursos',
-      u => /cesgranrio\.org\.br\/concurso\/[a-z0-9-]+\/?$/i.test(u)) },
-  { banca: 'Idecan', listar: listaHtml('Idecan', 'idecan', 'https://www.idecan.org.br/',
-      u => /concurso\.idecan\.org\.br\/editais\/\d+$/i.test(u)) },
-  {
-    // dez/2026: o site novo da Quadrix usa /concurso/3075-nome e separa a lista por situação
-    // (abertas, em andamento com várias páginas, em breve); encerrados e suspensos ficam de fora
-    banca: 'Quadrix',
-    listar: async () => {
-      const filtro = u => /^https:\/\/(www\.)?quadrix\.org\.br\/concurso\/\d+-[a-z0-9-]+\/?$/i.test(u);
-      const BASE = 'https://quadrix.org.br/';
-      const listas = [['?situacao=abertas', 'inscricoes_abertas'], ['?situacao=6', 'previsto']];
-      for (let pg = 1; pg <= 4; pg++) listas.push([`?situacao=1&pg=${pg}`, 'em_andamento']);
-      const porId = new Map();
-      for (const [q, situacao] of listas) {
-        let html;
-        try { html = await baixar(BASE + q); } catch (e) { if (q.includes('pg=')) break; throw e; }
-        // o nome de cada concurso vem na lista estruturada (schema.org ItemList) que a página publica
-        const nomes = {};
-        for (const m of html.matchAll(/"url":"([^"]+\/concurso\/\d+[^"]*)","name":"([^"]+)"/g)) nomes[m[1]] = m[2];
-        const links = linksDe(html, BASE + q).filter(l => filtro(l.url));
-        if (q.includes('pg=') && !links.length) break;
-        for (const l of links) {
-          const id = 'quadrix:' + /concurso\/(\d+)/.exec(l.url)[1];
-          if (porId.has(id)) continue;
-          const slug = l.url.split('/').pop().replace(/^\d+-/, '').replace(/-/g, ' ');
-          porId.set(id, { id, banca: 'Quadrix', titulo: (nomes[l.url] || slug).slice(0, 200), url: l.url, situacao });
-        }
-      }
-      return [...porId.values()];
-    }
-  }
-];
 
 async function descobrir(db) {
   const hoje = agora();
@@ -164,24 +54,11 @@ async function descobrir(db) {
   for (const r of res) {
     let novos = 0;
     for (const it of r.itens) {
-      const x = await db.execute({
-        sql: `INSERT INTO catalogo_editais (id, banca, titulo, url, situacao, vagas, visto_em, criado_em)
-              VALUES (?,?,?,?,?,?,?,?)
-              ON CONFLICT(id) DO UPDATE SET visto_em = excluded.visto_em, titulo = excluded.titulo,
-                -- lido antes com a codificação errada (quebra de linha ou caractere inválido no nome): lê de novo
-                detalhado_em = CASE WHEN instr(COALESCE(catalogo_editais.orgao, ''), char(10)) > 0
-                  OR instr(COALESCE(catalogo_editais.orgao, ''), char(65533)) > 0
-                  OR instr(COALESCE(catalogo_editais.cargos, ''), '\\n') > 0 THEN NULL ELSE catalogo_editais.detalhado_em END,
-                tentativas = CASE WHEN instr(COALESCE(catalogo_editais.orgao, ''), char(10)) > 0
-                  OR instr(COALESCE(catalogo_editais.orgao, ''), char(65533)) > 0 THEN 0 ELSE catalogo_editais.tentativas END,
-                situacao = COALESCE(excluded.situacao, catalogo_editais.situacao),
-                vagas = COALESCE(excluded.vagas, catalogo_editais.vagas)
-              RETURNING (criado_em = visto_em) AS novo`,
-        args: [it.id, it.banca, it.titulo, it.url, it.situacao || null, it.vagas || null, hoje, hoje]
-      });
-      if (x.rows[0] && Number(x.rows[0].novo)) novos++;
+      if (await anotar(db, it, hoje)) novos++;
     }
-    resumo[r.banca] = r.erro ? { erro: r.erro } : { encontrados: r.itens.length, novos };
+        const f = FONTES.find(x => x.banca === r.banca);
+    // recusa de servidor (403) em banca lida pelo Mac não é erro: o Mac manda todo dia
+    resumo[r.banca] = r.erro ? (f && f.pelaMac && /403/.test(r.erro) ? { pelo_mac: true } : { erro: r.erro }) : { encontrados: r.itens.length, novos };
   }
   return resumo;
 }
@@ -215,17 +92,10 @@ const SCHEMA_DETALHE = {
 };
 
 async function detalharUm(db, row) {
-  const fonte = FONTES.find(f => f.banca === row.banca);
-  let pagina;
-  if (fonte && fonte.pagina) pagina = await fonte.pagina(row);
-  else {
-    const html = await baixar(row.url);
-    const links = linksDe(html, row.url)
-      .map(l => ({ texto: l.texto, url: desembrulhar(l.url) }))
-      .filter(l => /edital|\.pdf(\?|$)/i.test(l.texto + ' ' + l.url) && !/privacidade|cookies|termos-de-uso|etica|integridade/i.test(l.url));
-    const vistos = new Set();
-    pagina = { texto: textoDaPagina(html), links: links.filter(l => !vistos.has(l.url) && vistos.add(l.url)).slice(0, 60) };
-  }
+  // banca que recusa o servidor: a página veio do Mac (ver receberDoMac)
+  let pagina = null;
+  if (row.pagina_cache) { try { pagina = JSON.parse(row.pagina_cache); } catch (_) {} }
+  if (!pagina) pagina = await paginaDe(row);
   const pedido = `Banca: ${row.banca}\nTítulo na lista da banca: ${row.titulo}\n\nPÁGINA\n${pagina.texto}\n\nLINKS\n` +
     (pagina.links.map((l, i) => `[${i}] ${l.texto} — ${l.url}`).join('\n') || '(nenhum)');
   const d = JSON.parse(await chamarGemini(SIS_DETALHE, pedido, SCHEMA_DETALHE, MODELO_LEVE));
@@ -282,6 +152,56 @@ async function rodarMotor(db, { detalharAte = 10 } = {}) {
   return resumo;
 }
 
+
+// ---------- bancas lidas pelo Mac ----------
+// O Mac (ferramentas/catalogo_mac.js) manda, uma vez por dia:
+//  1) {listas: {Quadrix: [itens]}}  → anotamos e devolvemos quais concursos precisam da página;
+//  2) {paginas: {id: {texto, links}}} → guardamos a página e catalogamos com a IA na hora.
+// Só bancas marcadas pelaMac, só endereços da própria banca.
+const DOMINIOS_MAC = { Quadrix: /^https:\/\/(www\.)?quadrix\.org\.br\//i, Cesgranrio: /^https:\/\/concursos\.cesgranrio\.org\.br\//i };
+async function receberDoMac(db, corpo) {
+  const hoje = agora(), resumo = {}, precisa = [];
+  for (const [banca, itens] of Object.entries((corpo && corpo.listas) || {})) {
+    const f = FONTES.find(x => x.banca === banca);
+    if (!f || !f.pelaMac || !Array.isArray(itens)) continue;
+    let novos = 0, ok = 0;
+    for (const it of itens.slice(0, 300)) {
+      const id = String(it && it.id || ''), url = String(it && it.url || '');
+      if (!id.startsWith(banca.toLowerCase() + ':') || !DOMINIOS_MAC[banca].test(url)) continue;
+      const sit = ['inscricoes_abertas', 'previsto', 'em_andamento'].includes(it.situacao) ? it.situacao : null;
+      if (await anotar(db, { id, banca, titulo: String(it.titulo || id).slice(0, 200), url, situacao: sit }, hoje)) novos++;
+      ok++;
+    }
+    resumo[banca] = { encontrados: ok, novos };
+    const r = await db.execute({ sql: `SELECT id FROM catalogo_editais WHERE banca = ? AND visto_em = ? AND oculto = 0
+      AND COALESCE(situacao, '') <> 'encerrado' AND tentativas < 3
+      -- página nova, ou relida uma vez por semana (as inscrições abrem, sai retificação)
+      AND (detalhado_em IS NULL OR pagina_em IS NULL OR pagina_em < ?)`, args: [banca, hoje, new Date(Date.now() - 7 * 86400000).toISOString()] });
+    r.rows.forEach(x => precisa.push(x.id));
+  }
+  if (Object.keys(resumo).length) {
+    await db.execute({ sql: 'INSERT INTO motor_execucoes (id, inicio, fim, resumo) VALUES (?,?,?,?)',
+      args: ['mac' + Date.now(), hoje, agora(), JSON.stringify({ pelo_mac: true, bancas: resumo })] });
+  }
+  let detalhados = 0, falhas = 0;
+  const t0 = Date.now();
+  for (const [id, pag] of Object.entries((corpo && corpo.paginas) || {}).slice(0, 8)) {
+    if (!pag || typeof pag.texto !== 'string' || !Array.isArray(pag.links)) continue;
+    const r = await db.execute({ sql: 'SELECT * FROM catalogo_editais WHERE id = ?', args: [String(id)] });
+    const row = r.rows[0];
+    const f = row && FONTES.find(x => x.banca === row.banca);
+    if (!row || !f || !f.pelaMac) continue;
+    const pagina = { texto: pag.texto.slice(0, 14000),
+      links: pag.links.filter(l => l && /^https:\/\//i.test(String(l.url || ''))).slice(0, 60)
+        .map(l => ({ texto: String(l.texto || '').slice(0, 200), url: String(l.url).slice(0, 600) })) };
+    await db.execute({ sql: 'UPDATE catalogo_editais SET pagina_cache = ?, pagina_em = ?, detalhado_em = NULL, tentativas = 0 WHERE id = ?', args: [JSON.stringify(pagina), agora(), row.id] });
+    if (Date.now() - t0 > 40000) continue;                    // o resto o motor diário cataloga
+    try { await detalharUm(db, Object.assign({}, row, { pagina_cache: JSON.stringify(pagina) })); detalhados++; }
+    catch (_) { falhas++; await db.execute({ sql: 'UPDATE catalogo_editais SET tentativas = tentativas + 1 WHERE id = ?', args: [row.id] }); }
+  }
+  return { bancas: resumo, precisa_pagina: precisa, detalhados, falhas };
+}
+
 // Os PDFs do edital (abertura + retificações), baixados do site oficial, para a IA ler.
 // Só endereços que o motor gravou — nunca um endereço vindo do aluno.
 const MAX_PDF = 18 * 1024 * 1024;
@@ -293,6 +213,8 @@ async function pdfsDoCatalogo(db, catalogoId) {
   const out = []; let total = 0;
   for (const u of urls) {
     let b64 = memoriaPdf.get(u);
+    if (!b64 && u.startsWith('pdf:')) b64 = await pdfGuardado(db, u.slice(4));   // enviado pela gestora
+    if (!b64 && u.startsWith('pdf:')) continue;
     if (!b64) {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
       try {
@@ -310,6 +232,78 @@ async function pdfsDoCatalogo(db, catalogoId) {
     out.push(b64);
   }
   return out.length ? out : null;
+}
+
+// ---------- concurso cadastrado pela gestora (banca que bloqueia até o Mac, ex.: Vunesp) ----------
+// Ela cola o link do concurso e envia o PDF do edital (baixado no navegador dela). O PDF fica
+// guardado aqui em partes; a IA tira órgão, cargos e situação do próprio edital.
+const BANCA_DO_DOMINIO = [[/vunesp/i, 'Vunesp'], [/aocp/i, 'AOCP'], [/ibfc/i, 'IBFC'], [/cebraspe/i, 'Cebraspe'], [/fgv/i, 'FGV'],
+  [/concursosfcc|fcc\./i, 'FCC'], [/cesgranrio/i, 'Cesgranrio'], [/idecan/i, 'Idecan'], [/quadrix/i, 'Quadrix'], [/consulplan/i, 'Consulplan'],
+  [/fundatec/i, 'Fundatec'], [/ibade/i, 'Ibade'], [/institutoaocp/i, 'AOCP'], [/selecon/i, 'Selecon'], [/fepese/i, 'Fepese']];
+function bancaDoLink(url) {
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  const achou = BANCA_DO_DOMINIO.find(([re]) => re.test(host));
+  if (achou) return achou[1];
+  const nome = host.split('.')[0];
+  return nome.charAt(0).toUpperCase() + nome.slice(1);
+}
+
+async function adicionarManual(db, { url, titulo }) {
+  let u; try { u = new URL(String(url || '').trim()); } catch (_) { throw new Error('Link inválido'); }
+  if (!/^https?:$/.test(u.protocol)) throw new Error('Link inválido');
+  const banca = bancaDoLink(u.href);
+  const chave = u.href.replace(/^https?:\/\/[^/]+/, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 120) || 'inicio';
+  const id = banca.toLowerCase() + ':manual-' + chave;
+  // fica visível por 6 meses (não há lista da banca para confirmar que segue ativo); a IA marca encerrado
+  const ate = new Date(Date.now() + 180 * 86400000).toISOString();
+  await db.execute({
+    sql: `INSERT INTO catalogo_editais (id, banca, titulo, url, visto_em, criado_em, detalhado_em, tentativas)
+          VALUES (?,?,?,?,?,?,NULL,0)
+          ON CONFLICT(id) DO UPDATE SET titulo = excluded.titulo, visto_em = excluded.visto_em, oculto = 0`,
+    args: [id, banca, String(titulo || u.hostname + u.pathname).slice(0, 200), u.href, ate, agora()]
+  });
+  return { id, banca };
+}
+
+// parte = 0..total-1, dados = pedaço do PDF em base64. Na última parte, a IA cataloga pelo PDF.
+async function guardarPdfParte(db, { id, parte, total, dados }) {
+  const r = await db.execute({ sql: 'SELECT * FROM catalogo_editais WHERE id = ?', args: [String(id || '')] });
+  const row = r.rows[0];
+  if (!row || !String(row.id).includes(':manual-')) throw new Error('Concurso não encontrado');
+  parte = Number(parte); total = Number(total);
+  if (!(total >= 1 && total <= 30 && parte >= 0 && parte < total) || typeof dados !== 'string' || dados.length > 1400000) throw new Error('Parte inválida');
+  if (parte === 0) await db.execute({ sql: 'DELETE FROM catalogo_pdfs WHERE catalogo_id = ?', args: [row.id] });
+  await db.execute({ sql: 'INSERT OR REPLACE INTO catalogo_pdfs (catalogo_id, parte, total, dados, criado_em) VALUES (?,?,?,?,?)',
+    args: [row.id, parte, total, dados, agora()] });
+  if (parte < total - 1) return { ok: true, faltam: total - 1 - parte };
+  const b64 = await pdfGuardado(db, row.id);
+  if (!b64) throw new Error('O PDF chegou incompleto — envie de novo');
+  await db.execute({ sql: "UPDATE catalogo_editais SET url_edital = ?, urls_retificacao = '[]', formato = NULL WHERE id = ?", args: ['pdf:' + row.id, row.id] });
+  memoriaPdf.delete('pdf:' + row.id);
+  const pedido = `Banca: ${row.banca}\nLink do concurso: ${row.url}\nTítulo informado: ${row.titulo}\n\nO PDF anexo é o edital de abertura. LINKS\n(nenhum — use edital_abertura = -1)`;
+  const d = JSON.parse(await chamarGeminiPartes(SIS_DETALHE, [{ inlineData: { mimeType: 'application/pdf', data: b64 } }, { text: pedido }], SCHEMA_DETALHE, MODELO_LEVE));
+  const uf = /^[A-Z]{2}$/.test(String(d.uf || '').toUpperCase()) ? String(d.uf).toUpperCase() : null;
+  const esc = (d.escolaridade || []).map(x => String(x).toLowerCase()).filter(x => ['fundamental', 'medio', 'tecnico', 'superior'].includes(x));
+  const sit = ['inscricoes_abertas', 'previsto', 'em_andamento', 'encerrado'].includes(d.situacao) ? d.situacao : null;
+  const ate = /^\d{4}-\d{2}-\d{2}$/.test(String(d.inscricoes_ate || '')) ? d.inscricoes_ate : null;
+  await db.execute({
+    sql: `UPDATE catalogo_editais SET orgao = ?, uf = ?, escolaridade = ?, area = ?, situacao = ?, inscricoes_ate = ?, cargos = ?,
+            detalhado_em = ?, tentativas = 0 WHERE id = ?`,
+    args: [d.orgao ? String(d.orgao).slice(0, 200) : null, uf, JSON.stringify(esc), AREAS.includes(d.area) ? d.area : 'outras', sit, ate,
+      JSON.stringify((d.cargos || []).map(String).slice(0, 30)), agora(), row.id]
+  });
+  return { ok: true, catalogado: { orgao: d.orgao || null, uf, situacao: sit, cargos: (d.cargos || []).length } };
+}
+
+async function pdfGuardado(db, id) {
+  const r = await db.execute({ sql: 'SELECT parte, total, dados FROM catalogo_pdfs WHERE catalogo_id = ? ORDER BY parte', args: [id] });
+  if (!r.rows.length || r.rows.length !== Number(r.rows[0].total)) return null;
+  const buf = Buffer.concat(r.rows.map(x => Buffer.from(String(x.dados), 'base64')));
+  if (buf.slice(0, 4).toString() !== '%PDF') return null;
+  const b64 = buf.toString('base64');
+  if (memoriaPdf.size > 6) memoriaPdf.delete(memoriaPdf.keys().next().value);
+  memoriaPdf.set('pdf:' + id, b64);
+  return b64;
 }
 
 // ---------- formato da prova (Decifrando Bancas) ----------
@@ -347,4 +341,4 @@ async function formatar(db, { limite = 4, prazo = 45000 } = {}) {
   return { lidos: ok, falhas, faltam: Number(falta.rows[0].n) };
 }
 
-module.exports = { FONTES, descobrir, detalhar, rodarMotor, formatar, pdfsDoCatalogo, DIAS_SUMIDO, AREAS, linksDe, desembrulhar };
+module.exports = { FONTES, receberDoMac, adicionarManual, guardarPdfParte, descobrir, detalhar, rodarMotor, formatar, pdfsDoCatalogo, DIAS_SUMIDO, AREAS, linksDe, desembrulhar };
