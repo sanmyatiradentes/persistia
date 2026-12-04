@@ -3390,6 +3390,7 @@
       <button class="p" id="cinePlay" onclick="cinePlay()">▶ Assistir</button>
       <button class="velbtn" onclick="velProxima()" title="Velocidade da narração">1×</button>
       <button id="cineRec" onclick="cineGravar()">● Gravar vídeo</button>
+      <button id="cineSalvar" class="p" onclick="cineSalvar()" style="display:none">↓ Salvar vídeo</button>
       <button onclick="fecharCine()">Fechar</button>
     </div>
     <p id="cineMsg"></p>
@@ -6276,7 +6277,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   /* ---------- vídeo do assunto: slides desenhados + narração ---------- */
-  var CINE = { slides: [], i: 0, tocando: false, rec: null, pedacos: [], timer: null };
+  var CINE = { slides: [], i: 0, tocando: false, rec: null, pedacos: [], timer: null, pac: null, video: null, atual: null, quadro: null };
 
   function montarSlides(d){
     var s = [];
@@ -6360,6 +6361,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function abrirCine(pac){
     var d = dadosVisual(pac);
     if(!d){ toast('Abra um assunto primeiro'); return; }
+    CINE.pac = pac || null; CINE.video = null;
+    if($('cineSalvar')) $('cineSalvar').style.display = 'none';
     CINE.slides = montarSlides(d); CINE.i = 0; CINE.tocando = false;
     $('cine').classList.add('show');
     empilhar({ tela: telaAtual(), cine: true }, '#video');
@@ -6399,57 +6402,104 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       return;
     }
     var sl = CINE.slides[CINE.i++];
+    CINE.atual = sl;
     pintarSlide(sl);
     var dur = Math.max(2600, Math.min(9000, String(sl.fala || '').length * 62)) / VEL;
     // A narração do vídeo é a voz do aparelho, escrita para os slides — nada a
     // ver com o podcast, que é uma conversa e ficava fora de sincronia.
-    var narrou = false;
+    var narrou = false, idx = CINE.i;
+    // avança uma vez só por slide (fala que termina + relógio de segurança)
+    var seguir = function(ms){
+      clearTimeout(CINE.timer);
+      CINE.timer = setTimeout(function(){ if(CINE.tocando && CINE.i === idx) proximoSlide(); }, ms);
+    };
     try {
       if(window.speechSynthesis && sl.fala && !CINE.semVoz){
         var u = new SpeechSynthesisUtterance(sl.fala);
         u.lang = 'pt-BR'; u.rate = 1.03 * VEL;
         var vs = vozesPt(); if(vs[0]) u.voice = vs[0];
-        u.onend = function(){ if(CINE.tocando) proximoSlide(); };
-        u.onerror = function(){ if(CINE.tocando) CINE.timer = setTimeout(proximoSlide, 800); };
+        u.onend = function(){ seguir(150); };
+        u.onerror = function(){ seguir(800); };
         window.speechSynthesis.speak(u);
         narrou = true;
+        // o iPhone às vezes não avisa que a fala terminou: o vídeo não pode parar no slide
+        CINE.timer = setTimeout(function(){ if(CINE.tocando && CINE.i === idx) proximoSlide(); }, dur * 1.8 + 2500);
       }
     } catch(e){}
-    if(!narrou){ CINE.timer = setTimeout(proximoSlide, dur); }
+    if(!narrou){ seguir(dur); }
     CINE.vel = VEL;
   }
 
-  // Gravação: o canvas vira vídeo; se houver voz de estúdio, ela entra como trilha.
+  // Gravação: o canvas vira vídeo. Redesenha o slide o tempo todo (o iPhone só manda quadro
+  // quando o desenho muda: slide parado virava vídeo vazio) e o arquivo é salvo por um TOQUE
+  // no botão "Salvar vídeo" — o iPhone não deixa o download começar sozinho no fim.
   function cineGravar(){
     var cv = $('cineCv');
-    if(!(window.MediaRecorder && cv.captureStream)){ toast('Este navegador não grava vídeo'); return; }
+    if(!(window.MediaRecorder && cv.captureStream)){ toast('Este aparelho não grava vídeo. Use ▶ Assistir.'); return; }
+    if(CINE.rec && CINE.rec.state === 'recording'){ cineParar(); return; }
     cineParar();
-    var stream = cv.captureStream(30);
-    var tipos = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    var stream;
+    try { stream = cv.captureStream(30); } catch(e){ toast('Este aparelho não grava vídeo. Use ▶ Assistir.'); return; }
+    var tipos = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
     var mime = tipos.filter(function(t){ try { return MediaRecorder.isTypeSupported(t); } catch(e){ return false; } })[0];
-    CINE.pedacos = [];
-    CINE.rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    CINE.pedacos = []; CINE.video = null;
+    $('cineSalvar').style.display = 'none';
+    try { CINE.rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined); }
+    catch(e){ try { CINE.rec = new MediaRecorder(stream); mime = ''; } catch(e2){ toast('Este aparelho não grava vídeo. Use ▶ Assistir.'); return; } }
     CINE.rec.ondataavailable = function(ev){ if(ev.data && ev.data.size) CINE.pedacos.push(ev.data); };
     CINE.rec.onstop = function(){
-      var b = new Blob(CINE.pedacos, { type: mime || 'video/webm' });
-      var ext = (mime || '').indexOf('mp4') > -1 ? 'mp4' : 'webm';
-      var d = dadosVisual() || { topico: 'assunto' };
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(b);
-      a.download = 'persisteia-' + norm(d.topico).replace(/[^a-z0-9]+/g, '-').slice(0, 40) + '.' + ext;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 6000);
+      cancelAnimationFrame(CINE.quadro); CINE.quadro = null;
+      var tipo = (CINE.rec && CINE.rec.mimeType) || mime || 'video/webm';
+      var b = new Blob(CINE.pedacos, { type: tipo.split(';')[0] });
+      var ext = tipo.indexOf('mp4') > -1 ? 'mp4' : 'webm';
       CINE.rec = null; CINE.semVoz = false;
       $('cineRec').textContent = '● Gravar vídeo';
-      $('cineMsg').textContent = 'Vídeo salvo no seu aparelho ✓';
+      if(b.size < 20000){
+        $('cineMsg').textContent = 'O aparelho não conseguiu gravar este vídeo. Use ▶ Assistir para revisar com narração.';
+        return;
+      }
+      var d = dadosVisual(CINE.pac) || { topico: 'assunto' };
+      CINE.video = { blob: b, nome: 'persisteia-' + norm(d.topico).replace(/[^a-z0-9]+/g, '-').slice(0, 40) + '.' + ext };
+      $('cineSalvar').style.display = '';
+      $('cineMsg').textContent = 'Vídeo pronto (' + (b.size < 1048576 ? Math.round(b.size / 1024) + ' KB' : (Math.round(b.size / 104857.6) / 10).toString().replace('.', ',') + ' MB') + '). Toque em ↓ Salvar vídeo.';
       evento('video_assunto', 'ouvir', { formato: ext, gravado: true }, 'concluido');
     };
+    // redesenha o slide atual a cada quadro enquanto grava
+    var pintar = function(){
+      if(!CINE.rec) return;
+      if(CINE.atual) pintarSlide(CINE.atual);
+      CINE.quadro = requestAnimationFrame(pintar);
+    };
     CINE.semVoz = true;
-    CINE.rec.start();
-    $('cineRec').textContent = '■ Gravando…';
-    $('cineMsg').textContent = 'Gravando — deixe a tela aberta até o fim.';
+    CINE.rec.start(1000);
+    pintar();
+    $('cineRec').textContent = '■ Parar gravação';
+    $('cineMsg').textContent = 'Gravando — deixe esta tela aberta até o fim.';
     CINE.tocando = true; CINE.i = 0; $('cinePlay').textContent = '⏸ Parar';
     proximoSlide();
+  }
+
+  // Salvar: no celular abre "Compartilhar" (Salvar vídeo / Arquivos / WhatsApp); no computador baixa.
+  function cineSalvar(){
+    var v = CINE.video; if(!v) return;
+    var arq = null;
+    try { arq = new File([v.blob], v.nome, { type: v.blob.type }); } catch(e){}
+    if(arq && navigator.canShare && navigator.canShare({ files: [arq] })){
+      navigator.share({ files: [arq], title: 'Vídeo do assunto · PersisteIA' }).catch(function(e){
+        if(e && e.name !== 'AbortError') cineBaixar(v);
+      });
+      return;
+    }
+    cineBaixar(v);
+  }
+  function cineBaixar(v){
+    var url = URL.createObjectURL(v.blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = v.nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    // se o aparelho ignorar o download, abre o vídeo para salvar pelo próprio player
+    setTimeout(function(){ $('cineMsg').innerHTML = 'Se o download não começou, <a href="' + url + '" target="_blank" rel="noopener" style="color:#2FBE92">abra o vídeo aqui</a> e salve pelo menu do player.'; }, 1500);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 10 * 60 * 1000);
   }
 
 
