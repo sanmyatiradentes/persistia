@@ -12,8 +12,9 @@
 //               inscrições e qual link é o edital de abertura (só entre os links
 //               que a página tem: a IA escolhe, não inventa endereço).
 //
-// Banca que bloqueia acesso automático (Vunesp, AOCP, IBFC em 29/11/2026) fica
-// de fora: não forçamos a entrada.
+// Banca que bloqueia acesso automático (Vunesp, AOCP, IBFC em 29/11/2026; Vunesp
+// conferida de novo em 04/12/2026: "Access Denied" para qualquer robô) fica de fora:
+// não forçamos a entrada. O aluno ainda pode enviar o PDF do edital pelo cadastro.
 const { getDb, agora, chamarGemini, chamarGeminiPartes, MODELO_LEVE } = require('./_lib');
 const { SCHEMA_FORMATO, REGRA_FORMATO, normalizarFormato } = require('./_formato');
 
@@ -123,8 +124,34 @@ const FONTES = [
       u => /cesgranrio\.org\.br\/concurso\/[a-z0-9-]+\/?$/i.test(u)) },
   { banca: 'Idecan', listar: listaHtml('Idecan', 'idecan', 'https://www.idecan.org.br/',
       u => /concurso\.idecan\.org\.br\/editais\/\d+$/i.test(u)) },
-  { banca: 'Quadrix', listar: listaHtml('Quadrix', 'quadrix', 'https://www.quadrix.org.br/',
-      u => /quadrix\.org\.br\/informacoes\/\d+\/?$/i.test(u)) }
+  {
+    // dez/2026: o site novo da Quadrix usa /concurso/3075-nome e separa a lista por situação
+    // (abertas, em andamento com várias páginas, em breve); encerrados e suspensos ficam de fora
+    banca: 'Quadrix',
+    listar: async () => {
+      const filtro = u => /^https:\/\/(www\.)?quadrix\.org\.br\/concurso\/\d+-[a-z0-9-]+\/?$/i.test(u);
+      const BASE = 'https://quadrix.org.br/';
+      const listas = [['?situacao=abertas', 'inscricoes_abertas'], ['?situacao=6', 'previsto']];
+      for (let pg = 1; pg <= 4; pg++) listas.push([`?situacao=1&pg=${pg}`, 'em_andamento']);
+      const porId = new Map();
+      for (const [q, situacao] of listas) {
+        let html;
+        try { html = await baixar(BASE + q); } catch (e) { if (q.includes('pg=')) break; throw e; }
+        // o nome de cada concurso vem na lista estruturada (schema.org ItemList) que a página publica
+        const nomes = {};
+        for (const m of html.matchAll(/"url":"([^"]+\/concurso\/\d+[^"]*)","name":"([^"]+)"/g)) nomes[m[1]] = m[2];
+        const links = linksDe(html, BASE + q).filter(l => filtro(l.url));
+        if (q.includes('pg=') && !links.length) break;
+        for (const l of links) {
+          const id = 'quadrix:' + /concurso\/(\d+)/.exec(l.url)[1];
+          if (porId.has(id)) continue;
+          const slug = l.url.split('/').pop().replace(/^\d+-/, '').replace(/-/g, ' ');
+          porId.set(id, { id, banca: 'Quadrix', titulo: (nomes[l.url] || slug).slice(0, 200), url: l.url, situacao });
+        }
+      }
+      return [...porId.values()];
+    }
+  }
 ];
 
 async function descobrir(db) {
