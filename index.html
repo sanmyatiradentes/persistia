@@ -3588,7 +3588,10 @@
   // de novo sozinhos, em silêncio, avisando só que está demorando.
   function ehCongestionamento(x){
     if(!x) return false;
-    if(x.s === 429 || x.s === 500 || x.s === 502 || x.s === 503 || x.s === 504 || x.s === 408) return true;
+    // 500 é erro de verdade (o servidor diz o motivo): não é fila e não deve virar "congestionada"
+    if(x.d && x.d.congestionado) return true;
+    if(x.s === 429 || x.s === 502 || x.s === 503 || x.s === 504 || x.s === 408) return true;
+    if(x.s === 500) return false;
     var t = ((x.d && (x.d.detalhe || x.d.erro)) || '') + '';
     return /503|429|overload|high demand|unavailable|congestion|temporar|indispon/i.test(t);
   }

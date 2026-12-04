@@ -479,7 +479,8 @@ function filaDeModelos(modelo) {
   const primeiro = modelo || MODELO_PADRAO;
   const reserva = String(process.env.GEMINI_MODELOS_RESERVA || '')
     .split(',').map(m => m.trim()).filter(Boolean);
-  const padrao = [MODELO_PADRAO, MODELO_LEVE, 'gemini-2.0-flash'];
+  // 2.0-flash foi desligado pelo Google em 01/06/2026; 2.5-flash desvia para 3.5-flash-lite desde 01/12/2026
+  const padrao = [MODELO_PADRAO, MODELO_LEVE, 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
   const fila = [primeiro, ...reserva, ...padrao];
   return fila.filter((m, i) => m && fila.indexOf(m) === i);
 }
@@ -552,7 +553,7 @@ async function umaChamada(model, body, key) {
 async function geminiComPaciencia(systemText, partes, jsonSchema, modelo) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY não configurada');
-  const body = corpoGemini(systemText, partes, jsonSchema);
+  let body = corpoGemini(systemText, partes, jsonSchema);
   const modelos = filaDeModelos(modelo);
   const tentativasPorModelo = Math.max(1, Number(process.env.GEMINI_TENTATIVAS) || 3);
   const pausas = [700, 1800, 4000, 7000];
@@ -561,11 +562,22 @@ async function geminiComPaciencia(systemText, partes, jsonSchema, modelo) {
   let ultimo = null;
 
   for (let m = 0; m < modelos.length; m++) {
+    let semRaciocinio = false;
     for (let t = 0; t < tentativasPorModelo; t++) {
       try {
         return await umaChamada(modelos[m], body, key);
       } catch (e) {
         ultimo = e;
+        console.error('[gemini]', modelos[m], String(e && e.message || e).slice(0, 300));
+        // modelo novo (família 3) recusa thinkingBudget: manda sem a configuração de raciocínio
+        if (e.status === 400 && /thinking/i.test(e.message) && !semRaciocinio) {
+          semRaciocinio = true;
+          body = { ...body, generationConfig: { ...body.generationConfig } };
+          delete body.generationConfig.thinkingConfig;
+          t--; continue;
+        }
+        // modelo desligado/inexistente ou que não aceita o pedido: passa para o próximo da fila
+        if ((e.status === 404 || e.status === 400) && m < modelos.length - 1 && /model|not found|not supported|unsupported|thinking/i.test(e.message)) break;
         if (!ehPassageiro(e.status, e.message)) throw e; // chave inválida, pedido malfeito
         const ultimaChance = (m === modelos.length - 1) && (t === tentativasPorModelo - 1);
         const pausa = pausas[Math.min(t, pausas.length - 1)] * (e.status === 429 ? 2 : 1)
@@ -582,6 +594,7 @@ async function geminiComPaciencia(systemText, partes, jsonSchema, modelo) {
 // problema é fila do Google — assim o aplicativo sabe que vale tentar de novo.
 function falhaIA(e, mensagemPadrao) {
   const msg = String((e && e.message) || e || '');
+  console.error('[falhaIA]', mensagemPadrao, '|', msg.slice(0, 400));
   const congestionado = ehPassageiro(e && e.status, msg);
   if (congestionado) {
     return {
