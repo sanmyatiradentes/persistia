@@ -1645,6 +1645,10 @@
   #visorBody{flex:1; overflow:auto; padding:16px}
   #visorBody svg{width:100%; height:auto; display:block; border-radius:12px}
 
+  .evo-ed{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 14px}
+  .evo-ed label{font-weight:700; font-size:.8rem}
+  .evo-ed select{flex:1 1 200px; min-width:0; max-width:100%; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:inherit; font:inherit; font-size:.85rem}
+  .evo-ed small{flex-basis:100%; font-size:.72rem}
 </style>
 
 <div class="app">
@@ -2833,6 +2837,11 @@
         <h2 style="font-size:1.25rem">Sua evolução</h2>
       </div>
       <button class="btn ghost small" onclick="sair()" style="flex:none">Sair</button>
+    </div>
+    <div class="evo-ed" id="evoEd" style="display:none">
+      <label for="evoEdSel">Edital</label>
+      <select id="evoEdSel" onchange="evoTrocarEdital(this.value)"></select>
+      <small class="muted">Cada edital tem a sua evolução: o que você fez em um não mistura com o outro.</small>
     </div>
 
     <div class="card" style="margin-bottom:14px">
@@ -9794,7 +9803,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           REFAZER = false; $('lerIntro').textContent = 'Falha ao gerar o conteúdo — tente recarregar.';
         });
     }).catch(function(){});
-    apiFetch('/api/dashboard').then(function(r){ return r.json(); })
+    apiFetch(evoUrl()).then(function(r){ return r.json(); })
       .then(function(dd){ if(dd && dd.cobertura) aplicarDashReal(dd); }).catch(function(){});
   }
 
@@ -10437,7 +10446,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
     var resp = itens.filter(function(i){ return i.resposta !== null; }), certas = resp.filter(function(i){ return i.certa; }).length;
     apiFetch('/api/simulado', { resultado: { itens: itens, segundos: seg } }).then(function(){
-      apiFetch('/api/dashboard').then(function(r){ return r.json(); }).then(function(dd){ if(dd && dd.cobertura) aplicarDashReal(dd); }).catch(function(){});
+      apiFetch(evoUrl()).then(function(r){ return r.json(); }).then(function(dd){ if(dd && dd.cobertura) aplicarDashReal(dd); }).catch(function(){});
     }).catch(function(){ toast('Não consegui salvar a nota. Sua correção segue abaixo.'); });
     evento('simulado_concluido', null, { questoes: itens.length, respondidas: resp.length, acertos: certas });
     var porD = {};
@@ -11256,13 +11265,35 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
 
+  /* Evolução por edital: vazio = o edital que a aluna está estudando agora */
+  var EVO_EDITAL = '';
+  function evoUrl(){ return '/api/dashboard' + (EVO_EDITAL ? '?edital=' + encodeURIComponent(EVO_EDITAL) : ''); }
+  function evoMontarEditais(dd){
+    var box = $('evoEd'), sel = $('evoEdSel'); if(!box || !sel) return;
+    var eds = dd.editais || [];
+    if(eds.length < 2){ box.style.display = 'none'; return; }
+    box.style.display = '';
+    sel.innerHTML = eds.map(function(e){
+      return '<option value="' + (e.ativo ? '' : esc(e.id)) + '">' + esc(e.titulo || 'Edital') + (e.ativo ? ' (estudando agora)' : '') + '</option>';
+    }).join('') + '<option value="todos">Todos os editais juntos</option>';
+    sel.value = EVO_EDITAL;
+    if(sel.value !== EVO_EDITAL){ EVO_EDITAL = ''; sel.value = ''; }
+  }
+  function evoTrocarEdital(v){
+    EVO_EDITAL = v || '';
+    apiFetch(evoUrl()).then(function(r){ return r.json(); })
+      .then(function(dd){ if(dd && dd.cobertura) aplicarDashReal(dd); }).catch(function(){ toast('Não consegui carregar agora.'); });
+  }
+
   function aplicarDashReal(dd){
     var hoje = new Date();
     var MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
     var DIA = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
     $('hdrData').textContent = DIA[hoje.getDay()] + ', ' + hoje.getDate() + ' de ' + MES[hoje.getMonth()];
     $('hdrOla').textContent = 'Olá' + (NOME ? ', ' + NOME.split(' ')[0] : '') + '! Dia ' + dd.dia_jornada + ' da jornada';
-    $('streakN').textContent = dd.constancia_dias + (dd.constancia_dias === 1 ? ' dia' : ' dias');
+    var sg = dd.constancia_geral != null ? dd.constancia_geral : dd.constancia_dias;
+    $('streakN').textContent = sg + (sg === 1 ? ' dia' : ' dias');
+    evoMontarEditais(dd);
     // as revisões (assuntos, erros e cartões) ficam no cartão "Revisão de hoje", no topo
     carregarRevisao();
     desenharAcerto(dd);

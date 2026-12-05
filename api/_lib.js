@@ -140,6 +140,8 @@ const MIGRACOES = [
   'ALTER TABLE config ADD COLUMN edital_ativo TEXT',
   'ALTER TABLE editais ADD COLUMN cargo TEXT',
   'ALTER TABLE cronograma ADD COLUMN edital_id TEXT',
+  // cada evento de estudo guarda o edital em que foi feito: a Evolução separa por edital
+  'ALTER TABLE eventos ADD COLUMN edital_id TEXT',
   // ----- prioridade: o que mais cai na prova -----
   // incidencia = 0 a 10, o quanto o tópico costuma ser cobrado (estimado pela IA)
   // questoes   = quantas questões a prova tem daquela disciplina (dito pelo edital)

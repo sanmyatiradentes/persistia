@@ -1,6 +1,6 @@
 // Registra um evento de estudo e atualiza o progresso do verbo.
 // POST {tipo, assunto, verbo, status?, detalhe?}
-const { getDb, ensureSchema, agora, id, alunoDoToken, cors, iniciarTeste } = require('./_lib');
+const { getDb, ensureSchema, agora, id, alunoDoToken, cors, iniciarTeste, editalAtivo } = require('./_lib');
 
 module.exports = async (req, res) => {
   cors(res);
@@ -15,10 +15,13 @@ module.exports = async (req, res) => {
 
   const db = getDb();
   try {
+    // o edital em que a aluna está estudando agora: a Evolução mostra cada edital separado
+    let edital = null;
+    try { edital = await editalAtivo(db, aluno.id); } catch (_) {}
     await db.execute({
-      sql: 'INSERT INTO eventos (id, aluno_id, tipo, assunto, verbo, detalhe, criado_em) VALUES (?,?,?,?,?,?,?)',
+      sql: 'INSERT INTO eventos (id, aluno_id, tipo, assunto, verbo, detalhe, criado_em, edital_id) VALUES (?,?,?,?,?,?,?,?)',
       args: [id(), aluno.id, String(tipo), assunto || null, verbo || null,
-             detalhe ? JSON.stringify(detalhe).slice(0, 2000) : null, agora()]
+             detalhe ? JSON.stringify(detalhe).slice(0, 2000) : null, agora(), edital ? edital.id : null]
     });
     if (assunto && verbo) {
       await db.execute({
