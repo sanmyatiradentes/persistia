@@ -113,3 +113,5 @@ body.pc-aberto{overflow:hidden}
 .lb-priv{font-size:.72rem; color:var(--muted); margin-top:12px; line-height:1.5}
 .pc-c-fim .pc-caixa{text-align:left; color:var(--ink)}
 .pc-c-fim .pc-caixa p{color:var(--ink)}
+.lb-verbo{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; border-top:1px solid var(--line)}
+.lb-verbo input[type=time]{border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:10px; padding:5px 8px; font:inherit; font-size:.85rem}

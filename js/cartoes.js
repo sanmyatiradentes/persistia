@@ -400,11 +400,20 @@
     { id: 'sequencia', nome: '🔥 Não quebre a sequência', expl: 'À noite, só se você ainda não estudou hoje.', hora: '21:00' },
     { id: 'prova', nome: '📅 Contagem para a prova', expl: 'Uma vez por semana: quantos dias faltam.', hora: '08:00' }
   ];
+  // um lembrete por verbo: começa desligado; só avisa se o verbo ainda não foi feito hoje
+  var VERBOS = [
+    { id: 'ouvir', nome: '🎧 Ouvir', hora: '07:30' }, { id: 'ler', nome: '📘 Ler', hora: '12:30' },
+    { id: 'raciocinar', nome: '🧩 Raciocinar', hora: '19:30' }, { id: 'treinar', nome: '🃏 Treinar', hora: '20:00' },
+    { id: 'falar', nome: '🗣️ Falar', hora: '20:30' }, { id: 'digitar', nome: '⌨️ Digitar', hora: '20:45' },
+    { id: 'escrever', nome: '✍️ Escrever', hora: '21:00' }, { id: 'perguntar', nome: '💬 Perguntar', hora: '21:15' }
+  ];
   var DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   function cfg() {
     var c = ler('persis_lembretes', {}) || {}, o = {};
     TIPOS.forEach(function (t) { o[t.id] = { on: !c[t.id] || c[t.id].on !== false, hora: (c[t.id] && c[t.id].hora) || t.hora }; });
     o.prova.dia = c.prova && c.prova.dia != null ? Number(c.prova.dia) : 1;
+    var cv = c.verbos || {}; o.verbos = {};
+    VERBOS.forEach(function (v) { o.verbos[v.id] = { on: !!(cv[v.id] && cv[v.id].on), hora: (cv[v.id] && cv[v.id].hora) || v.hora }; });
     return o;
   }
   function b64(s) { var p = '='.repeat((4 - s.length % 4) % 4), bin = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), o = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
@@ -417,6 +426,7 @@
     var o = { acao: 'salvar', inscricao: insc.toJSON(), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Manaus' };
     TIPOS.forEach(function (t) { o[t.id] = { on: c[t.id].on, hora: c[t.id].hora }; });
     o.prova.dia = c.prova.dia;
+    o.verbos = c.verbos || {};
     return o;
   }
 
@@ -440,6 +450,11 @@
             (t.id === 'prova' ? '<label>Dia <select id="lb-prova-dia">' + DIAS.map(function (n, i) { return '<option value="' + i + '"' + (i === c.prova.dia ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label>' : '') +
             '</div></div>';
         }).join('') +
+        '<div class="lb-bloco"><b>📚 Cada verbo no seu horário</b><p class="lb-expl" style="margin-left:0">Ligue os verbos que quiser lembrar. Só avisa se você ainda não fez aquele verbo hoje, e o toque abre direto nele.</p>' +
+        VERBOS.map(function (v) {
+          return '<div class="lb-verbo"><label class="lb-liga"><input type="checkbox" id="lbv-' + v.id + '-on"' + (c.verbos[v.id].on ? ' checked' : '') + '> ' + v.nome + '</label>' +
+            '<input type="time" id="lbv-' + v.id + '-hora" value="' + e(c.verbos[v.id].hora) + '" aria-label="Horário de ' + v.id + '"></div>';
+        }).join('') + '</div>' +
         '<p class="lb-estado" id="lbEstado">' + (ligado ? '🔔 Lembretes ligados neste aparelho.' : 'Lembretes desligados neste aparelho.') + '</p>' +
         '<div class="lb-botoes">' + (suporta ? '<button class="pc-btn p" data-lb="salvar">' + (ligado ? 'Salvar' : '🔔 Ligar lembretes') + '</button>' : '') +
         (ligado ? '<button class="pc-btn" data-lb="teste">Enviar um teste agora</button><button class="pc-btn discreto" data-lb="desligar">Desligar tudo</button>' : '') + '</div>' +
@@ -458,7 +473,9 @@
       var c = {};
       TIPOS.forEach(function (t) { c[t.id] = { on: $('lb-' + t.id + '-on').checked, hora: $('lb-' + t.id + '-hora').value || t.hora }; });
       c.prova.dia = Number($('lb-prova-dia').value);
-      if (!TIPOS.some(function (t) { return c[t.id].on; })) { estado('Ligue pelo menos um lembrete (ou toque em "Desligar tudo").', true); return; }
+      c.verbos = {};
+      VERBOS.forEach(function (v) { c.verbos[v.id] = { on: $('lbv-' + v.id + '-on').checked, hora: $('lbv-' + v.id + '-hora').value || v.hora }; });
+      if (!TIPOS.some(function (t) { return c[t.id].on; }) && !VERBOS.some(function (v) { return c.verbos[v.id].on; })) { estado('Ligue pelo menos um lembrete (ou toque em "Desligar tudo").', true); return; }
       // o pedido de permissão tem de ser a primeira coisa do toque (o iPhone recusa em silêncio se esperar)
       var pedido = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
       gravar('persis_lembretes', c);
@@ -477,7 +494,8 @@
         .then(function (insc) { return api(corpoSalvar(insc, c)).then(function () { return insc; }); })
         .then(function (insc) { return jaLigado ? null : api({ acao: 'teste', inscricao: insc.toJSON(), confirmar: true }).catch(function () {}); })
         .then(function () {
-          var r = TIPOS.filter(function (t) { return c[t.id].on; }).map(function (t) { return t.nome.split(' ')[0] + ' ' + c[t.id].hora; });
+          var r = TIPOS.filter(function (t) { return c[t.id].on; }).map(function (t) { return t.nome.split(' ')[0] + ' ' + c[t.id].hora; })
+            .concat(VERBOS.filter(function (v) { return c.verbos[v.id].on; }).map(function (v) { return v.nome.split(' ')[0] + ' ' + c.verbos[v.id].hora; }));
           estado('🔔 Pronto! ' + r.join(' · ') + '.' + (jaLigado ? '' : ' Chegou uma notificação confirmando os horários.'));
           setTimeout(function () { $('pcLb').hidden = true; }, 2200);
         })
@@ -519,11 +537,13 @@
     if (!dest) return;
     if (dest === 'evolucao') { quandoPronto(function () { var tab = document.querySelector('.tab[data-scr="evolucao"]'); if (g('nav') && tab) nav('evolucao', tab); }, 'revisao'); return; }
     if (dest === 'estudo-revisao') { quandoPronto(function () { setTimeout(function () { abrirEstudoCartoes(window.REV ? 'revisao' : 'tudo'); }, 600); }, 'revisao'); return; }
+    var mv = /^verbo-([a-z]+)$/.exec(dest);
+    if (mv) { quandoPronto(function () { fechar(); var id = 't-' + mv[1], el = $(id); if (!el) return; if (g('tg')) tg(id, true); setTimeout(function () { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120); }); return; }
     if (/^estudo/.test(dest)) quandoPronto(function () { abrirEstudoCartoes('tudo'); });
   }
   function iniciar() {
     pintarTema();
-    var h = (location.hash || '').slice(1), dest = /^(estudo(-revisao)?|evolucao)$/.test(h) ? h : null;
+    var h = (location.hash || '').slice(1), dest = /^(estudo(-revisao)?|evolucao|verbo-[a-z]+)$/.test(h) ? h : null;
     if (dest) { try { history.replaceState(null, '', location.pathname + '#hoje'); } catch (x) {} }
     lerBilhete().then(function (b) {
       var alvo = b || dest;

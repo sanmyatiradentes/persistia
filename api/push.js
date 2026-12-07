@@ -1,6 +1,6 @@
 // Lembretes por notificação (modelo InspireIA), ligados à conta do aluno.
 //   GET  /api/push                 → {chave} pública VAPID (para o aparelho se inscrever)
-//   POST /api/push {acao:'salvar', inscricao, fuso, estudo:{on,hora}, revisao:{…}, sequencia:{…}, prova:{on,hora,dia}}
+//   POST /api/push {acao:'salvar', inscricao, fuso, estudo:{on,hora}, revisao:{…}, sequencia:{…}, prova:{on,hora,dia}, verbos:{ler:{on,hora},…}}
 //   POST /api/push {acao:'teste', inscricao, confirmar}   → uma notificação (confirmação dos horários ou teste)
 //   POST /api/push {acao:'apagar', inscricao}             → desliga e apaga o aparelho
 //   GET  /api/push?disparar=1  (Cron da Vercel a cada 5 min) → envia quem chegou no horário e ainda não recebeu hoje
@@ -10,6 +10,18 @@ const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo } = require('./_lib
 
 const TIPOS = ['estudo', 'revisao', 'sequencia', 'prova'];
 const PADRAO = { estudo: '19:00', revisao: '07:00', sequencia: '21:00', prova: '08:00' };
+// um lembrete por verbo (desligado até a pessoa ligar); só avisa se o verbo ainda não foi feito hoje
+const VERBOS = {
+  ouvir: { ic: '🎧', nome: 'Ouvir', faz: 'Ouça o podcast do assunto' },
+  ler: { ic: '📘', nome: 'Ler', faz: 'Leia a teoria' },
+  falar: { ic: '🗣️', nome: 'Falar', faz: 'Explique em voz alta' },
+  digitar: { ic: '⌨️', nome: 'Digitar', faz: 'Complete de memória o trecho-chave' },
+  escrever: { ic: '✍️', nome: 'Escrever', faz: 'Escreva o resumo' },
+  raciocinar: { ic: '🧩', nome: 'Raciocinar', faz: 'Resolva as questões' },
+  treinar: { ic: '🃏', nome: 'Treinar', faz: 'Revise os flashcards' },
+  perguntar: { ic: '💬', nome: 'Perguntar', faz: 'Tire uma dúvida com o Persi' }
+};
+const lerVerbos = i => { try { const o = JSON.parse(i.verbos || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
 const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 function vapid() {
@@ -108,6 +120,21 @@ async function msgProva(db, i, a) {
     url: '/?app=1#evolucao', tag: 'persisteia-prova-' + a.data
   };
 }
+async function msgVerbo(db, i, a, v) {
+  const V = VERBOS[v];
+  const feito = await db.execute({ sql: "SELECT atualizado_em FROM progresso WHERE aluno_id = ? AND verbo = ? AND status = 'concluido' AND atualizado_em >= ?",
+    args: [i.aluno_id, v, new Date(Date.now() - 36 * 3600000).toISOString()] });
+  if (feito.rows.some(x => dataLocal(x.atualizado_em, a.tz) === a.data)) return null;  // já fez este verbo hoje
+  const r = await db.execute({
+    sql: `SELECT t.nome FROM cronograma c JOIN topicos t ON t.id = c.topico_id
+          WHERE c.aluno_id = ? AND c.data = ? AND c.status <> 'concluido' ORDER BY c.ordem LIMIT 1`, args: [i.aluno_id, a.data] });
+  const assunto = r.rows[0] ? r.rows[0].nome : '';
+  return {
+    title: `${V.ic} Hora de ${V.nome.toLowerCase()}`,
+    body: `${V.faz}${assunto ? ' de hoje: ' + curto(assunto, 90) : ' do assunto de hoje'}.\nToque para abrir.`,
+    url: '/?app=1#verbo-' + v, tag: 'persisteia-verbo-' + v + '-' + a.data
+  };
+}
 const MSG = { estudo: msgEstudo, revisao: msgRevisao, sequencia: msgSequencia, prova: msgProva };
 
 async function enviar(db, insc, msg) {
@@ -141,17 +168,27 @@ async function disparar(db) {
       if (t === 'prova' && Number(i.prova_dia ?? 1) !== a.semana) continue;
       tarefas.push({ i, a, t });
     }
+    const vs = lerVerbos(i);
+    for (const v of Object.keys(VERBOS)) {
+      const c = vs[v];
+      if (!c || !c.on || !horaOk(c.hora) || c.ultimo === a.data || a.hora < c.hora) continue;
+      tarefas.push({ i, a, t: 'verbo:' + v });
+    }
   }
   const removidas = new Set();
   for (let k = 0; k < tarefas.length; k += 25) {
     await Promise.all(tarefas.slice(k, k + 25).map(async ({ i, a, t }) => {
       if (removidas.has(i.endpoint)) return;
       let msg = null;
-      try { msg = await MSG[t](db, i, a); } catch (e) { console.error('[push]', t, String(e).slice(0, 200)); }
+      const verbo = t.startsWith('verbo:') ? t.slice(6) : null;
+      const marcar = () => verbo
+        ? db.execute({ sql: "UPDATE inscricoes_push SET verbos = json_set(COALESCE(verbos, '{}'), '$.' || ? || '.ultimo', ?) WHERE endpoint = ?", args: [verbo, a.data, i.endpoint] })
+        : db.execute({ sql: `UPDATE inscricoes_push SET ${t}_ultimo = ? WHERE endpoint = ?`, args: [a.data, i.endpoint] });
+      try { msg = verbo ? await msgVerbo(db, i, a, verbo) : await MSG[t](db, i, a); } catch (e) { console.error('[push]', t, String(e).slice(0, 200)); }
       // marca o dia mesmo sem mensagem (nada a revisar, já estudou): não tenta de novo a cada 5 min
-      if (!msg) { resumo.pulados++; await db.execute({ sql: `UPDATE inscricoes_push SET ${t}_ultimo = ? WHERE endpoint = ?`, args: [a.data, i.endpoint] }); return; }
+      if (!msg) { resumo.pulados++; await marcar(); return; }
       const st = await enviar(db, i, msg);
-      if (st === 'ok') { resumo.enviadas++; await db.execute({ sql: `UPDATE inscricoes_push SET ${t}_ultimo = ? WHERE endpoint = ?`, args: [a.data, i.endpoint] }); }
+      if (st === 'ok') { resumo.enviadas++; await marcar(); }
       else if (st === 'removida') { removidas.add(i.endpoint); resumo.removidas++; }
       else resumo.erros++;
     }));
@@ -198,7 +235,9 @@ module.exports = async (req, res) => {
     let msg;
     if (b.confirmar) {
       const nomes = { estudo: '⏰ estudo', revisao: '🔁 revisões', sequencia: '🔥 sequência', prova: '📅 prova' };
-      const lista = TIPOS.filter(t => Number(i[t + '_on'])).map(t => nomes[t] + ' às ' + i[t + '_hora'] + (t === 'prova' ? ' (' + SEMANA[Number(i.prova_dia ?? 1)] + ')' : ''));
+      const vs = lerVerbos(i);
+      const lista = TIPOS.filter(t => Number(i[t + '_on'])).map(t => nomes[t] + ' às ' + i[t + '_hora'] + (t === 'prova' ? ' (' + SEMANA[Number(i.prova_dia ?? 1)] + ')' : ''))
+        .concat(Object.keys(VERBOS).filter(v => vs[v] && vs[v].on).map(v => VERBOS[v].ic + ' ' + VERBOS[v].nome.toLowerCase() + ' às ' + vs[v].hora));
       msg = { title: '🔔 Lembretes ligados', body: lista.join(' · ') + '.', url: '/?app=1#hoje', tag: 'persisteia-confirma' };
     } else {
       const a = agoraLocal(i.fuso);
@@ -229,21 +268,29 @@ module.exports = async (req, res) => {
     const mudou = !ant || ant[t + '_hora'] !== v[t + '_hora'] || !Number(ant[t + '_on']);
     ult[t] = (mudou && a.hora >= v[t + '_hora']) ? a.data : (ant ? ant[t + '_ultimo'] : null);
   }
+  // verbos: mesma regra do "horário que já passou hoje"
+  const vAnt = ant ? lerVerbos(ant) : {}, verbos = {};
+  for (const vb of Object.keys(VERBOS)) {
+    const c = (b.verbos || {})[vb] || {};
+    if (!c.on || !horaOk(c.hora)) { if (vAnt[vb] && vAnt[vb].hora) verbos[vb] = { on: false, hora: horaOk(c.hora) ? c.hora : vAnt[vb].hora }; continue; }
+    const p = vAnt[vb] || {}, mudou = !p.on || p.hora !== c.hora;
+    verbos[vb] = { on: true, hora: c.hora, ultimo: (mudou && a.hora >= c.hora) ? a.data : (p.ultimo || null) };
+  }
   const agoraIso = new Date().toISOString();
   await db.execute({
     sql: `INSERT INTO inscricoes_push (endpoint, aluno_id, p256dh, auth, fuso,
             estudo_on, estudo_hora, estudo_ultimo, revisao_on, revisao_hora, revisao_ultimo,
-            sequencia_on, sequencia_hora, sequencia_ultimo, prova_on, prova_hora, prova_dia, prova_ultimo, criado_em, atualizado_em)
-          VALUES (?,?,?,?,?, ?,?,?, ?,?,?, ?,?,?, ?,?,?,?, ?,?)
+            sequencia_on, sequencia_hora, sequencia_ultimo, prova_on, prova_hora, prova_dia, prova_ultimo, verbos, criado_em, atualizado_em)
+          VALUES (?,?,?,?,?, ?,?,?, ?,?,?, ?,?,?, ?,?,?,?, ?,?,?)
           ON CONFLICT(endpoint) DO UPDATE SET aluno_id=excluded.aluno_id, p256dh=excluded.p256dh, auth=excluded.auth, fuso=excluded.fuso,
             estudo_on=excluded.estudo_on, estudo_hora=excluded.estudo_hora, estudo_ultimo=excluded.estudo_ultimo,
             revisao_on=excluded.revisao_on, revisao_hora=excluded.revisao_hora, revisao_ultimo=excluded.revisao_ultimo,
             sequencia_on=excluded.sequencia_on, sequencia_hora=excluded.sequencia_hora, sequencia_ultimo=excluded.sequencia_ultimo,
             prova_on=excluded.prova_on, prova_hora=excluded.prova_hora, prova_dia=excluded.prova_dia, prova_ultimo=excluded.prova_ultimo,
-            atualizado_em=excluded.atualizado_em`,
+            verbos=excluded.verbos, atualizado_em=excluded.atualizado_em`,
     args: [endpoint, aluno.id, keys.p256dh, keys.auth, fuso,
       v.estudo_on, v.estudo_hora, ult.estudo, v.revisao_on, v.revisao_hora, ult.revisao,
-      v.sequencia_on, v.sequencia_hora, ult.sequencia, v.prova_on, v.prova_hora, provaDia, ult.prova,
+      v.sequencia_on, v.sequencia_hora, ult.sequencia, v.prova_on, v.prova_hora, provaDia, ult.prova, JSON.stringify(verbos),
       ant ? ant.criado_em : agoraIso, agoraIso]
   });
   return res.status(200).json({ ok: true });

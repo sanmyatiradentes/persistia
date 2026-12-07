@@ -123,7 +123,7 @@ const DDL = [
     revisao_on INTEGER, revisao_hora TEXT, revisao_ultimo TEXT,
     sequencia_on INTEGER, sequencia_hora TEXT, sequencia_ultimo TEXT,
     prova_on INTEGER, prova_hora TEXT, prova_dia INTEGER, prova_ultimo TEXT,
-    criado_em TEXT, atualizado_em TEXT)`,
+    verbos TEXT, criado_em TEXT, atualizado_em TEXT)`,
   // PDF de edital enviado pela gestora (banca que bloqueia até o Mac, ex.: Vunesp), em partes de ~1 MB
   `CREATE TABLE IF NOT EXISTS catalogo_pdfs (
     catalogo_id TEXT NOT NULL, parte INTEGER NOT NULL, total INTEGER NOT NULL, dados TEXT NOT NULL,
@@ -131,6 +131,8 @@ const DDL = [
 ];
 
 const MIGRACOES = [
+  // lembrete de cada verbo: {ler:{on,hora,ultimo}, …}
+  'ALTER TABLE inscricoes_push ADD COLUMN verbos TEXT',
   'ALTER TABLE editais ADD COLUMN banca TEXT',
   // formato da prova objetiva tirado do edital (ver _formato.js)
   'ALTER TABLE editais ADD COLUMN formato TEXT',
