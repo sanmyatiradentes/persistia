@@ -1,0 +1,115 @@
+/* PersisteIA — janela de cartões (js/cartoes.js) e painel de lembretes 🔔 */
+#pc{position:fixed; inset:0; z-index:300; background:rgba(6,14,11,.62); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center; padding:16px; animation:pcEntra .22s ease-out}
+#pc[hidden]{display:none}
+@keyframes pcEntra{from{opacity:0} to{opacity:1}}
+body.pc-aberto{overflow:hidden}
+.pc-janela{width:100%; max-width:460px; height:min(780px, calc(100dvh - 32px)); display:flex; flex-direction:column;
+           background:var(--bg); border-radius:26px; overflow:hidden; box-shadow:0 24px 70px rgba(0,0,0,.4)}
+@media (max-width:560px){ #pc{padding:0} .pc-janela{max-width:none; height:100dvh; border-radius:0} }
+
+.pc-topo{display:flex; align-items:center; gap:8px; padding:12px 14px calc(8px) 16px; padding-top:max(12px, env(safe-area-inset-top))}
+.pc-pontos{flex:1; display:flex; gap:4px; min-width:0}
+.pc-pontos i{flex:1; height:4px; border-radius:4px; background:var(--line); transition:background .25s}
+.pc-pontos i.f{background:var(--accent)}
+.pc-mini{border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 11px;
+         font:700 .74rem "Albert Sans",sans-serif; cursor:pointer; flex:none; white-space:nowrap}
+.pc-mini.falando{background:var(--accent); color:var(--on-accent); border-color:var(--accent)}
+.pc-x{width:32px; height:32px; padding:0; font-size:1.25rem; line-height:1; display:grid; place-items:center}
+
+.pc-trilho{flex:1; display:flex; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scroll-behavior:smooth;
+           scrollbar-width:none; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain}
+.pc-trilho::-webkit-scrollbar{display:none}
+.pc-card{flex:0 0 100%; scroll-snap-align:start; scroll-snap-stop:always; overflow-y:auto; padding:18px 20px 24px; position:relative;
+         display:flex; flex-direction:column; gap:12px; --tg:var(--accent)}
+.pc-card h2{font-family:"Bricolage Grotesque",sans-serif; font-size:1.6rem; line-height:1.15; letter-spacing:-.03em}
+.pc-card h3{font-family:"Bricolage Grotesque",sans-serif; font-size:1.25rem; line-height:1.25; letter-spacing:-.02em}
+.pc-card h3 small{display:block; font:600 .74rem "Albert Sans",sans-serif; color:var(--muted); letter-spacing:0; margin-top:2px}
+.pc-card p, .pc-card li{font-size:.95rem; line-height:1.62}
+.pc-texto p + p{margin-top:10px}
+.pc-sub{font-size:.76rem !important; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em}
+.pc-tag{align-self:flex-start; display:inline-flex; align-items:center; gap:6px; font:800 .7rem "Albert Sans",sans-serif; letter-spacing:.04em;
+        text-transform:uppercase; padding:5px 10px; border-radius:999px; color:var(--tg);
+        background:color-mix(in srgb, var(--tg) 14%, transparent)}
+.pc-lista{padding-left:20px; display:flex; flex-direction:column; gap:6px}
+.pc-acoes{display:flex; flex-direction:column; gap:8px; margin-top:auto; padding-top:6px}
+.pc-btn{border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:12px 14px;
+        font:700 .9rem "Albert Sans",sans-serif; cursor:pointer; text-align:center}
+.pc-btn.p{background:var(--accent); border-color:var(--accent); color:var(--on-accent)}
+.pc-btn.branco{background:#fff; color:#0B5C45; border-color:#fff}
+.pc-btn.discreto{background:none; border-color:transparent; color:var(--muted); font-weight:600}
+.pc-btn:active, .pc-alt:active{transform:scale(.98)}
+.pc-btn:disabled{opacity:.6}
+.pc-ouvir{align-self:flex-end; order:-1; margin-bottom:-6px; border:0; background:color-mix(in srgb, var(--accent) 14%, transparent);
+          color:var(--accent); border-radius:999px; padding:7px 13px; font:800 .78rem "Albert Sans",sans-serif; cursor:pointer}
+.pc-ouvir.falando{background:var(--accent); color:var(--on-accent)}
+.pc-destaque{font-size:1.08rem !important; font-weight:700; padding:14px; border-radius:14px; background:var(--card); border-left:4px solid var(--tg)}
+.pc-dica{color:var(--muted); font-weight:700; font-size:.82rem !important; margin-top:auto}
+.pc-caixa{padding:12px 14px; border-radius:14px; background:var(--card); border:1px solid var(--line)}
+.pc-caixa strong{display:block; font-size:.74rem; text-transform:uppercase; letter-spacing:.05em; color:var(--tg); margin-bottom:4px}
+.pc-caixa.alerta{border-color:color-mix(in srgb, var(--crit) 35%, transparent)}
+.pc-caixa.alerta strong{color:var(--crit)}
+.pc-frase{font-style:italic; font-weight:600; color:var(--muted)}
+.pc-fonte{font-size:.78rem !important; color:var(--muted)}
+.pc-passos{padding-left:22px; display:flex; flex-direction:column; gap:6px}
+.pc-ref{color:var(--accent); font-weight:700; text-decoration:none; font-size:.86rem}
+
+/* capa e fechamento: cheios de cor, como os parabéns */
+.pc-c-capa, .pc-c-fim, .pc-c-ldcapa{background:var(--hero); color:#fff; justify-content:center; text-align:center; align-items:center}
+.pc-c-capa p, .pc-c-fim p, .pc-c-ldcapa p{color:rgba(255,255,255,.92)}
+.pc-c-capa .pc-sub, .pc-c-ldcapa .pc-sub, .pc-c-capa .pc-dica, .pc-c-ldcapa .pc-dica{color:rgba(255,255,255,.8)}
+.pc-c-capa img, .pc-c-ldcapa img{border-radius:18px; box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.pc-c-capa .pc-dica, .pc-c-ldcapa .pc-dica{margin-top:18px}
+.pc-c-fim .pc-acoes, .pc-c-ldcapa .pc-acoes{margin-top:8px; width:100%}
+.pc-c-fim .pc-ouvir, .pc-c-capa .pc-ouvir, .pc-c-ldcapa .pc-ouvir{background:rgba(255,255,255,.2); color:#fff; position:absolute; top:14px; right:16px; margin:0}
+.pc-fogo{font-size:3.4rem; line-height:1}
+.pc-sigla{font-family:"Bricolage Grotesque",sans-serif; font-size:2.6rem; font-weight:800; letter-spacing:.12em; color:var(--d6)}
+.pc-cena{border-radius:16px; overflow:hidden; background:var(--card)}
+.pc-cena svg{display:block; width:100%; height:auto}
+
+/* questões dentro do cartão */
+.pc-enun{font-size:1.05rem !important; line-height:1.5 !important}
+.pc-alts{display:flex; flex-direction:column; gap:8px}
+.pc-alts.ce{flex-direction:row}
+.pc-alts.ce .pc-alt{flex:1; text-align:center}
+.pc-alt{border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:12px 14px; text-align:left;
+        font:600 .92rem/1.45 "Albert Sans",sans-serif; cursor:pointer}
+.pc-alt.ok{border-color:var(--good); background:color-mix(in srgb, var(--good) 14%, var(--card))}
+.pc-alt.no{border-color:var(--crit); background:var(--crit-soft)}
+.pc-alt:disabled{cursor:default}
+.pc-fb{padding:12px 14px; border-radius:14px; font-size:.9rem; line-height:1.55; margin:10px 0}
+.pc-fb.ok{background:color-mix(in srgb, var(--good) 13%, transparent)}
+.pc-fb.no{background:var(--crit-soft)}
+.pc-fb small{display:block; margin-top:6px; color:var(--muted)}
+#pcQuiz{display:flex; flex-direction:column; gap:12px}
+
+.pc-rodape{display:flex; gap:10px; padding:10px 16px; padding-bottom:max(12px, env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--bg)}
+.pc-nav{flex:1; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:12px;
+        font:800 .9rem "Albert Sans",sans-serif; cursor:pointer}
+.pc-nav.p{background:var(--accent); color:var(--on-accent); border-color:var(--accent)}
+
+/* ---------- 🔔 lembretes ---------- */
+#pcLb{position:fixed; inset:0; z-index:320; background:rgba(6,14,11,.62); display:flex; align-items:flex-end; justify-content:center}
+#pcLb[hidden]{display:none}
+@media (min-width:561px){ #pcLb{align-items:center; padding:16px} }
+.lb-caixa{position:relative; width:100%; max-width:440px; max-height:92dvh; overflow-y:auto; background:var(--bg); color:var(--ink);
+          border-radius:24px 24px 0 0; padding:20px 18px; padding-bottom:max(20px, env(safe-area-inset-bottom)); text-align:left}
+@media (min-width:561px){ .lb-caixa{border-radius:24px} }
+.lb-caixa > img{border-radius:12px}
+.lb-caixa h3{font-family:"Bricolage Grotesque",sans-serif; font-size:1.3rem; margin:8px 0 2px}
+.lb-x{position:absolute; right:14px; top:14px}
+.lb-sub{color:var(--muted); font-size:.86rem; margin-bottom:12px}
+.lb-aviso{background:var(--warm-soft); color:var(--ink); border-radius:12px; padding:10px 12px; font-size:.84rem; line-height:1.5; margin-bottom:12px}
+.lb-bloco{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px; margin-bottom:10px}
+.lb-liga{display:flex; align-items:center; gap:8px; font-size:.94rem; cursor:pointer}
+.lb-liga input{width:20px; height:20px; accent-color:var(--accent)}
+.lb-expl{font-size:.78rem; color:var(--muted); margin:4px 0 8px 28px}
+.lb-campos{display:flex; flex-wrap:wrap; gap:10px; margin-left:28px}
+.lb-campos label{display:flex; align-items:center; gap:6px; font-size:.82rem; font-weight:600}
+.lb-campos input, .lb-campos select{border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:10px; padding:6px 8px; font:inherit}
+.lb-estado{font-size:.86rem; font-weight:700; margin:12px 0}
+.lb-estado.erro{color:var(--crit)}
+.lb-botoes{display:flex; flex-direction:column; gap:8px}
+.lb-priv{font-size:.72rem; color:var(--muted); margin-top:12px; line-height:1.5}
+.pc-c-fim .pc-caixa{text-align:left; color:var(--ink)}
+.pc-c-fim .pc-caixa p{color:var(--ink)}

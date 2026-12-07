@@ -6,7 +6,8 @@
 <title>PersisteIA — cronograma de estudos para concurso a partir do seu edital</title>
 <meta name="description" content="Envie o PDF do edital e receba um cronograma até o dia da prova, com o conteúdo de cada assunto em 8 formatos: podcast, mapa mental, flashcards e questões no estilo da banca. 7 dias grátis, sem cartão.">
 <link rel="canonical" href="https://www.persisteia.com.br/">
-<meta name="theme-color" content="#0E8F6E">
+<meta name="theme-color" content="#0B9F74">
+<script>try{var _t=localStorage.getItem('persis_tema');if(_t==='dark'||_t==='light')document.documentElement.dataset.theme=_t;}catch(e){}</script>
 <meta property="og:site_name" content="PersisteIA">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="Envie o edital. O cronograma sai pronto.">
@@ -98,39 +99,40 @@
 <body>
 <title>PersisteIA</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap">
-<link rel="stylesheet" href="/css/leitura.css?v=3">
+<link rel="stylesheet" href="/css/leitura.css?v=4">
+<link rel="stylesheet" href="/css/cartoes.css?v=2">
 <style>
   :root{
-    --bg:#EFF5F0; --card:#FFFFFF; --card2:#F7FAF7; --ink:#16241D; --muted:#5C6E64;
-    --line:#DCE7DF; --accent:#0E8F6E; --accent-soft:#E2F2EB; --on-accent:#FFFFFF;
-    --warm:#B97A0F; --warm-soft:#F6EDDC; --violet:#7A4FD6;
-    --good:#0E8F6E; --warn:#B97A0F; --crit:#C24A3A; --crit-soft:#F7E4E0;
-    --c1:#0E8F6E; --c2:#B97A0F; --c3:#7A4FD6;
-    --ring-track:#DCE7DF; --shadow:0 1px 2px rgba(22,36,29,.06),0 8px 24px rgba(22,36,29,.07);
-    --grid:#E6EEE8;
-    --d1:#0E8F6E; --d2:#B97A0F; --d3:#7A4FD6; --d4:#B85C3A; --d5:#2E7DBE; --d6:#8A6D00; --d7:#C4497E;
+    --bg:#FAFAF6; --card:#FFFFFF; --card2:#F3F6F2; --ink:#10201A; --muted:#56675E;
+    --line:#E3E8E2; --accent:#0B9F74; --accent2:#22C3A0; --accent-soft:#DDF6EC; --on-accent:#FFFFFF;
+    --warm:#E0681F; --warm-soft:#FFEBDD; --violet:#6D5BF5;
+    --good:#0B9F74; --warn:#E0681F; --crit:#D9453A; --crit-soft:#FCE5E2;
+    --c1:#0B9F74; --c2:#E0681F; --c3:#6D5BF5;
+    --ring-track:#E3E8E2; --shadow:0 1px 2px rgba(16,32,26,.05),0 10px 26px rgba(16,32,26,.08);
+    --grid:#EDF1EC; --hero:linear-gradient(135deg,#0B9F74 0%,#12B886 55%,#22C3A0 100%);
+    --d1:#0B9F74; --d2:#E0681F; --d3:#6D5BF5; --d4:#E2553D; --d5:#1E88E5; --d6:#B8860B; --d7:#E0457B;
   }
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]){
-      --bg:#0D1411; --card:#16201B; --card2:#1B2620; --ink:#E7F0EA; --muted:#93A69B;
-      --line:#24312A; --accent:#2FBE92; --accent-soft:#153328; --on-accent:#08130E;
-      --warm:#D2953A; --warm-soft:#2E2415; --violet:#9C8BEA;
-      --good:#2FBE92; --warn:#D2953A; --crit:#E07B6B; --crit-soft:#3A211C;
-      --c1:#1FA37D; --c2:#BF8332; --c3:#8A76DF;
-      --ring-track:#24312A; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
-      --grid:#202C25;
-      --d1:#1FA37D; --d2:#BF8332; --d3:#8A76DF; --d4:#C97757; --d5:#4E97D6; --d6:#9C8A28; --d7:#CE6E9C;
+      --bg:#0A0F0D; --card:#141B18; --card2:#1A2420; --ink:#EAF3EE; --muted:#8FA39A;
+      --line:#22302A; --accent:#2EE6A6; --accent2:#5BF0BD; --accent-soft:#0F2E23; --on-accent:#04130D;
+      --warm:#FF9F5A; --warm-soft:#36230F; --violet:#9D8CFF;
+      --good:#2EE6A6; --warn:#FF9F5A; --crit:#FF7B6B; --crit-soft:#3A1C18;
+      --c1:#2EE6A6; --c2:#FF9F5A; --c3:#9D8CFF;
+      --ring-track:#22302A; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 26px rgba(0,0,0,.45);
+      --grid:#1A2420; --hero:linear-gradient(135deg,#0E3B2C 0%,#0F5A42 60%,#127052 100%);
+      --d1:#2EE6A6; --d2:#FF9F5A; --d3:#9D8CFF; --d4:#FF8A7A; --d5:#5AB0FF; --d6:#E8C547; --d7:#FF7AA8;
     }
   }
   :root[data-theme="dark"]{
-    --bg:#0D1411; --card:#16201B; --card2:#1B2620; --ink:#E7F0EA; --muted:#93A69B;
-    --line:#24312A; --accent:#2FBE92; --accent-soft:#153328; --on-accent:#08130E;
-    --warm:#D2953A; --warm-soft:#2E2415; --violet:#9C8BEA;
-    --good:#2FBE92; --warn:#D2953A; --crit:#E07B6B; --crit-soft:#3A211C;
-    --c1:#1FA37D; --c2:#BF8332; --c3:#8A76DF;
-    --ring-track:#24312A; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
-    --grid:#202C25;
-    --d1:#1FA37D; --d2:#BF8332; --d3:#8A76DF; --d4:#C97757; --d5:#4E97D6; --d6:#9C8A28; --d7:#CE6E9C;
+    --bg:#0A0F0D; --card:#141B18; --card2:#1A2420; --ink:#EAF3EE; --muted:#8FA39A;
+      --line:#22302A; --accent:#2EE6A6; --accent2:#5BF0BD; --accent-soft:#0F2E23; --on-accent:#04130D;
+      --warm:#FF9F5A; --warm-soft:#36230F; --violet:#9D8CFF;
+      --good:#2EE6A6; --warn:#FF9F5A; --crit:#FF7B6B; --crit-soft:#3A1C18;
+      --c1:#2EE6A6; --c2:#FF9F5A; --c3:#9D8CFF;
+      --ring-track:#22302A; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 26px rgba(0,0,0,.45);
+      --grid:#1A2420; --hero:linear-gradient(135deg,#0E3B2C 0%,#0F5A42 60%,#127052 100%);
+      --d1:#2EE6A6; --d2:#FF9F5A; --d3:#9D8CFF; --d4:#FF8A7A; --d5:#5AB0FF; --d6:#E8C547; --d7:#FF7AA8;
   }
   *{box-sizing:border-box; margin:0; padding:0}
   html,body{height:100%}
@@ -265,25 +267,25 @@
   .task.warm .task-ic{background:var(--warm-soft); color:var(--warm)}
   /* cada verbo tem a sua cor — o painel fica legível de relance */
   /* cor de cada verbo conforme o Manual de Design (4.4) */
-  #t-ouvir .task-ic{background:color-mix(in srgb, #0E8F6E 16%, transparent); color:#0E8F6E}
-  #t-ler   .task-ic{background:color-mix(in srgb, #B97A0F 16%, transparent); color:#B97A0F}
-  #t-falar .task-ic{background:color-mix(in srgb, #7A4FD6 16%, transparent); color:#7A4FD6}
-  #t-digitar .task-ic{background:color-mix(in srgb, #B85C3A 16%, transparent); color:#B85C3A}
-  #t-escrever .task-ic{background:color-mix(in srgb, #2E7DBE 16%, transparent); color:#2E7DBE}
-  #t-raciocinar .task-ic{background:color-mix(in srgb, #8A6D00 16%, transparent); color:#8A6D00}
-  #t-treinar .task-ic{background:color-mix(in srgb, #C4497E 16%, transparent); color:#C4497E}
-  #t-perguntar .task-ic{background:color-mix(in srgb, #2FBE92 16%, transparent); color:#2FBE92}
-  #t-simples .task-ic{background:color-mix(in srgb, #B97A0F 16%, transparent); color:#B97A0F}
-  #t-cine .task-ic{background:color-mix(in srgb, #7A4FD6 16%, transparent); color:#7A4FD6}
-  #t-mnemo .task-ic{background:color-mix(in srgb, #8A6D00 16%, transparent); color:#8A6D00}
-  #t-visual .task-ic{background:color-mix(in srgb, #2E7DBE 16%, transparent); color:#2E7DBE}
+  #t-ouvir .task-ic{background:color-mix(in srgb, #0B9F74 16%, transparent); color:#0B9F74}
+  #t-ler   .task-ic{background:color-mix(in srgb, #E0681F 16%, transparent); color:#E0681F}
+  #t-falar .task-ic{background:color-mix(in srgb, #6D5BF5 16%, transparent); color:#6D5BF5}
+  #t-digitar .task-ic{background:color-mix(in srgb, #E2553D 16%, transparent); color:#E2553D}
+  #t-escrever .task-ic{background:color-mix(in srgb, #1E88E5 16%, transparent); color:#1E88E5}
+  #t-raciocinar .task-ic{background:color-mix(in srgb, #B8860B 16%, transparent); color:#B8860B}
+  #t-treinar .task-ic{background:color-mix(in srgb, #E0457B 16%, transparent); color:#E0457B}
+  #t-perguntar .task-ic{background:color-mix(in srgb, #14C08E 16%, transparent); color:#14C08E}
+  #t-simples .task-ic{background:color-mix(in srgb, #E0681F 16%, transparent); color:#E0681F}
+  #t-cine .task-ic{background:color-mix(in srgb, #6D5BF5 16%, transparent); color:#6D5BF5}
+  #t-mnemo .task-ic{background:color-mix(in srgb, #B8860B 16%, transparent); color:#B8860B}
+  #t-visual .task-ic{background:color-mix(in srgb, #1E88E5 16%, transparent); color:#1E88E5}
   .task{position:relative; overflow:hidden}
   .task.open:before{content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--vc,var(--accent))}
-  #t-ouvir.open:before{--vc:#0E8F6E} #t-ler.open:before{--vc:#B97A0F} #t-falar.open:before{--vc:#7A4FD6}
-  #t-digitar.open:before{--vc:#B85C3A} #t-escrever.open:before{--vc:#2E7DBE} #t-raciocinar.open:before{--vc:#8A6D00}
-  #t-treinar.open:before{--vc:#C4497E} #t-perguntar.open:before{--vc:#2FBE92}
-  #t-simples.open:before{--vc:#B97A0F} #t-cine.open:before{--vc:#7A4FD6} #t-mnemo.open:before{--vc:#8A6D00}
-  #t-visual.open:before{--vc:#2E7DBE}
+  #t-ouvir.open:before{--vc:#0B9F74} #t-ler.open:before{--vc:#E0681F} #t-falar.open:before{--vc:#6D5BF5}
+  #t-digitar.open:before{--vc:#E2553D} #t-escrever.open:before{--vc:#1E88E5} #t-raciocinar.open:before{--vc:#B8860B}
+  #t-treinar.open:before{--vc:#E0457B} #t-perguntar.open:before{--vc:#14C08E}
+  #t-simples.open:before{--vc:#E0681F} #t-cine.open:before{--vc:#6D5BF5} #t-mnemo.open:before{--vc:#B8860B}
+  #t-visual.open:before{--vc:#1E88E5}
   .task-h b{display:block; font-size:.95rem}
   .task-h small{color:var(--muted); font-size:.78rem}
   .task-min{margin-left:auto; text-align:right; flex:none}
@@ -727,7 +729,7 @@
   .w.mk1{background:#FFF08A; box-shadow:inset 0 -2px 0 #D8AE00; color:#2C2400}
   .w.mk2{background:#A9EEC8; box-shadow:inset 0 -2px 0 #12A05F; color:#04301C}
   .w.mk3{background:#FFC3DA; box-shadow:inset 0 -2px 0 #D34F87; color:#40122A}
-  .w.mk4{background:#B9D9FF; box-shadow:inset 0 -2px 0 #2E7DBE; color:#0C2743}
+  .w.mk4{background:#B9D9FF; box-shadow:inset 0 -2px 0 #1E88E5; color:#0C2743}
   /* palavras-chave coloridas por tipo */
   .w.k-conceito{color:var(--d1); font-weight:700}
   .w.k-principio{color:var(--d3); font-weight:700}
@@ -1260,13 +1262,15 @@
      O aplicativo acompanha o tema do aparelho; a apresentação, não. */
   body.sitemode{
     padding:0;
-    --bg:#EFF5F0; --card:#FFFFFF; --card2:#F7FAF7; --ink:#16241D; --muted:#5C6E64;
-    --line:#DCE7DF; --accent:#0E8F6E; --accent-soft:#E2F2EB; --on-accent:#FFFFFF;
-    --warm:#B97A0F; --warm-soft:#F6EDDC; --violet:#7A4FD6;
-    --shadow:0 1px 2px rgba(22,36,29,.06),0 8px 24px rgba(22,36,29,.07);
-    background:#EFF5F0; color:#16241D;
+    --bg:#FAFAF6; --card:#FFFFFF; --card2:#F3F6F2; --ink:#10201A; --muted:#56675E;
+    --line:#E3E8E2; --accent:#0B9F74; --accent2:#22C3A0; --accent-soft:#DDF6EC; --on-accent:#FFFFFF;
+    --warm:#E0681F; --warm-soft:#FFEBDD; --violet:#6D5BF5;
+    --good:#0B9F74; --warn:#E0681F; --crit:#D9453A; --crit-soft:#FCE5E2;
+    --c1:#0B9F74; --c2:#E0681F; --c3:#6D5BF5;
+    --shadow:0 1px 2px rgba(16,32,26,.05),0 10px 26px rgba(16,32,26,.08); --hero:linear-gradient(135deg,#0B9F74 0%,#12B886 55%,#22C3A0 100%);
+    background:#FAFAF6; color:#10201A;
   }
-  .st-nav{display:flex; align-items:center; gap:12px; padding:14px 20px; position:sticky; top:0; background:rgba(239,245,240,.92);
+  .st-nav{display:flex; align-items:center; gap:12px; padding:14px 20px; position:sticky; top:0; background:rgba(250,250,246,.92);
           backdrop-filter:blur(10px); z-index:20; border-bottom:1px solid var(--line)}
   .st-nav .brand{margin:0; font-size:1.15rem}
   .st-nav .sp{flex:1}
@@ -1611,10 +1615,10 @@
   .vs-btns{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px}
   #cine{position:fixed; inset:0; background:#05100C; z-index:90; display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:18px}
   #cine.show{display:flex}
-  #cineCv{max-width:min(100%,420px); max-height:72vh; width:auto; height:auto; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,.5); background:#0E8F6E}
+  #cineCv{max-width:min(100%,420px); max-height:72vh; width:auto; height:auto; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,.5); background:#0B9F74}
   .cine-b{display:flex; gap:10px; flex-wrap:wrap; justify-content:center}
   .cine-b button{font:700 .85rem "Albert Sans",sans-serif; border-radius:999px; padding:10px 18px; cursor:pointer; border:1px solid rgba(255,255,255,.28); background:transparent; color:#EAF6F0}
-  .cine-b button.p{background:#2FBE92; border-color:#2FBE92; color:#062018}
+  .cine-b button.p{background:#14C08E; border-color:#14C08E; color:#062018}
   #cineMsg{color:#9FBFB2; font-size:.78rem; text-align:center; max-width:420px}
 
 
@@ -1649,6 +1653,37 @@
   .evo-ed label{font-weight:700; font-size:.8rem}
   .evo-ed select{flex:1 1 200px; min-width:0; max-width:100%; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:inherit; font:inherit; font-size:.85rem}
   .evo-ed small{flex-basis:100%; font-size:.72rem}
+
+  /* ===== desenho 2026-12 ("Esmeralda viva"): assunto do dia em destaque, atalhos, tema ===== */
+  .hn-c{background:linear-gradient(135deg, var(--tc,var(--accent)) 0%, color-mix(in srgb, var(--tc,var(--accent)) 62%, var(--accent2,#22C3A0)) 100%);
+        border:0; border-radius:22px; color:#fff; box-shadow:0 10px 28px color-mix(in srgb, var(--tc,var(--accent)) 30%, transparent)}
+  .hn-c:after{background:#fff; opacity:.12; width:150px; height:150px; right:-46px; top:-46px}
+  .hn-c h3{color:#fff}
+  .hn-c .sub,.hn-c .rot,.hn-dia .d{color:rgba(255,255,255,.88)}
+  .hn-dia .tag,.hn-dia .tag.atr,.hn-dia .tag.fut{background:rgba(255,255,255,.22); color:#fff}
+  .hn-frase{color:rgba(255,255,255,.92); border-top-color:rgba(255,255,255,.3)}
+  .hn-hoje{color:#fff}
+  .hn-prog{margin-top:12px}
+  .hn-barra{height:7px; border-radius:9px; background:rgba(255,255,255,.25); overflow:hidden}
+  .hn-barra i{display:block; height:100%; width:0; background:#fff; border-radius:9px; transition:width .5s}
+  .hn-linha{display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:9px; font-size:.78rem; font-weight:600}
+  .hn-comecar{flex:none; background:#fff; color:color-mix(in srgb, var(--tc,var(--accent)) 80%, #000); border:0; border-radius:999px;
+              font:800 .84rem "Albert Sans",sans-serif; padding:9px 16px; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.12)}
+  .hn-comecar:active{transform:scale(.97)}
+  [data-theme="dark"] .hn-c{background:linear-gradient(135deg, color-mix(in srgb, var(--tc,var(--accent)) 38%, #0A0F0D), color-mix(in srgb, var(--tc,var(--accent)) 58%, #0A0F0D))}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .hn-c{background:linear-gradient(135deg, color-mix(in srgb, var(--tc,var(--accent)) 38%, #0A0F0D), color-mix(in srgb, var(--tc,var(--accent)) 58%, #0A0F0D))} }
+  .hoje-nav .seta{border-radius:18px}
+  .atalhos{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 14px}
+  .atalho{display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; background:var(--card); color:var(--ink);
+          border:1px solid var(--line); border-radius:18px; padding:12px; box-shadow:var(--shadow); cursor:pointer; font:inherit}
+  .atalho:active{transform:scale(.98)}
+  .atalho .ic{width:34px; height:34px; border-radius:11px; display:grid; place-items:center; font-size:1.05rem; margin-bottom:6px;
+              background:color-mix(in srgb, var(--ac) 15%, transparent)}
+  .atalho b{font-size:.88rem}
+  .atalho span{font-size:.74rem; color:var(--muted); line-height:1.35}
+  .tema-btn{width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--card); color:var(--ink);
+            display:grid; place-items:center; cursor:pointer; font-size:.95rem; flex:none}
+  .streak{background:var(--warm-soft); color:var(--warm); white-space:nowrap; flex:none}
 </style>
 
 <div class="app">
@@ -1717,23 +1752,23 @@
       <h2>Estas são as telas de verdade</h2>
       <p class="sub">Sem maquete e sem promessa: é o que você vê ao entrar, no dia seguinte a enviar o seu edital.</p>
       <div class="st-telas">
-        <figure class="st-tela" style="--tc:#0E8F6E">
+        <figure class="st-tela" style="--tc:#0B9F74">
           <img src="tela-hoje.jpg" alt="Tela Hoje da PersisteIA: assunto do dia em destaque e o anel dos oito verbos" loading="lazy" width="412" height="860">
           <b>Hoje</b><span>O assunto do dia em destaque, o anel dos oito verbos e as setas para andar pelo cronograma.</span>
         </figure>
-        <figure class="st-tela" style="--tc:#B97A0F">
+        <figure class="st-tela" style="--tc:#E0681F">
           <img src="tela-leitor.jpg" alt="Leitor da PersisteIA com as palavras-chave coloridas por tipo" loading="lazy" width="412" height="860">
           <b>Leitor</b><span>A teoria em tela limpa, com as palavras-chave coloridas por tipo — conceito, prazo, exceção, pegadinha — marca-texto, caneta e leitura em voz alta.</span>
         </figure>
-        <figure class="st-tela" style="--tc:#7A4FD6">
+        <figure class="st-tela" style="--tc:#6D5BF5">
           <img src="tela-cinema.jpg" alt="Cinema Mental: a metáfora visual do assunto" loading="lazy" width="412" height="860">
           <b>Cinema Mental</b><span>A metáfora visual do assunto, desenhada para você recuperar a imagem na hora da prova.</span>
         </figure>
-        <figure class="st-tela" style="--tc:#2E7DBE">
+        <figure class="st-tela" style="--tc:#1E88E5">
           <img src="tela-evolucao.jpg" alt="Painel de evolução por disciplina, tema, verbo e dia" loading="lazy" width="412" height="860">
           <b>Evolução</b><span>Cobertura do edital, acerto em questões, constância e desempenho por disciplina, tema, verbo e dia.</span>
         </figure>
-        <figure class="st-tela" style="--tc:#C4497E">
+        <figure class="st-tela" style="--tc:#E0457B">
           <img src="tela-plano.jpg" alt="Cronograma dia a dia com o assunto de cada data" loading="lazy" width="412" height="860">
           <b>Plano</b><span>O cronograma inteiro, pela ordem do edital ou dia a dia, com o assunto de cada data a um toque de distância.</span>
         </figure>
@@ -1748,12 +1783,12 @@
       <h2>Por que candidatos capacitados continuam reprovando?</h2>
       <p class="sub">Não é falta de esforço. São seis armadilhas que o método certo desarma.</p>
       <div class="st-grid tres">
-        <div class="st-card" style="--tc:#0E8F6E"><b>Estuda tudo com o mesmo peso</b><p>O edital não é democrático: uma minoria dos tópicos responde pela maioria das questões. Sem esse mapa, o mesmo tempo vai para o que cai sempre e para o que quase nunca cai.<span class="st-fonte">Princípio de Pareto aplicado ao edital.</span></p></div>
-        <div class="st-card" style="--tc:#B97A0F"><b>Ignora a impressão digital da prova</b><p>Cada examinador tem manias: o tipo de pegadinha, o recorte preferido, o jeito de escrever a assertiva. Quem estuda só a teoria chega sem reconhecer o padrão.<span class="st-fonte">Por isso as questões são escritas no estilo da sua banca.</span></p></div>
-        <div class="st-card" style="--tc:#B85C3A"><b>Confunde reconhecer com saber</b><p>Reler o resumo dá a sensação boa de domínio — e é justamente ela que engana. Você reconhece o texto; não consegue produzi-lo na hora da prova.<span class="st-fonte">Efeito de Fluência: familiaridade confundida com aprendizado.</span></p></div>
-        <div class="st-card" style="--tc:#7A4FD6"><b>Esquece no ritmo natural</b><p>Sem revisão programada, boa parte do que se estuda hoje evapora em poucos dias. O candidato refaz o mesmo caminho várias vezes e chama isso de revisar.<span class="st-fonte">Curva do Esquecimento — Ebbinghaus, 1885.</span></p></div>
-        <div class="st-card" style="--tc:#2E7DBE"><b>Usa um canal só</b><p>Só ler é usar uma fração da capacidade de memória. Ouvir, falar, escrever à mão e visualizar criam rotas diferentes para o mesmo conteúdo — e cada rota é uma chance a mais de lembrar.<span class="st-fonte">Codificação Dupla — Paivio.</span></p></div>
-        <div class="st-card" style="--tc:#C4497E"><b>Perde a constância no meio</b><p>Cronograma que não se adapta vira dívida. Duas semanas atrasado, o candidato desiste do plano — e, pouco depois, do concurso.<span class="st-fonte">Teoria da Autodeterminação — Deci &amp; Ryan.</span></p></div>
+        <div class="st-card" style="--tc:#0B9F74"><b>Estuda tudo com o mesmo peso</b><p>O edital não é democrático: uma minoria dos tópicos responde pela maioria das questões. Sem esse mapa, o mesmo tempo vai para o que cai sempre e para o que quase nunca cai.<span class="st-fonte">Princípio de Pareto aplicado ao edital.</span></p></div>
+        <div class="st-card" style="--tc:#E0681F"><b>Ignora a impressão digital da prova</b><p>Cada examinador tem manias: o tipo de pegadinha, o recorte preferido, o jeito de escrever a assertiva. Quem estuda só a teoria chega sem reconhecer o padrão.<span class="st-fonte">Por isso as questões são escritas no estilo da sua banca.</span></p></div>
+        <div class="st-card" style="--tc:#E2553D"><b>Confunde reconhecer com saber</b><p>Reler o resumo dá a sensação boa de domínio — e é justamente ela que engana. Você reconhece o texto; não consegue produzi-lo na hora da prova.<span class="st-fonte">Efeito de Fluência: familiaridade confundida com aprendizado.</span></p></div>
+        <div class="st-card" style="--tc:#6D5BF5"><b>Esquece no ritmo natural</b><p>Sem revisão programada, boa parte do que se estuda hoje evapora em poucos dias. O candidato refaz o mesmo caminho várias vezes e chama isso de revisar.<span class="st-fonte">Curva do Esquecimento — Ebbinghaus, 1885.</span></p></div>
+        <div class="st-card" style="--tc:#1E88E5"><b>Usa um canal só</b><p>Só ler é usar uma fração da capacidade de memória. Ouvir, falar, escrever à mão e visualizar criam rotas diferentes para o mesmo conteúdo — e cada rota é uma chance a mais de lembrar.<span class="st-fonte">Codificação Dupla — Paivio.</span></p></div>
+        <div class="st-card" style="--tc:#E0457B"><b>Perde a constância no meio</b><p>Cronograma que não se adapta vira dívida. Duas semanas atrasado, o candidato desiste do plano — e, pouco depois, do concurso.<span class="st-fonte">Teoria da Autodeterminação — Deci &amp; Ryan.</span></p></div>
       </div>
     </div>
 
@@ -1776,7 +1811,7 @@
       <h2>O mesmo assunto, por oito portas diferentes</h2>
       <p class="sub">Ler e reler é o jeito mais lento de aprender. Cada tópico do seu edital vira oito experiências com o mesmo conteúdo — e cada uma tem a sua cor no sistema inteiro.</p>
       <div style="text-align:center; margin-bottom:8px">
-        <span class="st-verb" style="--tc:#0E8F6E">Ouvir</span><span class="st-verb" style="--tc:#B97A0F">Ler</span><span class="st-verb" style="--tc:#7A4FD6">Falar</span><span class="st-verb" style="--tc:#B85C3A">Digitar</span><span class="st-verb" style="--tc:#2E7DBE">Escrever</span><span class="st-verb" style="--tc:#8A6D00">Raciocinar</span><span class="st-verb" style="--tc:#C4497E">Treinar</span><span class="st-verb" style="--tc:#2FBE92">Perguntar</span>
+        <span class="st-verb" style="--tc:#0B9F74">Ouvir</span><span class="st-verb" style="--tc:#E0681F">Ler</span><span class="st-verb" style="--tc:#6D5BF5">Falar</span><span class="st-verb" style="--tc:#E2553D">Digitar</span><span class="st-verb" style="--tc:#1E88E5">Escrever</span><span class="st-verb" style="--tc:#B8860B">Raciocinar</span><span class="st-verb" style="--tc:#E0457B">Treinar</span><span class="st-verb" style="--tc:#14C08E">Perguntar</span>
       </div>
     </div>
 
@@ -1786,7 +1821,7 @@
       <h2>Tudo o que a PersisteIA faz por você</h2>
       <p class="sub">Não é um app de cronograma nem um banco de questões. É o material inteiro, escrito para o seu edital, e as ferramentas para estudá-lo.</p>
       <div class="st-tudo">
-        <div class="st-bloco" style="--tc:#0E8F6E">
+        <div class="st-bloco" style="--tc:#0B9F74">
           <h3>Planejamento</h3>
           <ul>
             <li><b>Leitura do edital em PDF</b> com disciplinas e tópicos separados automaticamente</li>
@@ -1797,7 +1832,7 @@
             <li><b>Duas visões do plano</b>: pela ordem do edital ou dia a dia</li>
           </ul>
         </div>
-        <div class="st-bloco" style="--tc:#B97A0F">
+        <div class="st-bloco" style="--tc:#E0681F">
           <h3>O material de cada assunto</h3>
           <ul>
             <li><b>Aula escrita completa</b>, do tamanho do tópico — até 1.800 palavras num assunto grande</li>
@@ -1810,7 +1845,7 @@
             <li><b>Resumo visual</b> para salvar, imprimir e revisar</li>
           </ul>
         </div>
-        <div class="st-bloco" style="--tc:#7A4FD6">
+        <div class="st-bloco" style="--tc:#6D5BF5">
           <h3>Som e imagem</h3>
           <ul>
             <li><b>Podcast do assunto</b> com duas vozes de estúdio e pausas de recuperação</li>
@@ -1821,7 +1856,7 @@
             <li><b>Karaokê da leitura</b>: o marcador acompanha a palavra falada</li>
           </ul>
         </div>
-        <div class="st-bloco" style="--tc:#2E7DBE">
+        <div class="st-bloco" style="--tc:#1E88E5">
           <h3>Praticar e fixar</h3>
           <ul>
             <li><b>Questões inéditas</b> no estilo da sua prova, Certo/Errado ou múltipla escolha</li>
@@ -1832,7 +1867,7 @@
             <li><b>Explicação em voz alta</b> no estilo Feynman, com os pontos esperados</li>
           </ul>
         </div>
-        <div class="st-bloco" style="--tc:#C4497E">
+        <div class="st-bloco" style="--tc:#E0457B">
           <h3>Ferramentas de estudo</h3>
           <ul>
             <li><b>Marca-texto em quatro cores</b>, arrastando o dedo ou selecionando como no Kindle</li>
@@ -1843,7 +1878,7 @@
             <li><b>Biblioteca</b> com tudo o que já foi criado para você</li>
           </ul>
         </div>
-        <div class="st-bloco" style="--tc:#2FBE92">
+        <div class="st-bloco" style="--tc:#14C08E">
           <h3>Acompanhamento e apoio</h3>
           <ul>
             <li><b>Persi, o tira-dúvidas</b>, que responde no assunto e cita a fonte</li>
@@ -1863,25 +1898,25 @@
       <h2>Fundamentos científicos</h2>
       <p class="sub">Cada recurso existe porque há evidência de que ele funciona — não porque ficou bonito na tela.</p>
       <div class="st-grid dois">
-        <div class="st-eixo" style="--tc:#0E8F6E"><b>Memorização e retenção</b><ul>
+        <div class="st-eixo" style="--tc:#0B9F74"><b>Memorização e retenção</b><ul>
           <li>Curva do Esquecimento aplicada ao calendário de revisões</li>
           <li>Repetição espaçada: o intervalo cresce conforme você acerta</li>
           <li>Prática de recuperação: lembrar sem olhar fixa mais do que reler</li>
           <li>Codificação dupla: palavra e imagem no mesmo tópico</li>
         </ul></div>
-        <div class="st-eixo" style="--tc:#B97A0F"><b>Aprendizado ativo</b><ul>
+        <div class="st-eixo" style="--tc:#E0681F"><b>Aprendizado ativo</b><ul>
           <li>Efeito de produção: falar e escrever gravam mais do que ler</li>
           <li>Efeito Feynman: explicar com as próprias palavras expõe a lacuna</li>
           <li>Interleaving: alternar temas melhora a discriminação entre conceitos</li>
           <li>Escrita à mão como âncora motora da memória</li>
         </ul></div>
-        <div class="st-eixo" style="--tc:#7A4FD6"><b>Neurociência do estudo</b><ul>
+        <div class="st-eixo" style="--tc:#6D5BF5"><b>Neurociência do estudo</b><ul>
           <li>Sessões no limite real de atenção sustentada</li>
           <li>Multissensorialidade: áudio, texto, voz, imagem e escrita</li>
           <li>Carga cognitiva controlada: um tópico por vez, sem excesso de decisão</li>
           <li>Progresso visível como combustível de motivação</li>
         </ul></div>
-        <div class="st-eixo" style="--tc:#2E7DBE"><b>Estratégia de prova</b><ul>
+        <div class="st-eixo" style="--tc:#1E88E5"><b>Estratégia de prova</b><ul>
           <li>Questões inéditas escritas pela IA no estilo da sua banca</li>
           <li>Simulados cronometrados, no peso de cada disciplina, com comentário em cada questão</li>
           <li>Prioridade para o que tende a pesar mais, com a incidência estimada pela IA e o peso de cada disciplina no edital</li>
@@ -1900,30 +1935,30 @@
         <h2>“Mas dá para confiar em conteúdo feito por IA?”</h2>
         <p class="sub">A pergunta é boa e a resposta honesta não é “sim, confie”. É: <b>não precise confiar — confira</b>. A PersisteIA foi construída para que checar seja mais rápido do que duvidar.</p>
         <div class="st-grid tres">
-          <div class="st-card" style="--tc:#0E8F6E">
+          <div class="st-card" style="--tc:#0B9F74">
             <b>A lei vem com o endereço da lei</b>
             <p>Cada dispositivo transcrito traz o link do texto oficial — Planalto para leis e Constituição, o site do próprio tribunal para súmulas. O endereço é montado por tabela, não pela IA. Um toque e você está lendo a fonte.</p>
             <span class="st-fonte">Quando não há endereço exato, o link vai para a busca oficial do LexML, do Senado Federal.</span>
           </div>
-          <div class="st-card" style="--tc:#7A4FD6">
+          <div class="st-card" style="--tc:#6D5BF5">
             <b>A lei seca é comparada com o Planalto</b>
             <p>Cada trecho de lei que a IA transcreve é comparado, palavra por palavra e sem IA, com o texto oficial do Planalto. Só aparece o que bate, com o selo <b>idêntico ao Planalto</b>; o que não bate, ou é de lei fora da nossa base, vira apenas o link para você ler na fonte. Medimos antes de mudar: em 08/11/2026, das 212 transcrições conferíveis, só 48% batiam exatamente.</p>
             <span class="st-fonte">Lei municipal ou estadual não sai de memória: a aula só é feita a partir do texto oficial que você envia.</span>
           </div>
-          <div class="st-card" style="--tc:#B97A0F">
+          <div class="st-card" style="--tc:#E0681F">
             <b>Silêncio vale mais que invenção</b>
             <p>O gerador é instruído a não transcrever nada de que não tenha certeza literal: melhor devolver a lei seca vazia do que apresentar paráfrase como se fosse texto de lei. Números, prazos e quóruns seguem a mesma regra.</p>
             <span class="st-fonte">Toda questão vem com comentário e fundamento — você discorda com a lei na mão.</span>
           </div>
-          <div class="st-card" style="--tc:#2E7DBE">
+          <div class="st-card" style="--tc:#1E88E5">
             <b>Erro encontrado vira correção</b>
             <p>Dentro do app há um canal direto com a desenvolvedora, com anexo de print, e a resposta volta na mesma tela. Assunto com problema é refeito — e o botão “Gerar de novo” reescreve o conteúdo na hora, sem esperar ninguém.</p>
           </div>
-          <div class="st-card" style="--tc:#C4497E">
+          <div class="st-card" style="--tc:#E0457B">
             <b>O que não prometemos</b>
             <p>Que a IA nunca erra, ninguém pode prometer — nem a IA, nem a apostila, nem o cursinho. A PersisteIA não substitui a lei, a jurisprudência atualizada nem o edital: ela organiza, explica e treina, deixando a fonte sempre a um toque de distância.</p>
           </div>
-          <div class="st-card" style="--tc:#8A6D00">
+          <div class="st-card" style="--tc:#B8860B">
             <b>Você continua no comando</b>
             <p>O material é declaradamente gerado por IA e está escrito assim dentro do app, na tela do Método. Nada de fingir que veio de uma equipe de professores. Transparência é o que permite estudar com a régua certa.</p>
           </div>
@@ -2256,6 +2291,8 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 1s.75 2.5-1 5c-1.5 2.14-3.4 3.4-3.4 6a4.9 4.9 0 009.8 0c0-1.2-.4-2.3-.9-3.2 0 0-.5 1.7-2 2.2.6-1.6 1-4.6-2.5-10zM8 9.5S5.1 11.9 5.1 15a6.9 6.9 0 0013.8 0"/></svg>
           <span class="num" id="streakN">0 dias</span>
         </span>
+        <button class="tema-btn" onclick="abrirLembretes()" aria-label="Lembretes no celular" title="Lembretes no celular">🔔</button>
+        <button class="tema-btn" id="temaBtn" onclick="alternarTema()" aria-label="Trocar entre claro e escuro" title="Claro ou escuro">☾</button>
         <button class="btn ghost small" onclick="sair()" style="flex:none" title="Sair da conta">Sair</button>
       </div>
     </div>
@@ -2268,9 +2305,21 @@
         <h3 id="hdrAssunto">Princípios da Administração Pública</h3>
         <p class="sub" id="hdrAssuntoSub">—</p>
         <button class="hn-hoje" id="hnVoltarHoje" style="display:none" onclick="voltarParaHoje()">← voltar para o assunto de hoje</button>
+        <div class="hn-prog so-depois">
+          <div class="hn-barra"><i id="hnBarra"></i></div>
+          <div class="hn-linha"><span id="hnProgTxt">0 de 8 verbos feitos</span>
+            <button class="hn-comecar" id="hnComecar" onclick="abrirEstudoCartoes('tudo')">▶ Começar o estudo</button></div>
+        </div>
         <p class="hn-frase" id="hnFrase"></p>
       </div>
       <button class="seta" id="hnProx" onclick="mudarDiaEstudo(1)" aria-label="Próximo dia do cronograma" title="Próximo dia">›</button>
+    </div>
+
+    <div class="atalhos so-depois" id="atalhos">
+      <button class="atalho" style="--ac:var(--warm)" onclick="atalhoRevisao()"><span class="ic">🔁</span><b>Revisões</b><span id="atRev">o que vence hoje</span></button>
+      <button class="atalho" style="--ac:var(--d5)" onclick="abrirEstudoCartoes('questoes')"><span class="ic">✍️</span><b>Questões</b><span>no estilo da banca</span></button>
+      <button class="atalho" style="--ac:var(--violet)" onclick="abrirCine()"><span class="ic">🎬</span><b>Cinema mental</b><span>o assunto em vídeo</span></button>
+      <button class="atalho" style="--ac:var(--d7)" onclick="tg('t-perguntar', true); $('t-perguntar').scrollIntoView({behavior:'smooth', block:'start'})"><span class="ic">💬</span><b>Persi</b><span>tire uma dúvida</span></button>
     </div>
 
     <div class="card ringwrap so-depois">
@@ -6084,7 +6133,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
      para o tópico. Não custa nada por aluno e o texto sai perfeito — ao contrário de
      imagem gerada por IA, que erra palavra. */
 
-  var PAL_INFO = ['#0E8F6E', '#B97A0F', '#7A4FD6', '#B85C3A', '#2E7DBE', '#C4497E'];
+  var PAL_INFO = ['#0B9F74', '#E0681F', '#6D5BF5', '#E2553D', '#1E88E5', '#E0457B'];
 
   function dadosVisual(pac){
     var C = pac || CONT;
@@ -6134,8 +6183,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function svgInfografico(d, tema){
     var W = 1080, escuro = tema === 'escuro';
     var bg = escuro ? '#0D1411' : '#FFFFFF', cartao = escuro ? '#16201B' : '#F4F8F5';
-    var ink = escuro ? '#E7F0EA' : '#16241D', mut = escuro ? '#93A69B' : '#5C6E64';
-    var linha = escuro ? '#24312A' : '#DCE7DF', verde = escuro ? '#2FBE92' : '#0E8F6E';
+    var ink = escuro ? '#E7F0EA' : '#10201A', mut = escuro ? '#93A69B' : '#56675E';
+    var linha = escuro ? '#24312A' : '#E3E8E2', verde = escuro ? '#14C08E' : '#0B9F74';
     var fT = '700 30px "Albert Sans", sans-serif', fP = '400 26px "Albert Sans", sans-serif';
     var y = 0, corpo = '';
 
@@ -6314,7 +6363,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function pintarSlide(sl){
     var cv = $('cineCv'), c = cv.getContext('2d'), W = cv.width, H = cv.height;
     c.fillStyle = '#0D1411'; c.fillRect(0, 0, W, H);
-    c.fillStyle = sl.tipo === 'capa' || sl.tipo === 'fim' ? '#0E8F6E' : '#16201B';
+    c.fillStyle = sl.tipo === 'capa' || sl.tipo === 'fim' ? '#0B9F74' : '#16201B';
     c.fillRect(0, 0, W, H);
     var pad = 90;
 
@@ -6346,17 +6395,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } else if(sl.tipo === 'numeros'){
       y = txt(sl.titulo, pad, y, '800 76px "Bricolage Grotesque", "Albert Sans", sans-serif', '#E7F0EA', W - pad*2, 92) + 70;
       (sl.itens || []).forEach(function(n){
-        c.font = '800 82px "Bricolage Grotesque", "Albert Sans", sans-serif'; c.fillStyle = '#2FBE92'; c.textAlign = 'left';
+        c.font = '800 82px "Bricolage Grotesque", "Albert Sans", sans-serif'; c.fillStyle = '#14C08E'; c.textAlign = 'left';
         c.fillText(String(n.valor).slice(0, 12), pad, y);
         y = txt(String(n.rotulo), pad, y + 54, '400 40px "Albert Sans", sans-serif', '#B9CCC2', W - pad*2, 50) + 56;
       });
     } else if(sl.tipo === 'trecho' || sl.tipo === 'pega'){
-      var cor = sl.tipo === 'pega' ? '#E07B6B' : '#2FBE92';
+      var cor = sl.tipo === 'pega' ? '#E07B6B' : '#14C08E';
       c.fillStyle = cor; c.fillRect(pad, y - 92, 120, 12);
       y = txt(sl.titulo, pad, y, '700 52px "Albert Sans", sans-serif', cor, W - pad*2, 64) + 60;
       txt(sl.texto, pad, y, '600 56px "Albert Sans", sans-serif', '#E7F0EA', W - pad*2, 74);
     } else if(sl.tipo === 'sigla'){
-      c.font = '800 140px "Bricolage Grotesque", "Albert Sans", sans-serif'; c.fillStyle = '#2FBE92'; c.textAlign = 'left';
+      c.font = '800 140px "Bricolage Grotesque", "Albert Sans", sans-serif'; c.fillStyle = '#14C08E'; c.textAlign = 'left';
       c.fillText(String(sl.titulo).slice(0, 10), pad, y + 40);
       y += 160;
       (sl.itens || []).forEach(function(it){
@@ -6507,7 +6556,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     a.href = url; a.download = v.nome;
     document.body.appendChild(a); a.click(); a.remove();
     // se o aparelho ignorar o download, abre o vídeo para salvar pelo próprio player
-    setTimeout(function(){ $('cineMsg').innerHTML = 'Se o download não começou, <a href="' + url + '" target="_blank" rel="noopener" style="color:#2FBE92">abra o vídeo aqui</a> e salve pelo menu do player.'; }, 1500);
+    setTimeout(function(){ $('cineMsg').innerHTML = 'Se o download não começou, <a href="' + url + '" target="_blank" rel="noopener" style="color:#14C08E">abra o vídeo aqui</a> e salve pelo menu do player.'; }, 1500);
     setTimeout(function(){ URL.revokeObjectURL(url); }, 10 * 60 * 1000);
   }
 
@@ -6848,8 +6897,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
      Pôster mental no padrão do Manual de Design: fundo claro, ilustração em traço
      grosso, manchete de três linhas (tinta · âmbar · verde) e a marca discreta no
      rodapé. O modelo devolve só a ideia; o desenho é feito aqui, sem custo de token. */
-  var CM = { verde:'#0E8F6E', ambar:'#FFC960', ambarP:'#B97A0F', tinta:'#16241D',
-             respiro:'#E2F2EB', branco:'#FFFFFF', salvia:'#5C6E64', linha:'#DCE7DF' };
+  var CM = { verde:'#0B9F74', ambar:'#FFC960', ambarP:'#E0681F', tinta:'#10201A',
+             respiro:'#DDF6EC', branco:'#FFFFFF', salvia:'#56675E', linha:'#E3E8E2' };
 
   function escSvg(t){
     return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){
@@ -7022,7 +7071,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '.gt{fill:' + CM.tinta + '; font:800 21px "Bricolage Grotesque",sans-serif; text-anchor:middle}' +
         '.gb{fill:#fff; font:800 21px "Bricolage Grotesque",sans-serif; text-anchor:middle}' +
       '</style>' +
-      '<rect width="' + W + '" height="' + H + '" rx="18" fill="#EFF5F0"/>' +
+      '<rect width="' + W + '" height="' + H + '" rx="18" fill="#FAFAF6"/>' +
       '<circle cx="' + (W/2) + '" cy="' + (yIlu + hIlu/2 - 10) + '" r="168" fill="' + CM.respiro + '" opacity=".55"/>' +
       '<text x="' + (W/2) + '" y="42" class="eb">CINEMA MENTAL</text>' +
       desenho +
@@ -7928,7 +7977,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   /* ---------- editor de marcação: grifar, desenhar, circular ---------- */
   var ANOT = { tool:'mao', cor:0, tracos:[], arrastando:false, chave:'demo', atual:null };
-  var COR_TRACO = ['#E0B400','#12A05F','#D34F87','#2E7DBE'];
+  var COR_TRACO = ['#E0B400','#12A05F','#D34F87','#1E88E5'];
 
   function aplicarCor(w, cor, forcar){
     var tinha = cor != null && w.classList.contains('mk' + (cor + 1));
@@ -9011,8 +9060,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   /* ---------- dashboard: evolução dia a dia ---------- */
   var VERBOS_ORDEM = ['ouvir','ler','falar','digitar','escrever','raciocinar','treinar','perguntar'];
   // cores oficiais dos oito verbos (Manual de Design, 4.4)
-  var COR_VERBO = { ouvir:'#0E8F6E', ler:'#B97A0F', falar:'#7A4FD6', digitar:'#B85C3A',
-                    escrever:'#2E7DBE', raciocinar:'#8A6D00', treinar:'#C4497E', perguntar:'#2FBE92' };
+  var COR_VERBO = { ouvir:'#0B9F74', ler:'#E0681F', falar:'#6D5BF5', digitar:'#E2553D',
+                    escrever:'#1E88E5', raciocinar:'#B8860B', treinar:'#E0457B', perguntar:'#14C08E' };
 
   var DASH_DIA = [], FILTRO_DIA = 'tudo';
 
@@ -9488,6 +9537,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     document.querySelectorAll('.ringlbl .chip').forEach(function(c, i){ c.className = 'chip' + (i === 0 ? ' now' : ''); });
     if($('ring')) drawRing(0);
     var lbl = document.querySelector('.ringlbl b'); if(lbl) lbl.textContent = '0 de 8 verbos hoje';
+    if(window.progressoHero) progressoHero(0);
     // mesmo assunto (refazer o conteúdo): o que já estava feito volta a aparecer
     var ja = Object.keys(FEITOS); FEITOS = {};
     ja.forEach(function(v){ marcaVerbo(v); });
@@ -10547,6 +10597,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(ring){ drawRing(n); }
     var lbl = document.querySelector('.ringlbl b');
     if(lbl) lbl.textContent = n + ' de 8 verbos hoje';
+    if(window.progressoHero) progressoHero(n);
   }
 
   function fmtHoras(h){
@@ -11375,4 +11426,5 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   });
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
-<script src="/js/leitura.js?v=3" defer></script>
+<script src="/js/cartoes.js?v=2" defer></script>
+<script src="/js/leitura.js?v=4" defer></script>

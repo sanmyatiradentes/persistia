@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "@libsql/client": "^0.14.0"
+    "@breezystack/lamejs": "^1.2.7",
+    "@libsql/client": "^0.14.0",
+    "@vercel/blob": "^2.9.0",
+    "web-push": "^4.0.0"
   }
 }

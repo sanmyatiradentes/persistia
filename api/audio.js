@@ -377,3 +377,5 @@ module.exports = async (req, res) => {
     return res.status(f.status).json(f.corpo);
   }
 };
+
+module.exports.falar = falar;

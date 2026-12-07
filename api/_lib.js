@@ -112,7 +112,18 @@ const DDL = [
     disciplinas TEXT NOT NULL, usos INTEGER NOT NULL DEFAULT 0, criado_em TEXT NOT NULL,
     PRIMARY KEY (catalogo_id, cargo))`,
   `CREATE TABLE IF NOT EXISTS motor_execucoes (
-    id TEXT PRIMARY KEY, inicio TEXT NOT NULL, fim TEXT, resumo TEXT)`
+    id TEXT PRIMARY KEY, inicio TEXT NOT NULL, fim TEXT, resumo TEXT)`,
+  // voz natural dos cartões: quantas gravações novas cada aluno pediu no dia (teto de custo)
+  `CREATE TABLE IF NOT EXISTS voz_uso (aluno_id TEXT NOT NULL, dia TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (aluno_id, dia))`,
+  // lembretes por notificação: um registro por aparelho, cada lembrete com seu horário
+  `CREATE TABLE IF NOT EXISTS inscricoes_push (
+    endpoint TEXT PRIMARY KEY, aluno_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+    fuso TEXT, estudo_on INTEGER, estudo_hora TEXT, estudo_ultimo TEXT,
+    revisao_on INTEGER, revisao_hora TEXT, revisao_ultimo TEXT,
+    sequencia_on INTEGER, sequencia_hora TEXT, sequencia_ultimo TEXT,
+    prova_on INTEGER, prova_hora TEXT, prova_dia INTEGER, prova_ultimo TEXT,
+    criado_em TEXT, atualizado_em TEXT)`,
 ];
 
 const MIGRACOES = [

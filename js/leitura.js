@@ -225,6 +225,7 @@
     });
   }
   function pararFala() {
+    if (window.PersisCartoes) PersisCartoes.pararFala();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     falando = false;
     document.querySelectorAll('.ld-btn.falando').forEach(function (b) {
@@ -234,14 +235,14 @@
   function paraVoz(s) {
     return String(s).replace(/\bArts?\.\s*/g, 'artigo ').replace(/§§?\s*/g, 'parágrafo ').replace(/\bCF\/88\b/g, 'Constituição Federal');
   }
-  function roteiro(qual) {
-    var c = conteudo();
+  function roteiro(qual, c) {
+    c = c || conteudo();
     if (qual === 'leitura') return ['Leitura do dia. ' + c.lt.tema + '.', c.lt.ideia, 'Na prática, hoje. ' + c.lt.pratica, 'Para pensar. ' + c.lt.pergunta, c.lt.frase];
     if (qual === 'tecnica') return ['Técnica do dia. ' + c.tec.nome + '.', c.tec.em_uma_frase, 'Como usar.'].concat(c.tec.como_usar).concat([c.tec.exemplo, 'Cuidado. ' + c.tec.armadilha]);
     if (qual === 'cf') return ['Constituição do dia. ' + c.cf.tema + '. ' + paraVoz(c.cf.dispositivo) + '.', paraVoz(c.cf.o_que_diz), 'Como cai na prova. ' + paraVoz(c.cf.como_cai), 'Pegadinha. ' + paraVoz(c.cf.pegadinha)];
     var d = dataDoDia();
     return ['Olá! Aqui é a Persiste I A, com a leitura do dia. ' + SEMANA[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()] + '.']
-      .concat(roteiro('leitura'), roteiro('tecnica'), roteiro('cf'))
+      .concat(roteiro('leitura', c), roteiro('tecnica', c), roteiro('cf', c))
       .concat(['Isso é tudo por hoje. Um pouco todo dia vence muito de vez em quando. Até amanhã!']);
   }
 
@@ -277,7 +278,10 @@
     else if (acao === 'prox') { desloc++; abertos = {}; pararFala(); render(); }
     else if (acao === 'hoje') { desloc = 0; abertos = {}; pararFala(); render(); }
     else if (acao === 'abrir-card') { abertos[b.dataset.qual] = true; b.closest('.ld-card').classList.add('aberto'); }
-    else if (acao === 'ouvir') falar(roteiro(b.dataset.qual), b);
+    else if (acao === 'ouvir') {
+      if (window.PersisCartoes && window.TOKEN) { pararFala(); if (!b.dataset.rotulo) b.dataset.rotulo = b.textContent; PersisCartoes.ouvir(b, roteiro(b.dataset.qual).join(' ')); }
+      else falar(roteiro(b.dataset.qual), b);
+    }
     else if (acao === 'perguntar') perguntar(b.dataset.qual);
     else if (acao === 'compartilhar') compartilhar(b.dataset.qual);
     else if (acao === 'trilha') { trilhaAberta = b.dataset.id; render(); rolarDetalhe(raiz); }
@@ -292,12 +296,82 @@
       if (!confirm('Recomeçar esta trilha do dia 1? O progresso atual será zerado.')) return;
       var est2 = estadoTrilhas(); delete est2[b.dataset.id]; gravar('persis_trilhas', est2); render(); rolarDetalhe(raiz);
     }
-    else if (acao === 'abrir-app') {
+    else if (acao === 'abrir-app' && window.PersisCartoes) abrirLeituraCartoes();
+    else if (acao === 'abrir-app' || acao === 'ver-metodo') {
+      if (window.PersisCartoes) PersisCartoes.fechar();
       var tab = document.querySelector('.tab[data-scr="metodo"]');
       if (typeof nav === 'function' && tab) nav('metodo', tab);
       setTimeout(function () { var r = document.querySelector('.ld-raiz[data-modo="app"]'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120);
     }
   });
+  // --- a Leitura do dia em cartões (janela de js/cartoes.js) ---
+  function trilhaDeHoje() {
+    var est = estadoTrilhas(), hoje = chaveData(hojeLocal());
+    for (var i = 0; i < C.trilhas.length; i++) {
+      var t = C.trilhas[i], s = est[t.id];
+      if (s && s.feitos.length < 21) return { t: t, s: s, feitoHoje: s.feitos.indexOf(hoje) !== -1 };
+    }
+    return null;
+  }
+  function htmlTrilhaCartao() {
+    var x = trilhaDeHoje();
+    if (!x) return '<p>Quer criar um hábito novo? As <b>trilhas de 21 dias</b> trazem uma ação pequena por dia.</p>';
+    var n = x.s.feitos.length, dia = x.t.dias[diaAtualTrilha(x.s)];
+    return '<div class="pc-caixa" style="text-align:left; color:var(--ink)"><strong>' + esc(x.t.nome) + ' · ' + n + ' de 21</strong>' +
+      (x.feitoHoje ? '<p>✓ Feito hoje. O dia ' + (n + 1) + ' libera amanhã.</p>'
+        : '<p><b>Dia ' + (n + 1) + ': ' + esc(dia.titulo) + '.</b> ' + esc(dia.acao) + '</p>' +
+          '<button class="pc-btn p" style="margin-top:8px; width:100%" data-ldc="feito" data-id="' + esc(x.t.id) + '">✓ Fiz hoje</button>') + '</div>';
+  }
+  window.abrirLeituraCartoes = function () {
+    if (!window.PersisCartoes) return;
+    pararFala();
+    var d = hojeLocal(), c = conteudo(numeroDia(d)), lt = c.lt, t = c.tec, cf = c.cf;
+    var cards = [
+      { classe: 'pc-c-ldcapa', ouvir: roteiro('dia', c)[0],
+        html: '<img src="/icone-192.png" alt="" width="64" height="64"><p class="pc-sub">Leitura do dia · ' + SEMANA[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()] + '</p>' +
+          '<h2>' + esc(lt.tema) + '</h2><p>Uma ideia com base em pesquisa, uma técnica e um artigo da Constituição. Cerca de 5 minutos.</p>' +
+          '<p><b>' + (SEQ > 1 ? '🔥 ' + SEQ + ' dias seguidos' : '🔥 Primeiro dia da sua sequência') + '</b></p><p class="pc-dica">Deslize → ou toque em 🎧 Ouvir tudo</p>' },
+      { classe: 'pc-c-ldleitura', estilo: '--tg:var(--accent)', ouvir: roteiro('leitura', c).join(' '),
+        html: '<span class="pc-tag">📖 ' + esc(lt.eixo) + '</span><h3>' + esc(lt.tema) + '</h3><p class="pc-fonte">' + esc(lt.fonte) + '</p>' +
+          '<p>' + esc(lt.ideia) + '</p>' },
+      { classe: 'pc-c-ldpratica', estilo: '--tg:var(--warm)', ouvir: ['Na prática, hoje. ' + lt.pratica, 'Para pensar. ' + lt.pergunta, lt.frase].join(' '),
+        html: '<span class="pc-tag">✅ Na prática, hoje</span><h3>' + esc(lt.pratica) + '</h3>' +
+          '<p class="pc-destaque">' + esc(lt.pergunta) + '</p><p class="pc-frase">' + esc(lt.frase) + '</p>' +
+          '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="leitura">💬 Perguntar ao Persi</button>' +
+          '<button class="pc-btn discreto" data-ldc="compartilhar" data-qual="leitura">Compartilhar</button></div>' },
+      { classe: 'pc-c-ldtecnica', estilo: '--tg:var(--violet)', ouvir: roteiro('tecnica', c).join(' '),
+        html: '<span class="pc-tag">🧠 Técnica do dia</span><h3>' + esc(t.nome) + '</h3><p class="pc-fonte">' + esc(t.origem) + '</p>' +
+          '<p><b>' + esc(t.em_uma_frase) + '</b></p><ol class="pc-passos">' + t.como_usar.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>' +
+          '<p>' + esc(t.exemplo) + '</p><div class="pc-caixa alerta"><strong>Cuidado</strong><p>' + esc(t.armadilha) + '</p></div>' +
+          '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="tecnica">💬 Como usar no meu edital?</button></div>' },
+      { classe: 'pc-c-ldcf', estilo: '--tg:var(--d5)', ouvir: roteiro('cf', c).join(' '),
+        html: '<span class="pc-tag">⚖️ Constituição do dia</span><h3>' + esc(cf.tema) + '</h3>' +
+          '<a class="pc-ref" href="' + esc(cf.link) + '" target="_blank" rel="noopener">' + esc(cf.dispositivo) + ' · ler no Planalto ↗</a>' +
+          '<p>' + esc(cf.o_que_diz) + '</p><div class="pc-caixa"><strong>Como cai na prova</strong><p>' + esc(cf.como_cai) + '</p></div>' +
+          '<div class="pc-caixa alerta"><strong>Pegadinha</strong><p>' + esc(cf.pegadinha) + '</p></div>' +
+          '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="cf">💬 Pedir um exemplo de questão</button></div>' },
+      { classe: 'pc-c-fim', ouvir: 'Isso é tudo por hoje. Um pouco todo dia vence muito de vez em quando. Até amanhã!',
+        html: '<div class="pc-fogo">🌱</div><h2>Leitura feita!</h2><p>Um pouco todo dia vence muito de vez em quando.</p>' +
+          '<div id="ldcTrilha" style="width:100%">' + htmlTrilhaCartao() + '</div>' +
+          '<div class="pc-acoes"><button class="pc-btn branco" data-ld="ver-metodo">Ver as trilhas de 21 dias</button></div>' }
+    ];
+    PersisCartoes.abrir(cards, { fimRotulo: 'Concluir' });
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ldc]'); if (!b) return;
+    var a = b.dataset.ldc;
+    if (a === 'perguntar') { PersisCartoes.fechar(); setTimeout(function () { perguntar(b.dataset.qual); }, 80); }
+    else if (a === 'compartilhar') compartilhar(b.dataset.qual);
+    else if (a === 'feito') {
+      var est = estadoTrilhas(), id = b.dataset.id, hoje = chaveData(hojeLocal());
+      var s = est[id] = est[id] || { inicio: hoje, feitos: [] };
+      if (s.feitos.indexOf(hoje) === -1 && s.feitos.length < 21) s.feitos.push(hoje);
+      gravar('persis_trilhas', est);
+      var box = document.getElementById('ldcTrilha'); if (box) box.innerHTML = htmlTrilhaCartao();
+      render();
+    }
+  });
+
   function rolarDetalhe(raiz) {
     var alvo = (raiz || document).querySelector('.ld-detalhe');
     if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
