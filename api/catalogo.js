@@ -3,8 +3,11 @@
 // GET  ?motor=1      → uma rodada do motor (agendamento diário da Vercel ou gestora)
 // GET  ?painel=1     → últimas rodadas e números (gestora)
 // POST {acao:'ocultar'|'mostrar', id} | {acao:'rodar'}  (gestora)
+// POST {acao:'adicionar_link', url, titulo} → {id}; {acao:'pdf_parte', id, parte, total, dados} (gestora: banca que bloqueia)
+// POST ?receber=1   → bancas lidas pelo Mac (cabeçalho x-chave-catalogo = CATALOGO_CHAVE)
 const { getDb, ensureSchema, alunoDoToken, cors, ehAdmin } = require('./_lib');
-const { rodarMotor, formatar, DIAS_SUMIDO } = require('./_catalogo');
+const crypto = require('crypto');
+const { rodarMotor, formatar, receberDoMac, adicionarManual, guardarPdfParte, DIAS_SUMIDO } = require('./_catalogo');
 
 const POR_PAGINA = 30;
 
@@ -81,7 +84,7 @@ module.exports = async (req, res) => {
   if (req.method === 'GET' && q.painel) {
     const aluno = await alunoDoToken(req);
     if (!aluno || !ehAdmin(aluno.email)) return res.status(403).json({ erro: 'Só a gestora' });
-    const exec = await db.execute(`SELECT inicio, fim, resumo FROM motor_execucoes ORDER BY inicio DESC LIMIT 5`);
+    const exec = await db.execute(`SELECT inicio, fim, resumo FROM motor_execucoes ORDER BY inicio DESC LIMIT 10`);
     const n = await db.execute(`SELECT banca, COUNT(*) AS total, SUM(detalhado_em IS NOT NULL) AS detalhados,
         SUM(url_edital IS NOT NULL) AS com_pdf, SUM(situacao = 'inscricoes_abertas') AS abertas
         FROM catalogo_editais WHERE oculto = 0 GROUP BY banca ORDER BY total DESC`);
@@ -92,10 +95,26 @@ module.exports = async (req, res) => {
     });
   }
 
+  // ---------- bancas que recusam o servidor: o programa diário do Mac manda a lista e as páginas ----------
+  if (req.method === 'POST' && q.receber) {
+    const chave = String(process.env.CATALOGO_CHAVE || ''), veio = String((req.headers || {})['x-chave-catalogo'] || '');
+    const igual = chave.length >= 32 && veio.length === chave.length && crypto.timingSafeEqual(Buffer.from(veio), Buffer.from(chave));
+    if (!igual) return res.status(403).json({ erro: 'Chave inválida' });
+    try { return res.status(200).json({ ok: true, ...(await receberDoMac(db, req.body || {})) }); }
+    catch (e) { return res.status(500).json({ erro: 'Falhou ao receber', detalhe: String(e && e.message).slice(0, 200) }); }
+  }
+
   if (req.method === 'POST') {
     const aluno = await alunoDoToken(req);
     if (!aluno || !ehAdmin(aluno.email)) return res.status(403).json({ erro: 'Só a gestora' });
     const { acao, id } = req.body || {};
+    if (acao === 'adicionar_link' || acao === 'pdf_parte') {
+      try {
+        const b = req.body || {};
+        const r = acao === 'adicionar_link' ? await adicionarManual(db, { url: b.url, titulo: b.titulo }) : await guardarPdfParte(db, b);
+        return res.status(200).json({ ok: true, ...r });
+      } catch (e) { return res.status(400).json({ erro: String(e && e.message || e).slice(0, 200) }); }
+    }
     if (acao === 'ocultar' || acao === 'mostrar') {
       await db.execute({ sql: 'UPDATE catalogo_editais SET oculto = ? WHERE id = ?', args: [acao === 'ocultar' ? 1 : 0, String(id || '')] });
       return res.status(200).json({ ok: true });

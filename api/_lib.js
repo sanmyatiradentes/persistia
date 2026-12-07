@@ -124,6 +124,10 @@ const DDL = [
     sequencia_on INTEGER, sequencia_hora TEXT, sequencia_ultimo TEXT,
     prova_on INTEGER, prova_hora TEXT, prova_dia INTEGER, prova_ultimo TEXT,
     criado_em TEXT, atualizado_em TEXT)`,
+  // PDF de edital enviado pela gestora (banca que bloqueia até o Mac, ex.: Vunesp), em partes de ~1 MB
+  `CREATE TABLE IF NOT EXISTS catalogo_pdfs (
+    catalogo_id TEXT NOT NULL, parte INTEGER NOT NULL, total INTEGER NOT NULL, dados TEXT NOT NULL,
+    criado_em TEXT NOT NULL, PRIMARY KEY (catalogo_id, parte))`
 ];
 
 const MIGRACOES = [
@@ -131,6 +135,9 @@ const MIGRACOES = [
   // formato da prova objetiva tirado do edital (ver _formato.js)
   'ALTER TABLE editais ADD COLUMN formato TEXT',
   'ALTER TABLE catalogo_editais ADD COLUMN formato TEXT',
+  // bancas que recusam o servidor: a página do concurso chega pelo Mac (ver _catalogo.js, receberDoMac)
+  'ALTER TABLE catalogo_editais ADD COLUMN pagina_cache TEXT',
+  'ALTER TABLE catalogo_editais ADD COLUMN pagina_em TEXT',
   'ALTER TABLE config ADD COLUMN estilo_questao TEXT',
   // peso = horas de estudo que o tópico realmente exige (estimadas na leitura do edital)
   'ALTER TABLE topicos ADD COLUMN peso REAL',
