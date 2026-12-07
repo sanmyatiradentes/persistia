@@ -4,7 +4,8 @@
 //  1) lê a lista de concursos de cada banca marcada pelaMac em api/_bancas.js (o mesmo
 //     código do servidor) e manda para a PersisteIA;
 //  2) a PersisteIA responde quais concursos precisam da página (novos ou com mais de 7 dias);
-//  3) lê só essas páginas, com pausa entre uma e outra, e manda em lotes pequenos.
+//  3) lê só essas páginas, com pausa entre uma e outra, e manda em lotes pequenos;
+//  4) baixa os PDFs que o servidor não alcança (Cesgranrio) e manda em partes.
 // Volume de uma pessoa olhando o site: listas + poucas páginas por dia, sem disfarce
 // (o programa se identifica como PersisteIA-catalogo).
 //
@@ -78,6 +79,21 @@ async function main() {
   }
   await despacha();
   console.log(`Páginas lidas: ${total.lidas} | catalogadas agora: ${total.detalhados} | falhas: ${total.falhas}`);
+  // PDFs que o servidor não consegue baixar (Cesgranrio): o Mac baixa e manda em partes de ~1 MB
+  const { precisa_pdf: pdfs = [] } = await enviar({ quais_pdfs: true }, chave);
+  let mandados = 0;
+  for (const u of pdfs.slice(0, 40)) {
+    try {
+      const r = await fetch(u, { headers: { 'User-Agent': bancas.UA } });
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!r.ok || buf.slice(0, 4).toString() !== '%PDF' || buf.length > 18 * 1024 * 1024) { console.log(`  PDF recusado (${r.status}, ${buf.length} bytes)`); continue; }
+      const b64 = buf.toString('base64'), TAM = 1000000, tot = Math.ceil(b64.length / TAM);
+      for (let k = 0; k < tot; k++) await enviar({ pdf_url: u, parte: k, total: tot, dados: b64.slice(k * TAM, (k + 1) * TAM) }, chave);
+      mandados++;
+    } catch (e) { console.log(`  PDF não foi: ${e.message}`); }
+    await espera(2500);
+  }
+  if (pdfs.length) console.log(`PDFs enviados: ${mandados} de ${pdfs.length}`);
 }
 
 main().catch(e => { console.log('Falhou:', e.message); process.exit(1); });

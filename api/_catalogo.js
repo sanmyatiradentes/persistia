@@ -199,8 +199,31 @@ async function receberDoMac(db, corpo) {
     try { await detalharUm(db, Object.assign({}, row, { pagina_cache: JSON.stringify(pagina) })); detalhados++; }
     catch (_) { falhas++; await db.execute({ sql: 'UPDATE catalogo_editais SET tentativas = tentativas + 1 WHERE id = ?', args: [row.id] }); }
   }
-  return { bancas: resumo, precisa_pagina: precisa, detalhados, falhas };
+  // PDFs de banca cujo arquivo também recusa o servidor (Cesgranrio): o Mac baixa e manda em partes
+  const precisaPdf = [];
+  if (corpo && corpo.quais_pdfs) {
+    const r = await db.execute(`SELECT url_edital, urls_retificacao FROM catalogo_editais WHERE url_edital IS NOT NULL AND oculto = 0
+      AND COALESCE(situacao, '') <> 'encerrado'`);
+    const tem = new Set((await db.execute(`SELECT DISTINCT catalogo_id FROM catalogo_pdfs WHERE catalogo_id LIKE 'url:%'`)).rows.map(x => x.catalogo_id));
+    for (const x of r.rows) {
+      for (const u of [x.url_edital].concat(JSON.parse(x.urls_retificacao || '[]'))) {
+        if (pdfPeloMac(u) && !tem.has('url:' + u) && !precisaPdf.includes(u)) precisaPdf.push(u);
+      }
+    }
+  }
+  if (corpo && corpo.pdf_url) {
+    const u = String(corpo.pdf_url), parte = Number(corpo.parte), total = Number(corpo.total), dados = corpo.dados;
+    const usado = await db.execute({ sql: 'SELECT 1 FROM catalogo_editais WHERE url_edital = ? OR urls_retificacao LIKE ? LIMIT 1', args: [u, '%' + JSON.stringify(u).slice(1, -1) + '%'] });
+    if (!pdfPeloMac(u) || !usado.rows.length) throw new Error('PDF não pedido');
+    if (!(total >= 1 && total <= 30 && parte >= 0 && parte < total) || typeof dados !== 'string' || dados.length > 1400000) throw new Error('Parte inválida');
+    if (parte === 0) await db.execute({ sql: 'DELETE FROM catalogo_pdfs WHERE catalogo_id = ?', args: ['url:' + u] });
+    await db.execute({ sql: 'INSERT OR REPLACE INTO catalogo_pdfs (catalogo_id, parte, total, dados, criado_em) VALUES (?,?,?,?,?)',
+      args: ['url:' + u, parte, total, dados, agora()] });
+  }
+  return { bancas: resumo, precisa_pagina: precisa, precisa_pdf: precisaPdf, detalhados, falhas };
 }
+// arquivo de banca que recusa o servidor também no PDF (os da Quadrix, em anexos-r2.selecao.net.br, abrem)
+const pdfPeloMac = u => /^https:\/\/concursos\.cesgranrio\.org\.br\/media\//i.test(String(u || ''));
 
 // Os PDFs do edital (abertura + retificações), baixados do site oficial, para a IA ler.
 // Só endereços que o motor gravou — nunca um endereço vindo do aluno.
@@ -215,6 +238,7 @@ async function pdfsDoCatalogo(db, catalogoId) {
     let b64 = memoriaPdf.get(u);
     if (!b64 && u.startsWith('pdf:')) b64 = await pdfGuardado(db, u.slice(4));   // enviado pela gestora
     if (!b64 && u.startsWith('pdf:')) continue;
+    if (!b64 && pdfPeloMac(u)) b64 = await pdfGuardado(db, 'url:' + u, u);   // baixado pelo Mac
     if (!b64) {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
       try {
@@ -295,14 +319,14 @@ async function guardarPdfParte(db, { id, parte, total, dados }) {
   return { ok: true, catalogado: { orgao: d.orgao || null, uf, situacao: sit, cargos: (d.cargos || []).length } };
 }
 
-async function pdfGuardado(db, id) {
+async function pdfGuardado(db, id, chaveMemoria) {
   const r = await db.execute({ sql: 'SELECT parte, total, dados FROM catalogo_pdfs WHERE catalogo_id = ? ORDER BY parte', args: [id] });
   if (!r.rows.length || r.rows.length !== Number(r.rows[0].total)) return null;
   const buf = Buffer.concat(r.rows.map(x => Buffer.from(String(x.dados), 'base64')));
   if (buf.slice(0, 4).toString() !== '%PDF') return null;
   const b64 = buf.toString('base64');
   if (memoriaPdf.size > 6) memoriaPdf.delete(memoriaPdf.keys().next().value);
-  memoriaPdf.set('pdf:' + id, b64);
+  memoriaPdf.set(chaveMemoria || 'pdf:' + id, b64);
   return b64;
 }
 
