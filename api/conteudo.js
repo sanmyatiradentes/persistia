@@ -369,7 +369,11 @@ module.exports = async (req, res) => {
       // O mesmo assunto, na mesma disciplina e banca, já escrito para outro edital:
       // reaproveita e abre na hora. Fica de fora o que veio de material próprio ou
       // de norma local.
-      if (!ehLocal && !norma) {
+      // Se este assunto já está sendo escrito (há blocos soltos, por exemplo depois de
+      // "Gerar de novo"), não reaproveita: antes os blocos de questões, macete e mídia
+      // pegavam a cópia antiga de outro edital e desfaziam o "refazer" (08/12/2026).
+      const emProducao = await db.execute({ sql: 'SELECT 1 FROM conteudos WHERE topico_id LIKE ? LIMIT 1', args: [chave + '::%'] });
+      if (!ehLocal && !norma && !emProducao.rows.length) {
         const sufixo = partes > 1 ? ':' + parte + '/' + partes : '';
         const igual = await db.execute({
           sql: `SELECT c.json FROM topicos t2
