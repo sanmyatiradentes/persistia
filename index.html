@@ -10280,18 +10280,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     // aula conferida antes do conserto automático, com aviso pendente: pede o conserto uma vez
     var consertar = CONT && CONT.conferido_em && (CONT.alertas_aula || []).length && !CONT.corrigido_em;
     if(!CONT || (CONT.conferido_em && !consertar) || !API || !TOKEN) { CONFERINDO = false; return; }
-    if(!tentativa){ clearTimeout(conferirAssunto.relogio); conferirAssunto.relogio = setTimeout(function(){ if(CONT && !CONT.conferido_em && CONT_DONO === cracha) conferenciaFalhou(); }, 75000); }
+    if(!tentativa){ clearTimeout(conferirAssunto.relogio); conferirAssunto.relogio = setTimeout(function(){ if(CONT && !CONT.conferido_em && CONT_DONO === cracha) conferenciaFalhou(); }, 150000); }   // o revisor pensa antes de julgar: leva mais tempo
     CONFERINDO = true; renderQuestoes();
     apiFetch(urlConteudo(it) + '&conferir=1').then(function(r){
       return r.json().then(function(d){ return { s: r.status, d: d }; });
     }).then(function(x){
       if(CONT_DONO !== cracha) return;               // a aluna já está em outro assunto
-      if(x.s === 202 && (tentativa || 0) < 6){ setTimeout(function(){ conferirAssunto(it, cracha, (tentativa || 0) + 1); }, 4000); return; }
+      if(x.s === 202 && (tentativa || 0) < 15){ setTimeout(function(){ conferirAssunto(it, cracha, (tentativa || 0) + 1); }, 4000); return; }
       CONFERINDO = false;
       if(x.s !== 200 || !x.d || !x.d.conferido_em){ conferenciaFalhou(); return; }
       clearTimeout(conferirAssunto.relogio);
       ['questoes','questoes_me','acronimo','numeros','pegadinhas','flashcards','mapa','trecho_chave','lei_seca',
-       'trecho_retirado','alertas_aula','conferido_em','conferencia',
+       'trecho_retirado','alertas_aula','conferido_em','conferencia','feynman',
        'resumo','explicacao_simples','correcoes_aula','corrigido_em'].forEach(function(k){ if(k in x.d) CONT[k] = x.d[k]; });
       aplicarBloco('apoio', CONT);
       aplicarBloco('pratica', CONT);

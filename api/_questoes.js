@@ -9,7 +9,13 @@
 //    igual), mas um erro só passa se as duas errarem do mesmo jeito.
 // 2) Denúncia: o aluno marca "esta questão está errada" e ela sai na hora para
 //    todos — aula, revisão, simulado e caderno. A gestora pode restaurar.
-const { chamarGemini } = require('./_lib');
+const { chamarGemini, MODELO_PADRAO } = require('./_lib');
+
+// O revisor pensa antes de julgar (08/12/2026): sem raciocínio, deixava passar
+// múltipla escolha com duas certas e gabarito que contradizia a aula. Só a
+// conferência usa isso; a escrita da aula continua rápida.
+const PENSAR = { raciocinio: Number(process.env.GEMINI_THINKING_REVISOR) || 8192, timeoutMs: 80000, orcamentoMs: 95000 };
+const PENSAR_CURTO = { raciocinio: 4096, timeoutMs: 45000, orcamentoMs: 50000 };
 const crypto = require('crypto');
 const { anexoDasLeis, avisoFalsoDeExistencia } = require('./_artigos');
 
@@ -45,7 +51,7 @@ async function conferirQuestoes({ ce, me, contexto, anexo }) {
     blocos.push(`[${n}] Múltipla escolha: ${q.enunciado}\n` + q.alternativas.map((a, k) => `  ${k}) ${a}`).join('\n'));
   });
   try {
-    const bruto = await chamarGemini(SIS, (anexo || '') + (contexto || '') + '\n\n' + blocos.join('\n\n'), SCHEMA);
+    const bruto = await chamarGemini(SIS, (anexo || '') + (contexto || '') + '\n\n' + blocos.join('\n\n'), SCHEMA, MODELO_PADRAO, PENSAR_CURTO);
     const resp = {};
     for (const it of (JSON.parse(bruto).itens || [])) resp[it.n] = String(it.resposta || '').trim().toLowerCase();
     const okCe = listaCe.filter((q, i) => resp[i + 1] === (q.gabarito ? 'certo' : 'errado'));
@@ -109,7 +115,7 @@ async function conferirPacote(p, { contexto, anexo } = {}) {
     '\n\nAFIRMAÇÕES\n' + (afirm.map(([id, t]) => `{${id}} ${t}`).join('\n') || '(nenhuma)') +
     '\n\nAULA\n' + String(p.resumo || '').slice(0, 20000);
 
-  const bruto = await chamarGemini(SIS_PACOTE, pedido, SCHEMA_PACOTE);
+  const bruto = await chamarGemini(SIS_PACOTE, pedido, SCHEMA_PACOTE, MODELO_PADRAO, PENSAR);
   const d = JSON.parse(bruto);
   const resp = {}; (d.questoes || []).forEach(it => { resp[it.n] = String(it.resposta || '').trim().toLowerCase(); });
   const ver = {}; (d.afirmacoes || []).forEach(it => { ver[String(it.id)] = String(it.veredito || '').trim().toLowerCase(); });

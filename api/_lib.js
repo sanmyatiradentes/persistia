@@ -515,7 +515,7 @@ function ehPassageiro(status, msg) {
   return /fetch failed|network|timeout|demorou demais|socket|ECONN|EAI_AGAIN|aborted|vazia|incompleta/i.test(String(msg || ''));
 }
 
-function corpoGemini(systemText, partes, jsonSchema) {
+function corpoGemini(systemText, partes, jsonSchema, op) {
   const body = {
     systemInstruction: { parts: [{ text: systemText }] },
     contents: [{ role: 'user', parts: partes }],
@@ -524,9 +524,11 @@ function corpoGemini(systemText, partes, jsonSchema) {
       maxOutputTokens: Number(process.env.GEMINI_MAX_TOKENS) || 24576,
       // o raciocínio interno do 2.5 gasta o mesmo orçamento da resposta e é o que
       // vinha cortando o texto no meio da frase; aqui ele fica desligado por padrão
-      thinkingConfig: { thinkingBudget: Number(process.env.GEMINI_THINKING || 0) }
+      thinkingConfig: { thinkingBudget: (op && op.raciocinio) || Number(process.env.GEMINI_THINKING || 0) }
     }
   };
+  // com raciocínio ligado, o orçamento de resposta cresce junto (o pensar gasta dele)
+  if (op && op.raciocinio) body.generationConfig.maxOutputTokens += op.raciocinio;
   if (jsonSchema) {
     body.generationConfig.responseMimeType = 'application/json';
     body.generationConfig.responseSchema = jsonSchema;
@@ -534,10 +536,10 @@ function corpoGemini(systemText, partes, jsonSchema) {
   return body;
 }
 
-async function umaChamada(model, body, key) {
+async function umaChamada(model, body, key, op) {
   // Uma única chamada não pode consumir todo o tempo da função no servidor:
   // se passar disso, cortamos nós mesmos e tentamos de novo (ou no outro modelo).
-  const limite = Number(process.env.GEMINI_TIMEOUT_MS) || 38000;
+  const limite = (op && op.timeoutMs) || Number(process.env.GEMINI_TIMEOUT_MS) || 38000;
   const corte = new AbortController();
   const alarme = setTimeout(() => corte.abort(), limite);
   let r;
@@ -572,22 +574,22 @@ async function umaChamada(model, body, key) {
 // Núcleo com paciência: para cada modelo da fila, tenta algumas vezes com
 // intervalos crescentes. Sobrecarga do Google deixa de virar erro na tela do
 // aluno — ele só espera alguns segundos a mais.
-async function geminiComPaciencia(systemText, partes, jsonSchema, modelo) {
+async function geminiComPaciencia(systemText, partes, jsonSchema, modelo, op) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY não configurada');
-  let body = corpoGemini(systemText, partes, jsonSchema);
+  let body = corpoGemini(systemText, partes, jsonSchema, op);
   const modelos = filaDeModelos(modelo);
   const tentativasPorModelo = Math.max(1, Number(process.env.GEMINI_TENTATIVAS) || 3);
   const pausas = [700, 1800, 4000, 7000];
   // A função tem tempo limitado no servidor: insistir além disso derruba tudo.
-  const limite = Date.now() + (Number(process.env.GEMINI_ORCAMENTO_MS) || 50000);
+  const limite = Date.now() + ((op && op.orcamentoMs) || Number(process.env.GEMINI_ORCAMENTO_MS) || 50000);
   let ultimo = null;
 
   for (let m = 0; m < modelos.length; m++) {
     let semRaciocinio = false;
     for (let t = 0; t < tentativasPorModelo; t++) {
       try {
-        return await umaChamada(modelos[m], body, key);
+        return await umaChamada(modelos[m], body, key, op);
       } catch (e) {
         ultimo = e;
         console.error('[gemini]', modelos[m], String(e && e.message || e).slice(0, 300));
@@ -635,8 +637,9 @@ async function chamarGeminiPartes(systemText, partes, jsonSchema, modelo) {
   return geminiComPaciencia(systemText, partes, jsonSchema, modelo);
 }
 
-async function chamarGemini(systemText, userText, jsonSchema, modelo) {
-  return geminiComPaciencia(systemText, [{ text: userText }], jsonSchema, modelo);
+// op (opcional): { raciocinio: tokens de pensamento, timeoutMs, orcamentoMs }
+async function chamarGemini(systemText, userText, jsonSchema, modelo, op) {
+  return geminiComPaciencia(systemText, [{ text: userText }], jsonSchema, modelo, op);
 }
 
 module.exports = { getDb, ensureSchema, agora, emDias, id, hashSenha, alunoDoToken, cors, chamarGemini, chamarGeminiPartes, falhaIA, MODELO_PADRAO, MODELO_LEVE, acessoDoAluno, iniciarTeste, fimTesteLimite, ehAdmin, TRIAL_DIAS, PRECO, pacotesAvulsos, pacotePorMeses, creditarAcesso, emailDeCompra, confirmarPendentes, dataBr, editalAtivo, marcarEditalAtivo };
