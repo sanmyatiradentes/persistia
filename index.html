@@ -9951,7 +9951,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
             notaDaNorma(c);
             // quanto a aluna esperou a aula aparecer (o painel da gestora mostra)
             medirEspera(Date.now() - t0, !c.parcial);
-            if(refazendo){ if(c.parcial) buscarRestante(it); }
+            if(refazendo){ if(c.parcial){ buscarRestante(it); teoriaChegou(cracha, false); } }   // sem isso o "refazer" nunca juntava os blocos nem conferia
             else teoriaChegou(cracha, !c.parcial);
           }
           else { $('lerIntro').textContent = 'Não consegui gerar o conteúdo agora. Recarregue a página em alguns instantes.'; }
