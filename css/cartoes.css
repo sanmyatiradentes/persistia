@@ -68,7 +68,7 @@ body.pc-aberto{overflow:hidden}
 .pc-cena svg{display:block; width:100%; height:auto}
 
 /* questões dentro do cartão */
-.pc-enun{font-size:1.05rem !important; line-height:1.5 !important}
+.pc-enun{white-space:pre-line; font-size:1.05rem !important; line-height:1.5 !important}
 .pc-alts{display:flex; flex-direction:column; gap:8px}
 .pc-alts.ce{flex-direction:row}
 .pc-alts.ce .pc-alt{flex:1; text-align:center}

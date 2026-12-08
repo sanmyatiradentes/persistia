@@ -4,6 +4,10 @@
     "api/*.js": {
       "maxDuration": 60,
       "includeFiles": "leis/**"
+    },
+    "api/conteudo.js": {
+      "maxDuration": 120,
+      "includeFiles": "leis/**"
     }
   },
   "rewrites": [

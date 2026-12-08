@@ -170,7 +170,8 @@ module.exports = async (req, res) => {
       erros_vencidos: errosVenc.rows.length,
       fc_vencidos: Number((fc.rows[0] || {}).n) || 0,
       caderno: { total: Number((cad.rows[0] || {}).total) || 0, ativos: Number((cad.rows[0] || {}).ativos) || 0 },
-      minutos: Math.max(1, Math.round(questoes.length * 1.2 + Math.min(10, Number((fc.rows[0] || {}).n) || 0) * 0.5))
+      // tempo honesto: ~1,2 min por questão e ~15 s por cartão vencido (antes contava só 10 cartões)
+      minutos: Math.max(1, Math.round(questoes.length * 1.2 + (Number((fc.rows[0] || {}).n) || 0) * 0.25))
     });
   } catch (e) {
     return res.status(500).json({ erro: 'Erro interno', detalhe: String(e).slice(0, 200) });

@@ -284,7 +284,7 @@
     if (QZ.i >= QZ.lista.length) {
       var pct = QZ.feitas ? Math.round(100 * QZ.certas / QZ.feitas) : 0;
       box.innerHTML = '<h3>' + (pct >= 70 ? '🎯 ' : '') + QZ.certas + ' de ' + QZ.feitas + ' certas</h3>' +
-        '<p>' + (pct >= 70 ? 'Muito bem. O que você errou já está no caderno de erros e volta na revisão.' : 'Os erros foram para o caderno de erros: eles voltam na revisão até você acertar duas vezes seguidas.') + '</p>' +
+        '<p>' + (QZ.certas === QZ.feitas ? 'Gabaritou! Nenhum erro para o caderno hoje. Essas questões voltam na revisão no dia certo para fixar.' : pct >= 70 ? 'Muito bem. O que você errou já está no caderno de erros e volta na revisão.' : 'Os erros foram para o caderno de erros: eles voltam na revisão até você acertar duas vezes seguidas.') + '</p>' +
         cardTarefa('t-raciocinar', 'Ver todas as questões');
       return;
     }
@@ -377,7 +377,7 @@
         classe: 'pc-c-falar', ouvir: fey ? 'Agora, com suas palavras. ' + fey.pergunta : null,
         html: '<span class="pc-tag" style="--tg:var(--d7)">🗣️ Falar e escrever</span><h3>Agora, com suas palavras</h3>' +
           (fey ? '<p class="pc-destaque">' + e(fey.pergunta) + '</p>' : '<p>Explicar em voz alta é o teste de quem aprendeu de verdade.</p>') +
-          '<div class="pc-acoes">' + cardTarefa('t-falar', '🎙️ Explicar em voz alta') + cardTarefa('t-escrever', '✍️ Escrever o resumo') + cardTarefa('t-treinar', '🃏 Flashcards do assunto') + '</div>'
+          '<div class="pc-acoes">' + cardTarefa('t-falar', '🎙️ Explicar em voz alta') + cardTarefa('t-escrever', '✍️ Mapa mental de memória') + cardTarefa('t-treinar', '🃏 Flashcards do assunto') + '</div>'
       });
       var seq = (document.getElementById('streakN') || {}).textContent || '';
       cards.push({

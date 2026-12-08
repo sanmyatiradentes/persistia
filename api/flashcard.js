@@ -52,6 +52,15 @@ module.exports = async (req, res) => {
     if (req.method === 'POST') {
       const b = req.body || {};
 
+      // Cartões do assunto de hoje chegam ao app só com frente/verso: acha o id pela frente.
+      if (!b.revisar && b.revisar_frente) {
+        const achado = await db.execute({
+          sql: 'SELECT id FROM flashcards WHERE aluno_id = ? AND frente = ? ORDER BY criado_em DESC LIMIT 1',
+          args: [aluno.id, String(b.revisar_frente).slice(0, 1000)]
+        });
+        if (!achado.rows.length) return res.status(200).json({ ok: true, sem_cartao: true });
+        b.revisar = achado.rows[0].id;
+      }
       if (b.revisar) {
         const card = await db.execute({
           sql: 'SELECT intervalo_dias FROM flashcards WHERE id = ? AND aluno_id = ?',

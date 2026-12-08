@@ -100,7 +100,7 @@
 <title>PersisteIA</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap">
 <link rel="stylesheet" href="/css/leitura.css?v=4">
-<link rel="stylesheet" href="/css/cartoes.css?v=3">
+<link rel="stylesheet" href="/css/cartoes.css?v=4">
 <style>
   :root{
     --bg:#FAFAF6; --card:#FFFFFF; --card2:#F3F6F2; --ink:#10201A; --muted:#56675E;
@@ -339,7 +339,11 @@
   .gap-in.revelada{border-bottom-color:var(--muted); color:var(--muted); font-style:italic}
 
   /* quiz */
-  .q-enun{font-size:.9rem; background:var(--card2); border-radius:12px; padding:12px; margin-bottom:12px}
+  .fc:not(.flip) + .fc-acts{visibility:hidden}
+  .mm-passos{font-size:.85rem; line-height:1.5; padding-left:20px; margin:0 0 10px}
+  .mm-passos li{margin-bottom:6px}
+  .mm-comparar summary{cursor:pointer; font-weight:700; color:var(--accent); font-size:.88rem; padding:8px 0}
+  .q-enun{white-space:pre-line; font-size:.9rem; background:var(--card2); border-radius:12px; padding:12px; margin-bottom:12px}
   .q-src{font-size:.7rem; color:var(--muted); letter-spacing:.05em; text-transform:uppercase; margin-bottom:6px}
   .q-btns{display:flex; gap:10px}
   .q-btns .btn{flex:1}
@@ -7522,12 +7526,26 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       return;
     }
 
+    // 1º a IA compara a fala com a aula (entende paráfrase, exemplo e extrapolação);
+    // se ela falhar, vale a conta antiga por palavras-chave.
+    fb.className = 'fb';
+    fb.innerHTML = '<b>Avaliando sua explicação…</b>Comparando com a aula de hoje.';
+    var aula = CONT ? (String(CONT.resumo || '') + '\n\n' + String(CONT.explicacao_simples || '')) : '';
+    apiFetch('/api/explicacao', { pergunta: fy ? fy.pergunta : ('Explique: ' + (ASSUNTO || 'o assunto de hoje')), pontos: pontos, transcricao: texto, aula: aula })
+      .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+      .then(function(d){ if(!d || typeof d.nota !== 'number') throw 0; feynMostrar(texto, seg, fy, pontos, d); })
+      .catch(function(){ feynMostrar(texto, seg, fy, pontos, null); });
+  }
+
+  function feynMostrar(texto, seg, fy, pontos, ia){
+    var fb = $('feynFb');
     var dito = ' ' + norm(texto).replace(/[^a-z0-9\s]/g, ' ') + ' ';
     var cobertos = [], faltaram = [];
-    pontos.forEach(function(p){ (pontoCoberto(p, dito) ? cobertos : faltaram).push(p); });
+    if(ia){ cobertos = ia.cobertos || []; faltaram = ia.faltaram || []; }
+    else pontos.forEach(function(p){ (pontoCoberto(p, dito) ? cobertos : faltaram).push(p); });
 
     var nPal = texto.trim().split(/\s+/).length;
-    var nota = notaFeynman(cobertos.length, pontos.length, dito, texto);
+    var nota = ia ? ia.nota : notaFeynman(cobertos.length, pontos.length, dito, texto);
     var faixa = faixaDaNota(nota);
     var medida = nPal + ' palavras' + (seg ? ' em ' + seg + 's' : '');
 
@@ -7545,8 +7563,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '</div>' +
       '</div>' +
       '<div class="fy-barra"><i style="width:' + nota + '%; background:' + faixa.cor + '"></i></div>' +
-      '<p class="fy-msg">' + faixa.txt + '</p>';
+      '<p class="fy-msg">' + (ia && ia.comentario ? esc(ia.comentario) : faixa.txt) + '</p>';
 
+    if(ia && ia.erros && ia.erros.length){
+      html += '<div class="fy-lista falta"><b>Atenção ao que você disse</b><ul>' +
+        ia.erros.map(function(x){ return '<li>“' + esc(x.trecho) + '” — ' + esc(x.correcao) + '</li>'; }).join('') + '</ul></div>';
+    }
     if(cobertos.length){
       html += '<div class="fy-lista ok"><b>Você explicou</b><ul>' +
         cobertos.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
@@ -7569,7 +7591,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
     evento('feynman', 'falar', {
       pergunta: fy ? fy.pergunta : null, segundos: seg, palavras: nPal, nota: nota,
-      cobertos: cobertos.length, esperados: pontos.length,
+      cobertos: cobertos.length, esperados: pontos.length, avaliador: ia ? 'ia' : 'palavras',
+      erros: ia && ia.erros ? ia.erros.length : 0,
       transcricao: String(texto).slice(0, 800)
     }, 'concluido');
   }
@@ -7760,9 +7783,27 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     toast(fcLabels[grade]);
     evento('flashcard_revisado', 'treinar', { nota: grade, modo: FC_MODO }, 'em_andamento');
     if(FC_MODO === 'hoje' && fcs[fcI]){
-      FC_AVAL[fcs[fcI][0]] = true;
+      // a nota vale para a revisão espaçada (antes se perdia) e o treino tem fim:
+      // "Errei" manda o cartão para o fim da fila; "Quase"/"Fácil" o tiram da sessão.
+      var atual = fcs[fcI];
+      FC_AVAL[atual[0]] = true;
+      apiFetch('/api/flashcard', { revisar_frente: atual[0], nota: grade }).catch(function(){});
       var meta = Math.min((FC_HOJE || fcs).length, 8), feitos = Object.keys(FC_AVAL).length;
-      if(feitos >= meta && !FEITOS.treinar){ treinarFeito(feitos); toast('Treino do assunto concluído ✓'); }
+      if(feitos >= meta && !FEITOS.treinar){ treinarFeito(feitos); }
+      fcs.splice(fcI, 1);
+      if(grade === 0) fcs.push(atual);
+      if(!fcs.length){
+        $('fc').classList.remove('flip');
+        $('fcF').textContent = 'Treino concluído ✓';
+        $('fcB').textContent = 'Você passou por todos os cartões do assunto. Os que você marcou voltam na revisão no dia certo.';
+        $('fcSub').textContent = feitos + ' cartão(ões) treinado(s) hoje · toque em "Assunto de hoje" para treinar de novo';
+        return;
+      }
+      if(fcI >= fcs.length) fcI = 0;
+      $('fc').classList.remove('flip');
+      $('fcSub').textContent = fcs.length + ' cartão(ões) restante(s) neste treino';
+      setTimeout(fcMostra, 260);
+      return;
     }
     if(FC_MODO === 'revisao' && FC_REV[fcI] && FC_REV[fcI].id){
       apiFetch('/api/flashcard', { revisar: FC_REV[fcI].id, nota: grade }).catch(function(){});
@@ -9330,7 +9371,29 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     3: ['Me dá um macete para o LIMPE',
         'Imagine um <span class="realce">balde de LIMPEza</span> no hall do órgão público — a Administração precisa estar sempre "limpa": <b>L</b>egalidade, <b>I</b>mpessoalidade, <b>M</b>oralidade, <b>P</b>ublicidade, <b>E</b>ficiência. E o E chegou por último, na faxina da Emenda 19/98. Quer fixar de vez? Toca o Forró do LIMPE na tela Hoje.<br><span class="fonte-chip">Fonte: art. 37, caput, CF</span><button class="fc-btn" onclick="fcSave(this)">virar flashcard</button>']
   };
+  // Sugestões e subtítulo seguem o assunto que a aluna está estudando (antes ficavam
+  // fixos em Direito Administrativo, o exemplo da demonstração).
+  function persiSugestoes(){
+    if(!TOKEN || !ASSUNTO) return;
+    var curto = String(ASSUNTO).split(/\s+[—–]\s+/)[0].replace(/\s*[(,-]?\s*parte\s*\d.*$/i, '').slice(0, 60);
+    var st = document.querySelector('#chat .ttl small'); if(st) st.textContent = 'no assunto: ' + curto;
+    var fy = CONT && CONT.feynman && CONT.feynman[0] && CONT.feynman[0].pergunta;
+    var qs = [
+      'Me explica ' + curto + ' com um exemplo simples',
+      'Qual a pegadinha mais comum da banca neste assunto?',
+      fy ? String(fy).slice(0, 120) : 'Me dá um macete para lembrar deste assunto'
+    ];
+    var box = $('cSug'); if(!box) return;
+    box.innerHTML = '';
+    qs.forEach(function(q){
+      var b = document.createElement('button');
+      b.textContent = q.length > 48 ? q.slice(0, 46) + '…' : q;
+      b.onclick = function(){ $('cInput').value = q; askFree(); };
+      box.appendChild(b);
+    });
+  }
   function openChat(){
+    persiSugestoes();
     $('chat').classList.add('open');
     empilhar({ tela: telaAtual(), chat: true }, '#persi');
   }
@@ -9366,7 +9429,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var box = $('cMsgs');
     var m = document.createElement('div');
     m.className = 'msg bot';
-    m.textContent = txt;
+    m.innerHTML = md(txt).replace(/\n/g, '<br>');   // antes os ** apareciam crus
     if(comFc){
       var b = document.createElement('button');
       b.className = 'fc-btn'; b.textContent = 'virar flashcard';
@@ -10725,8 +10788,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
   }
 
+  // Escrever é lembrar, não copiar: primeiro a aluna desenha de memória no caderno,
+  // depois abre o mapa pronto para comparar (no teste de 08/12 o mapa já vinha aberto).
   function desenharMapa(m){
-    $('mapaBox').innerHTML = svgMapa(m);
+    var svg = svgMapa(m);
+    if(!svg){ $('mapaBox').innerHTML = ''; return; }
+    var ramos = (m.ramos || []).slice(0, 6).length;
+    $('mapaBox').innerHTML =
+      '<ol class="mm-passos"><li>Feche o app e, <b>sem olhar a aula</b>, desenhe no caderno um mapa com <b>' + esc(String(m.centro || 'o assunto')) + '</b> no centro e os ramos que você lembrar (o mapa pronto tem ' + ramos + ').</li>' +
+      '<li>Só depois abra o mapa abaixo, compare e complete com outra cor o que faltou — o que faltou é o que você mais precisa revisar.</li></ol>' +
+      '<details class="mm-comparar"><summary>Já desenhei de memória — comparar com o mapa</summary>' + svg + '</details>';
   }
   function svgMapa(m){
     if(!m || !m.ramos || !m.ramos.length){ return ''; }
@@ -10742,8 +10813,19 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     pos.forEach(function(p){
       svg += '<line x1="'+cx+'" y1="'+cy+'" x2="'+p[0].toFixed(1)+'" y2="'+p[1].toFixed(1)+'" stroke="var(--line)" stroke-width="1.6"/>';
     });
-    svg += '<rect x="'+(cx-85)+'" y="'+(cy-26)+'" width="170" height="52" rx="14" fill="var(--accent)"/>';
-    svg += '<text x="'+cx+'" y="'+(cy+6)+'" text-anchor="middle" fill="var(--on-accent)" font-size="15" font-weight="700">' + esc(String(m.centro).slice(0, 26)) + '</text>';
+    // centro em até 4 linhas, sem cortar palavra (antes saía "Interpretaçã")
+    var linhas = [], atual = '';
+    String(m.centro || '').split(/\s+/).forEach(function(w){
+      if(!w) return;
+      if((atual + ' ' + w).trim().length > 22 && atual){ linhas.push(atual); atual = w; } else atual = (atual + ' ' + w).trim();
+    });
+    if(atual) linhas.push(atual);
+    if(linhas.length > 4){ linhas = linhas.slice(0, 4); linhas[3] = linhas[3].replace(/\s*\S*$/, '') + '…'; }
+    var ch = 24 + linhas.length * 18;
+    svg += '<rect x="'+(cx-105)+'" y="'+(cy-ch/2)+'" width="210" height="'+ch+'" rx="14" fill="var(--accent)"/>';
+    linhas.forEach(function(l, k){
+      svg += '<text x="'+cx+'" y="'+(cy - ch/2 + 26 + k*18)+'" text-anchor="middle" fill="var(--on-accent)" font-size="14" font-weight="700">' + esc(l) + '</text>';
+    });
     ramos.forEach(function(r, i){
       var p = pos[i], itens = (r.itens || []).slice(0, 4);
       var h = 28 + itens.length * 15, w = 168;
@@ -11471,5 +11553,5 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   });
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=3" defer></script>
+<script src="/js/cartoes.js?v=4" defer></script>
 <script src="/js/leitura.js?v=4" defer></script>
