@@ -214,6 +214,18 @@ function terminaInteiro(t) {
   if (!s) return false;
   return /[.!?…)\]"'\u201d\u00bb]$/.test(s);
 }
+// A IA às vezes devolve a aula inteira sem quebra de linha. Antes isso contava como
+// "aula cortada": o assunto não era guardado nem conferido (09/12/2026). Agora o
+// servidor divide em parágrafos de 4 frases.
+function paragrafar(t) {
+  const txt = String(t || '').trim();
+  if (!txt || /\n/.test(txt) || txt.length < 900) return txt;
+  const frases = txt.split(/(?<=[.!?…])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"“(])/);
+  const blocos = [];
+  for (let i = 0; i < frases.length; i += 4) blocos.push(frases.slice(i, i + 4).join(' '));
+  return blocos.join('\n\n');
+}
+
 function pacoteCompleto(p, minParagrafos) {
   if (!p || !p.resumo) return false;
   const resumo = String(p.resumo).trim();
@@ -535,6 +547,7 @@ module.exports = async (req, res) => {
         // conferência mecânica no Planalto, sem segunda IA (ver _leis.js)
         dados.dispositivos = conferirNoPlanalto(dados.dispositivos);
       }
+      if (b === 'texto' && dados) dados.resumo = paragrafar(dados.resumo);
       await salvarBloco(b, dados);
       return dados;
     };
@@ -549,6 +562,7 @@ module.exports = async (req, res) => {
       }
       const pacote = metadados(Object.assign({}, partesGeradas.texto, partesGeradas.apoio,
         partesGeradas.midia, partesGeradas.pratica));
+      pacote.resumo = paragrafar(pacote.resumo);
       const inteiro = pacoteCompleto(pacote, alvo.paragrafos);
       pacote.incompleto = !inteiro;
       if (inteiro) {
