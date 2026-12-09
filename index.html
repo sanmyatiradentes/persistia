@@ -10286,7 +10286,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       return r.json().then(function(d){ return { s: r.status, d: d }; });
     }).then(function(x){
       if(CONT_DONO !== cracha) return;               // a aluna já está em outro assunto
-      if(x.s === 202 && (tentativa || 0) < 15){ setTimeout(function(){ conferirAssunto(it, cracha, (tentativa || 0) + 1); }, 4000); return; }
+      if(x.s === 202 && (tentativa || 0) < 30){ setTimeout(function(){ conferirAssunto(it, cracha, (tentativa || 0) + 1); }, 4000); return; }
       CONFERINDO = false;
       if(x.s !== 200 || !x.d || !x.d.conferido_em){ conferenciaFalhou(); return; }
       clearTimeout(conferirAssunto.relogio);
