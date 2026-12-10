@@ -1437,6 +1437,49 @@
   .st-frase{margin-top:15px; padding:13px 15px; background:var(--accent-soft); border-radius:13px;
             font-family:Georgia,serif; font-size:.9rem; line-height:1.55; color:var(--ink)}
 
+  /* ===== Quem idealizou (padrão do ecossistema, nas cores da PersisteIA) ===== */
+  .id-box{max-width:980px; margin:0 auto; background:var(--card); border:1px solid var(--line); border-radius:20px; overflow:hidden; box-shadow:var(--shadow), 0 14px 40px rgba(16,32,26,.08); text-align:left}
+  .id-faixa{height:7px; background:linear-gradient(90deg,var(--accent) 0 40%,var(--accent2) 40% 70%,var(--warm) 70% 100%)}
+  .id-topo{padding:28px; display:flex; gap:28px; align-items:center; flex-wrap:wrap; justify-content:center}
+  .id-foto{flex:0 0 auto}
+  .id-foto img,.id-mono{width:210px; height:272px; border-radius:18px; border:4px solid #fff; object-fit:cover; object-position:center top; display:block;
+    box-shadow:0 0 0 4px #fff, 0 0 0 7px var(--accent), 0 14px 32px rgba(16,32,26,.18)}
+  .id-mono{display:none; align-items:center; justify-content:center; background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff;
+    font:800 72px/1 Georgia,serif; letter-spacing:1px}
+  .id-apres{flex:1 1 320px; min-width:0}
+  .id-selo{display:inline-block; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:800; padding:4px 12px; border-radius:999px; margin-bottom:10px}
+  .id-nome{font-family:"Bricolage Grotesque",sans-serif; font-size:1.6rem; font-weight:800; line-height:1.15; color:var(--ink); letter-spacing:-.02em}
+  .id-sub{font-size:.95rem; color:var(--accent); font-weight:700; margin-top:6px}
+  .id-apres p{font-size:.92rem; line-height:1.7; color:var(--muted); margin-top:12px; max-width:620px}
+  .id-move{padding:16px 28px 2px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-top:1px solid var(--line)}
+  .id-move b{font-size:.8rem; color:var(--accent); margin-right:2px}
+  .id-chip{font-size:.8rem; font-weight:600; color:var(--ink); background:var(--card2); border:1px solid var(--line); border-radius:999px; padding:5px 11px}
+  .id-corpo{padding:16px 28px 30px}
+  .id-corpo h3{font-size:.82rem; letter-spacing:.04em; text-transform:uppercase; color:var(--ink); margin:10px 0 14px}
+  .id-grade{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr)); gap:12px}
+  .id-card{display:flex; gap:12px; align-items:center; padding:12px 14px; border-radius:12px; background:var(--card); border:1px solid var(--line);
+    border-left:4px solid var(--c); box-shadow:0 3px 10px rgba(16,32,26,.05); text-decoration:none; color:inherit}
+  .id-ic{flex:0 0 auto; width:40px; height:40px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; font-size:20px;
+    background:color-mix(in srgb, var(--c) 14%, transparent)}
+  .id-tx{font-size:.85rem; color:var(--ink); font-weight:600; line-height:1.35}
+  .id-tag{margin-left:4px; font-size:10px; font-weight:800; color:var(--on-accent); background:var(--c); border-radius:999px; padding:2px 7px; text-transform:uppercase; letter-spacing:.4px; white-space:nowrap}
+  .id-intro{font-size:.9rem; line-height:1.6; color:var(--muted); margin:0 0 14px}
+  .id-ferr{align-items:flex-start; transition:transform .15s, box-shadow .15s}
+  .id-ferr:hover{transform:translateY(-2px); box-shadow:0 8px 20px rgba(16,32,26,.1)}
+  .id-ferr img{flex:0 0 auto; width:44px; height:44px; border-radius:10px; object-fit:contain; background:#fff}
+  .id-fx{min-width:0}
+  .id-fx b{display:block; font-size:.92rem; color:var(--ink)}
+  .id-fx span{display:block; font-size:.82rem; color:var(--muted); line-height:1.45; margin-top:2px}
+  .id-fx i{display:block; font-style:normal; font-size:.78rem; color:var(--c); font-weight:700; margin-top:4px; overflow-wrap:anywhere}
+  .id-cofund{text-align:center; font-family:"Bricolage Grotesque",sans-serif; font-size:1.1rem; margin:34px 0 14px}
+  @media (max-width:600px){
+    .id-topo{padding:22px 18px; gap:20px}
+    .id-move{padding:14px 18px 2px}
+    .id-corpo{padding:14px 18px 24px}
+    .id-nome{font-size:1.35rem}
+    .id-cofund{text-align:left}
+  }
+
   .st-lgpd{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:24px; box-shadow:var(--shadow); max-width:900px; margin:0 auto}
   .st-lgpd p{font-size:.86rem; color:var(--muted); line-height:1.65; margin-bottom:11px}
   .st-lgpd p:last-child{margin-bottom:0}
@@ -1699,6 +1742,7 @@
       <div class="brand"><img class="mk" src="logo-persisteia.png" alt="" aria-hidden="true"><span>Persiste<span class="ia">IA</span></span></div>
       <div class="sp"></div>
       <a class="lg-alt st-nav-ed" style="margin:0; text-decoration:none" href="#editais" onclick="event.preventDefault(); document.getElementById('editais').scrollIntoView({behavior:'smooth'})">Editais</a>
+      <a class="lg-alt st-nav-ed" style="margin:0; text-decoration:none" href="#idealizadora" onclick="event.preventDefault(); document.getElementById('idealizadora').scrollIntoView({behavior:'smooth'})">Quem idealizou</a>
       <button class="lg-alt" style="margin:0" onclick="abrirConta('login')">Entrar</button>
       <button class="btn small" onclick="abrirConta('cadastro')">Testar grátis</button>
     </div>
@@ -2031,27 +2075,65 @@
       </div>
     </div>
 
-    <!-- ================= QUEM SOMOS ================= -->
-    <div class="st-sec">
+    <!-- ================= QUEM IDEALIZOU ================= -->
+    <div class="st-sec" id="idealizadora">
       <div class="st-olho"><span>Quem está por trás</span></div>
-      <h2>Quem somos</h2>
-      <p class="sub">Duas servidoras públicas do Amazonas que viram de perto o que trava o candidato — e resolveram construir o sistema que gostariam de ter tido.</p>
-      <div class="st-quem">
-        <div class="st-pessoa">
-          <img class="st-foto" src="foto-sanmya.jpg" alt="Sanmya Beatriz Tiradentes Leite" loading="lazy"
-               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
-          <div class="st-ini">SL</div>
-          <b class="nome">Sanmya Beatriz Tiradentes Leite</b>
-          <span class="cargo">desenvolvedora e cofundadora</span>
-          <p>Aprovada em <b>três concursos públicos</b> — SUFRAMA, Polícia Civil do Amazonas e Corpo de Bombeiros Militar do Amazonas. Foi odontóloga efetiva da SUFRAMA e pediu exoneração para assumir o cargo no Corpo de Bombeiros Militar, onde é Capitão-Dentista; hoje é Perita Odontolegista da Polícia Civil do Amazonas e dirige a Polícia Científica do Estado. São mais de quinze anos de serviço público. Apaixonada por desburocratizar o Estado, une gestão enxuta, tecnologia e neurociência aplicada à aprendizagem: é dela o método por trás da Esteira dos oito verbos — e é ela quem desenvolve o sistema.</p>
-          <ul class="st-cred">
-            <li>Aprovada em 3 concursos: SUFRAMA, PC-AM e CBM-AM</li>
-            <li>Master Black Belt em Lean Six Sigma</li>
-            <li>MBA em Metodologias Ágeis</li>
-            <li>Especialização em Inteligência e Inovação Aplicadas ao Enfrentamento ao Crime Organizado — UFSC</li>
-          </ul>
-          <div class="st-frase">“A aprovação em concurso público não é um destino — é o resultado natural de quem transformou o método em identidade.”</div>
+      <h2>Quem idealizou</h2>
+      <p class="sub">A perita por trás da PersisteIA.</p>
+      <div class="id-box">
+        <div class="id-faixa"></div>
+        <div class="id-topo">
+          <div class="id-foto">
+            <img src="sanmya-tiradentes.jpg" alt="Sanmya Beatriz Tiradentes Leite" loading="lazy"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
+            <div class="id-mono" aria-label="Sanmya Tiradentes">ST</div>
+          </div>
+          <div class="id-apres">
+            <span class="id-selo">✨ Idealizadora &amp; Desenvolvedora</span>
+            <div class="id-nome">Sanmya Beatriz Tiradentes Leite</div>
+            <div class="id-sub">Perita Odontolegista · Diretora do DPTC-AM</div>
+            <p>Perita da Polícia Civil do Amazonas movida por um propósito: desburocratizar e transformar o serviço público. Uno a rotina pericial ao que amo — Lean, tecnologia, neurociência, liderança e gestão — para colocar a Inteligência Artificial a serviço de quem estuda para concurso: cronograma proporcional ao edital, material do dia pronto e constância até a aprovação.</p>
+          </div>
         </div>
+        <div class="id-move"><b>O que me move:</b><span class="id-chip">⚙️ Lean</span><span class="id-chip">🛒 Compras Públicas</span><span class="id-chip">💻 Tecnologia</span><span class="id-chip">🧠 Neurociência</span><span class="id-chip">🌟 Liderança</span><span class="id-chip">🗣️ Comunicação</span><span class="id-chip">🏰 Disney</span></div>
+        <div class="id-corpo">
+          <h3>🎓 Formação &amp; atuação profissional</h3>
+          <div class="id-grade">
+            <div class="id-card" style="--c:var(--accent)"><span class="id-ic">🦷</span><span class="id-tx">Perita Odontolegista PCAM / Capitão-Dentista CBMAM</span></div>
+            <div class="id-card" style="--c:var(--warm)"><span class="id-ic">🏛️</span><span class="id-tx">Diretora do Departamento de Polícia Técnico-Científica do Amazonas</span></div>
+            <div class="id-card" style="--c:var(--violet)"><span class="id-ic">🎯</span><span class="id-tx">Master Coach Integral Sistêmico</span></div>
+            <div class="id-card" style="--c:var(--accent2)"><span class="id-ic">🤝</span><span class="id-tx">Especialista em Gestão de Pessoas e Negócios</span></div>
+            <div class="id-card" style="--c:var(--accent)"><span class="id-ic">🧠</span><span class="id-tx">Especialista em Neurociência, Psicologia Positiva e Mindfulness</span></div>
+            <div class="id-card" style="--c:var(--warm)"><span class="id-ic">📊</span><span class="id-tx">MBA em Qualidade e Processos</span></div>
+            <div class="id-card" style="--c:var(--violet)"><span class="id-ic">⚕️</span><span class="id-tx">MBA em Lean Seis Sigma na Área da Saúde</span></div>
+            <div class="id-card" style="--c:var(--accent2)"><span class="id-ic">📋</span><span class="id-tx">MBA em Gestão de Projetos</span></div>
+            <div class="id-card" style="--c:var(--accent)"><span class="id-ic">♻️</span><span class="id-tx">MBA em Lean Seis Sigma e Excelência Operacional</span></div>
+            <div class="id-card" style="--c:var(--warm)"><span class="id-ic">🚚</span><span class="id-tx">MBA em Logística e Supply Chain</span></div>
+            <div class="id-card" style="--c:var(--violet)"><span class="id-ic">📈</span><span class="id-tx">MBA em Melhoria Contínua</span></div>
+            <div class="id-card" style="--c:var(--accent2)"><span class="id-ic">🔬</span><span class="id-tx">Especialização em Perícias Forenses</span></div>
+            <div class="id-card" style="--c:var(--accent)"><span class="id-ic">🖼️</span><span class="id-tx">Especialização em Perícias em Imagens e Documentos Digitais</span></div>
+            <div class="id-card" style="--c:var(--warm)"><span class="id-ic">💻</span><span class="id-tx">Especialização em Computação Forense e Segurança da Informação <span class="id-tag">cursando</span></span></div>
+          </div>
+          <h3 style="margin-top:26px">🛠️ Outras ferramentas que desenvolvi</h3>
+          <p class="id-intro">Já desenvolvi <strong>mais de 13 ferramentas</strong> com Inteligência Artificial para o serviço público, a educação e o empreendedorismo. Algumas delas:</p>
+          <div class="id-grade">
+            <a class="id-card id-ferr" style="--c:var(--accent)" href="https://www.policiacientifica.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/policia.png" alt="Logo PolicIA Científica" width="44" height="44" loading="lazy"><span class="id-fx"><b>PolicIA Científica</b><span>Laudos periciais com IA: 155 modelos de exame, o perito decide e recebe o .docx pronto para assinar.</span><i>www.policiacientifica.com.br ↗</i></span></a>
+            <a class="id-card id-ferr" style="--c:var(--warm)" href="https://www.desburocratizaia.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/desburocratizaia.png" alt="Logo DesburocratizaIA" width="44" height="44" loading="lazy"><span class="id-fx"><b>DesburocratizaIA</b><span>Assistente gratuito para desburocratizar o serviço público, com foco em ética e garantia de direitos.</span><i>www.desburocratizaia.com.br ↗</i></span></a>
+            <a class="id-card id-ferr" style="--c:var(--violet)" href="https://www.executeia.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/executeia.svg" alt="Logo ExecuteIA" width="44" height="44" loading="lazy"><span class="id-fx"><b>ExecuteIA</b><span>Documentos de contratação pública (DFD, ETP, TR, análise de riscos) com pesquisa de preços — Lei 14.133/2021.</span><i>www.executeia.com.br ↗</i></span></a>
+            <a class="id-card id-ferr" style="--c:var(--accent2)" href="https://www.despachaia.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/despachaia.png" alt="Logo DespachaIA" width="44" height="44" loading="lazy"><span class="id-fx"><b>DespachaIA</b><span>Redação oficial para servidores: despachos, ofícios, memorandos e pareceres prontos para assinar.</span><i>www.despachaia.com.br ↗</i></span></a>
+            <a class="id-card id-ferr" style="--c:var(--accent)" href="https://www.inspireia.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/inspireia.png" alt="Logo InspireIA" width="44" height="44" loading="lazy"><span class="id-fx"><b>InspireIA</b><span>Mentora comportamental de bolso para liderança, relacionamentos e comportamento humano. Gratuita.</span><i>www.inspireia.com.br ↗</i></span></a>
+            <a class="id-card id-ferr" style="--c:var(--warm)" href="https://www.autoriacientifica.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/autoria.png" alt="Logo AutorIA Científica" width="44" height="44" loading="lazy"><span class="id-fx"><b>AutorIA Científica</b><span>Escrita científica com procedência: busca em bases abertas, fichamento e citação rastreável.</span><i>www.autoriacientifica.com.br ↗</i></span></a>
+            <a class="id-card id-ferr" style="--c:var(--violet)" href="https://www.desenhaula.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/desenhaula.svg" alt="Logo Desenhaula" width="44" height="44" loading="lazy"><span class="id-fx"><b>Desenhaula</b><span>Fotografe o capítulo e receba a apostila ilustrada, com questões, gabarito e podcast.</span><i>www.desenhaula.com.br ↗</i></span></a>
+            <a class="id-card id-ferr" style="--c:var(--accent2)" href="https://www.publiqueia.com.br" target="_blank" rel="noopener noreferrer"><img src="ferramentas/publiqueia.svg" alt="Logo PubliqueIA" width="44" height="44" loading="lazy"><span class="id-fx"><b>PubliqueIA</b><span>Logo, manual de design e campanhas de Instagram na identidade da sua marca.</span><i>www.publiqueia.com.br ↗</i></span></a>
+          </div>
+          <div style="margin-top:20px; text-align:center">
+            <a class="btn" style="display:inline-flex; width:auto; text-decoration:none" href="https://wa.me/5592991521031?text=Ol%C3%A1%2C%20Sanmya%21%20Vi%20a%20PersisteIA%20e%20gostaria%20de%20conversar." target="_blank" rel="noopener noreferrer">💬 Falar com a Sanmya no WhatsApp</a>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="id-cofund">Cofundadora</h3>
+      <div class="st-quem" style="max-width:520px">
         <div class="st-pessoa">
           <img class="st-foto" src="foto-jane.jpg" alt="Jane De Maria Alves Sousa" loading="lazy"
                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
