@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PersisteIA — cronograma de estudos para concurso a partir do seu edital</title>
-<meta name="description" content="Envie o PDF do edital e receba um cronograma até o dia da prova, com o conteúdo de cada assunto em 8 formatos: podcast, mapa mental, flashcards e questões no estilo da banca. 7 dias grátis, sem cartão.">
+<title>PersisteIA — cronograma de estudos a partir do seu edital</title>
+<meta name="description" content="Envie o PDF do edital e receba um cronograma até o dia da prova, com cada assunto em 8 formatos: podcast, mapa mental, flashcards e questões. 7 dias grátis.">
 <link rel="canonical" href="https://www.persisteia.com.br/">
 <meta name="theme-color" content="#0B9F74">
 <script>try{var _t=localStorage.getItem('persis_tema');if(_t==='dark'||_t==='light')document.documentElement.dataset.theme=_t;}catch(e){}</script>
@@ -80,24 +80,60 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "PersisteIA",
-  "applicationCategory": "EducationalApplication",
-  "operatingSystem": "Web",
-  "url": "https://www.persisteia.com.br/",
-  "description": "Plataforma de estudos para concursos públicos: o candidato envia o edital e recebe um cronograma proporcional até a data da prova, com conteúdo gerado por IA em oito formatos de estudo.",
-  "inLanguage": "pt-BR",
-  "offers": {
-    "@type": "Offer",
-    "price": "59.90",
-    "priceCurrency": "BRL",
-    "description": "Assinatura mensal, com 7 dias de teste grátis sem cartão."
-  }
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://www.persisteia.com.br/#website",
+      "name": "PersisteIA",
+      "url": "https://www.persisteia.com.br/",
+      "inLanguage": "pt-BR",
+      "publisher": {
+        "@id": "https://www.persisteia.com.br/#criadora"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "PersisteIA",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "Web",
+      "url": "https://www.persisteia.com.br/",
+      "description": "Plataforma de estudos para concursos públicos: o candidato envia o edital e recebe um cronograma proporcional até a data da prova, com conteúdo gerado por IA em oito formatos de estudo.",
+      "inLanguage": "pt-BR",
+      "offers": {
+        "@type": "Offer",
+        "price": "59.90",
+        "priceCurrency": "BRL",
+        "description": "Assinatura mensal, com 7 dias de teste grátis sem cartão."
+      },
+      "@id": "https://www.persisteia.com.br/#app",
+      "image": "https://www.persisteia.com.br/og-persisteia.png",
+      "creator": {
+        "@id": "https://www.persisteia.com.br/#criadora"
+      }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://www.persisteia.com.br/#criadora",
+      "name": "Sanmya Beatriz Tiradentes Leite",
+      "jobTitle": "Perita Odontolegista, Diretora do DPTC-AM",
+      "image": "https://www.persisteia.com.br/sanmya-tiradentes.jpg",
+      "sameAs": [
+        "https://www.policiacientifica.com.br/",
+        "https://www.desburocratizaia.com.br/",
+        "https://www.executeia.com.br/",
+        "https://www.despachaia.com.br/",
+        "https://www.inspireia.com.br/",
+        "https://www.autoriacientifica.com.br/",
+        "https://www.desenhaula.com.br/",
+        "https://www.publiqueia.com.br/",
+        "https://www.precifiqueia.com.br/"
+      ]
+    }
+  ]
 }
 </script>
 </head>
 <body>
-<title>PersisteIA</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap">
 <link rel="stylesheet" href="/css/leitura.css?v=4">
 <link rel="stylesheet" href="/css/cartoes.css?v=4">
@@ -181,8 +217,8 @@
   /* símbolo oficial — o manual da marca proíbe redesenhá-lo */
   .mk{width:1.5em; height:1.5em; flex:none; display:block; border-radius:.35em}
   .ob-hero{flex:1; display:flex; flex-direction:column; justify-content:center; gap:18px}
-  .ob-hero h1{font-size:2rem; line-height:1.12; font-weight:800; letter-spacing:-.025em; text-wrap:balance}
-  .ob-hero h1 em{font-style:normal; color:var(--accent)}
+  .ob-hero h1,.ob-hero .ob-titulo{font-size:2rem; line-height:1.12; font-weight:800; letter-spacing:-.025em; text-wrap:balance}
+  .ob-hero h1 em,.ob-hero .ob-titulo em{font-style:normal; color:var(--accent)}
   .ob-hero p{color:var(--muted); max-width:34ch}
   .drop{
     border:1.5px dashed var(--accent); background:var(--accent-soft); border-radius:18px;
@@ -1192,7 +1228,7 @@
     #ob{grid-column:1 / -1; grid-row:1; display:flex; align-items:center; justify-content:center}
     .ob-step{width:100%; max-width:660px; margin:0 auto; min-height:auto; padding:48px 32px}
     .ob-step.active{display:flex}
-    .ob-hero h1{font-size:2.6rem}
+    .ob-hero h1,.ob-hero .ob-titulo{font-size:2.6rem}
     .ob-stats{grid-template-columns:repeat(4,1fr)}
     #realEdital textarea{min-height:200px; font-size:.92rem}
 
@@ -2206,7 +2242,7 @@
         <button class="btn ghost small" onclick="sair()" style="flex:none">Sair</button>
       </div>
       <div class="ob-hero">
-        <h1>Envie seu edital.<br><em>O resto é com a gente.</em></h1>
+        <h2 class="ob-titulo">Envie seu edital.<br><em>O resto é com a gente.</em></h2>
         <p>A PersisteIA transforma qualquer edital em um plano diário que faz você ouvir, ler, falar, digitar, escrever, raciocinar, treinar e perguntar — até a aprovação.</p>
         <button class="btn" onclick="obGo(2)">Enviar meu edital</button>
       </div>
@@ -2220,7 +2256,7 @@
       </div>
       <div class="ob-hero">
         <p class="eyebrow">Passo 1 de 2</p>
-        <h1 style="font-size:1.5rem">Envie o edital do seu concurso</h1>
+        <h2 class="ob-titulo" style="font-size:1.5rem">Envie o edital do seu concurso</h2>
         <p class="muted" style="font-size:.85rem">Mande o PDF inteiro que a IA lê para você — ou cole só a parte do conteúdo programático. Em seguida eu monto seu plano.</p>
         <div id="realEdital">
           <!-- BIBLIOTECA DE EDITAIS: o motor diário lê as páginas oficiais das bancas (api/_catalogo.js) -->
@@ -2288,7 +2324,7 @@
       </div>
       <div class="ob-hero">
         <p class="eyebrow">Edital mapeado</p>
-        <h1><span id="edTitulo">Seu edital</span><br><span class="muted" id="edSub" style="font-size:1.1rem; font-weight:600">mapeado com sucesso</span></h1>
+        <h2 class="ob-titulo"><span id="edTitulo">Seu edital</span><br><span class="muted" id="edSub" style="font-size:1.1rem; font-weight:600">mapeado com sucesso</span></h2>
         <div class="ob-stats">
           <div class="ob-stat"><b class="num" id="stD">—</b><span>disciplinas</span></div>
           <div class="ob-stat"><b class="num" id="stT">—</b><span>tópicos priorizados por peso e incidência</span></div>
@@ -3674,7 +3710,7 @@
     var box = $('ob1');
     box.classList.add('active');
     box.querySelector('.ob-hero').innerHTML =
-      '<h1>Estamos fora do ar por um instante</h1>' +
+      '<h2 class="ob-titulo">Estamos fora do ar por um instante</h2>' +
       '<p>' + esc(msg) + ' Isso costuma durar poucos segundos, logo depois de uma atualização do sistema.</p>' +
       '<button class="btn" onclick="location.reload()">Tentar de novo</button>';
   }
