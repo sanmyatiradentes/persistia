@@ -198,6 +198,10 @@ function montarLeitura(d) {
   const junta = q => {
     if (!q || !q.enunciado) return q;
     const i = Number(q.texto);
+    // cada item já leva o seu texto: "o texto 0" / "no texto 2" não fazem sentido para a aluna
+    const semNum = x => typeof x === 'string' ? x.replace(/\b([Tt]exto)\s+\d+\b(?!\s*(?:º|°|ª|\/))/g, '$1') : x;
+    q.enunciado = semNum(q.enunciado); q.comentario = semNum(q.comentario);
+    if (Array.isArray(q.alternativas)) q.alternativas = q.alternativas.map(semNum);
     if (textos[i] && !/^Texto:/.test(q.enunciado)) q.enunciado = 'Texto: ' + textos[i] + '\n\nItem: ' + q.enunciado;
     delete q.texto;
     return q;

@@ -8715,7 +8715,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         y += o.depois != null ? o.depois : 2.6;
       }
       function secao(nome){
-        cabe(18); y += 4;
+        cabe(45); y += 4;
         fonte(true, false, 14, VERDE); doc.text(textoPdf(nome), M, y); y += 2.5;
         doc.setDrawColor.apply(doc, VERDE); doc.setLineWidth(0.4); doc.line(M, y, M + L, y); y += 7;
       }
@@ -11531,7 +11531,21 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(it && c.conferido_em) apiFetch('/api/flashcard', { lote: c.flashcards, topico_id: it.topico_id }).catch(function(){});
   }
 
+  // A IA numera os textos de apoio ("o texto 0", "no texto 2"), mas cada item já traz o seu texto: tira o número (13/12/2026).
+  function semNumeroDeTexto(t){
+    return typeof t === 'string' ? t.replace(/\b([Tt]exto)\s+\d+\b(?!\s*(?:º|°|ª|\/))/g, '$1') : t;
+  }
+  function limparQuestoesTexto(c){
+    if(!c) return c;
+    (c.questoes || []).forEach(function(q){ q.enunciado = semNumeroDeTexto(q.enunciado); q.comentario = semNumeroDeTexto(q.comentario); });
+    (c.questoes_me || []).forEach(function(q){
+      q.enunciado = semNumeroDeTexto(q.enunciado); q.comentario = semNumeroDeTexto(q.comentario);
+      if(Array.isArray(q.alternativas)) q.alternativas = q.alternativas.map(semNumeroDeTexto);
+    });
+    return c;
+  }
   function aplicarConteudoReal(c){
+    limparQuestoesTexto(c);
     var parcial = !!c.parcial;
     if(c.mapa || !parcial) desenharMapa(c.mapa);
     try { desenharInfografico(); } catch(e){}
