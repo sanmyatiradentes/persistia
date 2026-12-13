@@ -3261,7 +3261,7 @@
       <button class="iconbtn" onclick="lFont(1)" aria-label="Aumentar letra">A+</button>
       <button class="iconbtn" onclick="document.getElementById('leitor').classList.toggle('sepia')" aria-label="Alternar modo sépia">◑</button>
       <button class="iconbtn" id="btnAnot" onclick="toggleAnot()" aria-label="Marcar e desenhar" title="Marcar e desenhar">✎</button>
-      <button class="iconbtn" id="btnPdf" onclick="leitorPDF()" aria-label="Baixar a aula em PDF" title="Baixar em PDF" style="font-size:.7rem; font-weight:800">PDF</button>
+      <button class="iconbtn" id="btnPdf" onclick="leitorPDF()" aria-label="Baixar a apostila em PDF" title="Baixar a apostila em PDF" style="font-size:.7rem; font-weight:800">PDF</button>
     </div>
     <div class="l-prog"><i id="lProg" style="width:0%"></i></div>
     <div class="l-tools" id="lTools" aria-label="Ferramentas de marcação">
@@ -8609,53 +8609,200 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     pal.forEach(function(p){ doc.text(p, cx, y); cx += doc.getTextWidth(p) + gap; });
   }
 
+  // Apostila em PDF (13/12/2026): teoria com palavras-chave em negrito, Cinema mental, macete e questões com gabarito.
+  function runsMd(str){
+    var out = [];
+    String(str || '').split(/(\*\*[^*]+\*\*)/).forEach(function(p){
+      if(!p) return;
+      var b = /^\*\*[^*]+\*\*$/.test(p);
+      out.push({ t: b ? p.slice(2, -2) : p, b: b });
+    });
+    return out;
+  }
+  function runsDoParagrafo(p){
+    var out = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null);
+    while(tw.nextNode()){
+      var n = tw.currentNode, pai = n.parentElement;
+      if(pai && (pai.closest('button') || getComputedStyle(pai).display === 'none')) continue;
+      var negrito = !!(pai && (pai.closest('[class*="k-"]') || pai.closest('b,strong')));
+      var ult = out[out.length - 1];
+      if(ult && ult.b === negrito) ult.t += n.textContent; else out.push({ t: n.textContent, b: negrito });
+    }
+    return out;
+  }
+  function cenaPng(cena){
+    return new Promise(function(ok){
+      var svg = svgCena(cena);
+      if(!svg){ ok(null); return; }
+      svg = svg.replace(/<image [^>]*\/>/g, '');
+      if(svg.indexOf('xmlns=') < 0) svg = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+      var m = svg.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/);
+      var W = m ? Number(m[1]) : 540, H = m ? Number(m[2]) : 500;
+      var url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      var im = new Image();
+      im.onload = function(){
+        try {
+          var c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
+          var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(im, 0, 0, c.width, c.height);
+          ok({ src: c.toDataURL('image/jpeg', 0.9), w: W, h: H });
+        } catch(e){ ok(null); }
+        URL.revokeObjectURL(url);
+      };
+      im.onerror = function(){ URL.revokeObjectURL(url); ok(null); };
+      im.src = url;
+    });
+  }
+
   function leitorPDF(){
     var corpo = $('lBody'); if(!corpo) return;
-    var titulo = textoPdf(($('leitorTitle') || {}).textContent || 'Aula');
-    var blocos = blocosPdf(corpo);
-    if(!blocos.length){ toast('A aula ainda está carregando. Tente de novo em instantes.'); return; }
-    toast('Gerando o PDF…');
-    Promise.all([carregarJsPDF(), logoPdf()]).then(function(r){
-      var lib = r[0], logo = r[1];
+    var C = CONT || {};
+    var titulo = textoPdf(($('leitorTitle') || {}).textContent || C.topico || 'Aula');
+    var paras = [].filter.call(corpo.querySelectorAll('p, h2, h3, h4, li, blockquote'), function(el){
+      return el.offsetParent !== null || getComputedStyle(el).display !== 'none';
+    });
+    if(!paras.length){ toast('A aula ainda está carregando. Tente de novo em instantes.'); return; }
+    toast('Montando a apostila…');
+    var cenas = (C.cenas || []).slice(0, 4);
+    Promise.all([carregarJsPDF(), logoPdf(), Promise.all(cenas.map(cenaPng))]).then(function(r){
+      var lib = r[0], logo = r[1], imgs = r[2].filter(Boolean);
       var doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
-      var M = 20, L = 210 - 2 * M, y = M, ALT = 297 - M;
+      var M = 20, L = 210 - 2 * M, y = M, ALT = 297 - M - 4;
+      var VERDE = [31, 122, 92], TINTA = [30, 30, 30];
       function cabe(h){ if(y + h > ALT){ doc.addPage(); y = M; } }
-      if(logo){ doc.addImage(logo, 'PNG', M, y - 6, 40, 40 * 96 / 418); y += 13; }
-      else { doc.setTextColor(31, 122, 92); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('PersisteIA', M, y); y += 7; }
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(25, 25, 25); doc.setFontSize(17);
-      doc.splitTextToSize(titulo, L).forEach(function(l){ cabe(8); doc.text(l, M, y); y += 7.5; });
-      var sub = textoPdf((ASSUNTO || '').split(/\s+[—–]\s+/).slice(1).join(' - '));
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110, 110, 110);
-      doc.text((sub ? sub + '  -  ' : '') + new Date().toLocaleDateString('pt-BR'), M, y + 1); y += 6;
-      doc.setDrawColor(31, 122, 92); doc.setLineWidth(0.6); doc.line(M, y, M + L, y); y += 8;
-      blocos.forEach(function(b){
-        if(b.tipo === 'h'){
-          doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.setTextColor(31, 122, 92);
-          y += 2; var lh = doc.splitTextToSize(b.t, L); cabe(lh.length * 6 + 8);
-          lh.forEach(function(l){ doc.text(l, M, y); y += 6; }); y += 1.5; return;
-        }
-        var rec = b.tipo === 'li' ? 5 : (b.tipo === 'q' ? 4 : 0);
-        doc.setFont('helvetica', b.tipo === 'q' ? 'italic' : 'normal'); doc.setFontSize(11); doc.setTextColor(30, 30, 30);
-        var linhas = doc.splitTextToSize(b.t, L - rec);
-        linhas.forEach(function(l, i){
-          cabe(5.6);
-          if(b.tipo === 'li' && i === 0) doc.text('-', M + 1, y);
-          if(i < linhas.length - 1) linhaJustificada(doc, l, M + rec, y, L - rec);
-          else doc.text(l, M + rec, y);
-          y += 5.6;
+      function fonte(b, it, tam, cor){ doc.setFont('helvetica', b && it ? 'bolditalic' : (b ? 'bold' : (it ? 'italic' : 'normal'))); doc.setFontSize(tam); doc.setTextColor.apply(doc, cor || TINTA); }
+
+      // parágrafo com trechos em negrito, justificado
+      function paragrafo(runs, o){
+        o = o || {};
+        var tam = o.tam || 11, x0 = M + (o.recuo || 0), larg = L - (o.recuo || 0), lh = tam * 0.5, cor = o.cor || TINTA;
+        var palavras = [], atual = null;
+        runs.forEach(function(rn){
+          var t = textoPdf(rn.t).replace(/\s+/g, ' ');
+          if(rn.t && /^\s/.test(rn.t)) atual = null;
+          t.split(/(\s)/).forEach(function(pd){
+            if(pd === ' '){ atual = null; return; }
+            if(!pd) return;
+            if(!atual){ atual = []; palavras.push(atual); }
+            atual.push({ t: pd, b: rn.b || o.negrito });
+          });
+          if(rn.t && /\s$/.test(rn.t)) atual = null;
         });
-        y += b.tipo === 'li' ? 1.2 : 3;
-      });
-      var n = doc.getNumberOfPages();
-      for(var i = 1; i <= n; i++){
-        doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(150, 150, 150);
-        doc.text('persisteia.com.br', M, 297 - 10);
-        doc.text(i + ' / ' + n, 210 - M, 297 - 10, { align: 'right' });
+        function larguraPal(p){ return p.reduce(function(n, s){ fonte(s.b, o.italico, tam, cor); return n + doc.getTextWidth(s.t); }, 0); }
+        fonte(false, o.italico, tam, cor); var esp = doc.getTextWidth(' ');
+        var linhas = [], linha = [], w = 0;
+        palavras.forEach(function(p){
+          var pw = larguraPal(p);
+          if(linha.length && w + esp + pw > larg){ linhas.push({ pal: linha, w: w }); linha = []; w = 0; }
+          w += (linha.length ? esp : 0) + pw; linha.push({ p: p, w: pw });
+        });
+        if(linha.length) linhas.push({ pal: linha, w: w, ultima: true });
+        linhas.forEach(function(ln){
+          cabe(lh + 0.6);
+          var soma = ln.pal.reduce(function(n, x){ return n + x.w; }, 0);
+          var gap = esp;
+          if(!ln.ultima && o.justificar !== false && ln.pal.length > 1){
+            var g = (larg - soma) / (ln.pal.length - 1);
+            if(g < esp * 4) gap = g;
+          }
+          var cx = x0;
+          ln.pal.forEach(function(x){
+            x.p.forEach(function(s){ fonte(s.b, o.italico, tam, cor); doc.text(s.t, cx, y); cx += doc.getTextWidth(s.t); });
+            cx += gap;
+          });
+          y += lh + 0.6;
+        });
+        y += o.depois != null ? o.depois : 2.6;
       }
-      var nome = titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).toLowerCase() + '.pdf';
+      function secao(nome){
+        cabe(18); y += 4;
+        fonte(true, false, 14, VERDE); doc.text(textoPdf(nome), M, y); y += 2.5;
+        doc.setDrawColor.apply(doc, VERDE); doc.setLineWidth(0.4); doc.line(M, y, M + L, y); y += 7;
+      }
+
+      // capa da aula
+      if(logo){ doc.addImage(logo, 'PNG', M, y - 6, 40, 40 * 96 / 418); y += 13; }
+      fonte(true, false, 17);
+      doc.splitTextToSize(titulo, L).forEach(function(l){ cabe(8); doc.text(l, M, y); y += 7.5; });
+      var sub = textoPdf((C.disciplina || (ASSUNTO || '').split(/\s+[—–]\s+/).slice(1).join(' ')) +
+        (Number(C.partes) > 1 ? '  -  parte ' + C.parte + ' de ' + C.partes : ''));
+      fonte(false, false, 9, [110, 110, 110]);
+      doc.text((sub ? sub + '  -  ' : '') + new Date().toLocaleDateString('pt-BR'), M, y + 1); y += 6;
+      doc.setDrawColor.apply(doc, VERDE); doc.setLineWidth(0.6); doc.line(M, y, M + L, y); y += 8;
+
+      // 1. teoria
+      secao('Teoria');
+      paras.forEach(function(el){
+        var tag = el.tagName;
+        if(/^H/.test(tag)){ y += 1; paragrafo([{ t: el.innerText, b: true }], { tam: 12.5, cor: VERDE, justificar: false, depois: 1.5 }); return; }
+        if(tag === 'LI'){ paragrafo([{ t: '- ', b: false }].concat(runsDoParagrafo(el)), { recuo: 4 }); return; }
+        paragrafo(runsDoParagrafo(el), { italico: tag === 'BLOCKQUOTE' });
+      });
+
+      // 2. cinema mental
+      if(imgs.length){
+        secao('Cinema mental');
+        imgs.forEach(function(im){
+          var w = 120, h = w * im.h / im.w;
+          cabe(h + 6);
+          doc.addImage(im.src, 'JPEG', M + (L - w) / 2, y, w, h); y += h + 6;
+        });
+      }
+
+      // 3. macete
+      var ac = C.acronimo || {};
+      if(ac.sigla){
+        secao('Macete');
+        paragrafo([{ t: ac.sigla, b: true }], { tam: 15, cor: VERDE, justificar: false, depois: 2 });
+        (ac.itens || []).forEach(function(it){
+          var m = String(it).match(/^\s*([^\s—–:-]{1,3})\s*[—–:-]\s*(.*)$/);
+          paragrafo(m ? [{ t: m[1] + ' - ', b: true }].concat(runsMd(m[2])) : runsMd(it), { recuo: 3, depois: 1.6 });
+        });
+      }
+      if((C.pegadinhas || []).length){
+        cabe(12); y += 2;
+        paragrafo([{ t: 'Pegadinhas da banca', b: true }], { cor: [224, 104, 31], justificar: false, depois: 1.5 });
+        C.pegadinhas.forEach(function(pg){ paragrafo([{ t: '- ', b: false }].concat(runsMd(pg)), { recuo: 3, depois: 1.6 }); });
+      }
+
+      // 4. questões (gabarito comentado no fim)
+      var ce = C.questoes || [], me = C.questoes_me || [], n = 0, gab = [];
+      if(ce.length || me.length){
+        secao('Questões');
+        me.forEach(function(q){
+          n++;
+          cabe(14);
+          paragrafo([{ t: 'Questão ' + n + ' (múltipla escolha)', b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
+          String(q.enunciado || '').split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
+          (q.alternativas || []).forEach(function(a, i){
+            paragrafo([{ t: '(' + 'ABCDE'.charAt(i) + ') ', b: true }].concat(runsMd(String(a).replace(/^\s*\(?[A-Ea-e][\).]\s*/, ''))), { recuo: 4, depois: 1 });
+          });
+          y += 3;
+          gab.push({ n: n, r: 'Letra ' + 'ABCDE'.charAt(Number(q.correta) || 0), c: q.comentario });
+        });
+        ce.forEach(function(q){
+          n++;
+          cabe(14);
+          paragrafo([{ t: 'Questão ' + n + ' (certo ou errado)', b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
+          String(q.enunciado || '').split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
+          paragrafo([{ t: '(   ) Certo      (   ) Errado', b: false }], { justificar: false, depois: 4 });
+          gab.push({ n: n, r: q.gabarito ? 'Certo' : 'Errado', c: q.comentario });
+        });
+        secao('Gabarito comentado');
+        gab.forEach(function(g){
+          paragrafo([{ t: g.n + '. ' + g.r + '. ', b: true }].concat(runsMd(g.c || '')), { tam: 10, depois: 2.4 });
+        });
+      }
+
+      var tot = doc.getNumberOfPages();
+      for(var i = 1; i <= tot; i++){
+        doc.setPage(i); fonte(false, false, 8, [150, 150, 150]);
+        doc.text('persisteia.com.br', M, 297 - 10);
+        doc.text(i + ' / ' + tot, 210 - M, 297 - 10, { align: 'right' });
+      }
+      var nome = 'apostila-' + titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).toLowerCase() + '.pdf';
       var blob = doc.output('blob');
-      evento('pdf_aula', 'ler', { titulo: titulo.slice(0, 80) });
+      evento('pdf_aula', 'ler', { titulo: titulo.slice(0, 80), paginas: tot });
       try {
         var arq = new File([blob], nome, { type: 'application/pdf' });
         if(navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)){
@@ -8666,7 +8813,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
-    }).catch(function(){ toast('Não consegui gerar o PDF agora. Verifique a internet e tente de novo.'); });
+    }).catch(function(){ toast('Não consegui gerar a apostila agora. Verifique a internet e tente de novo.'); });
   }
 
   function closeLeitor(){
