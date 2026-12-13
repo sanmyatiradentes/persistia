@@ -10151,10 +10151,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('vjanTit').textContent = NOME_VERBO[v] || v;
     $('vjanSub').textContent = (ASSUNTO || '').split(/\s+[—–]\s+/)[0];
     corpo.scrollTop = 0;
+    // tudo aberto: nada de "expandir" dentro da janela (13/12/2026)
+    corpo.querySelectorAll('button[onclick^="expandirBloco("]').forEach(function(b){
+      var m = b.getAttribute('onclick').match(/expandirBloco\('([^']+)'/);
+      var box = m && $(m[1]);
+      if(box && !box.classList.contains('aberto')){ box.classList.add('aberto'); b.textContent = 'recolher'; }
+    });
     $('vjan').classList.add('open');
     document.body.classList.add('vjan-aberta');
     pintarBotaoConcluir();
     empilhar({ tela: 'hoje', verbo: v }, '#hoje');
+    // Ler já abre o Leitor; ao fechar, a aluna cai na janela com explicação, macete e cinema abertos
+    if(v === 'ler' && typeof openLeitor === 'function') setTimeout(openLeitor, 60);
   }
   function pintarBotaoConcluir(){
     var b = $('vjanOk'); if(!b || !VJAN) return;
