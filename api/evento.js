@@ -23,6 +23,11 @@ module.exports = async (req, res) => {
       args: [id(), aluno.id, String(tipo), assunto || null, verbo || null,
              detalhe ? JSON.stringify(detalhe).slice(0, 2000) : null, agora(), edital ? edital.id : null]
     });
+    // apertou "concluído" sem querer: desfaz o verbo (13/12/2026)
+    if (String(tipo) === 'verbo_desfeito' && assunto && verbo) {
+      await db.execute({ sql: 'DELETE FROM progresso WHERE aluno_id = ? AND assunto = ? AND verbo = ?', args: [aluno.id, String(assunto), String(verbo)] });
+      return res.status(200).json({ ok: true });
+    }
     if (assunto && verbo) {
       await db.execute({
         sql: `INSERT INTO progresso (aluno_id, assunto, verbo, status, atualizado_em) VALUES (?,?,?,?,?)

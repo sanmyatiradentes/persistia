@@ -1908,6 +1908,8 @@
   .ilus-esp p{font-size:.84rem; line-height:1.5; margin:0}
   .ilus-pin{font-size:1.8rem; animation:ilusGira 2.4s ease-in-out infinite}
   @keyframes ilusGira{0%,100%{transform:rotate(-12deg)} 50%{transform:rotate(12deg) scale(1.1)}}
+  .assunto-feito{display:block; width:100%; margin:0 0 8px; padding:8px 12px; border-radius:12px; border:1.5px solid var(--accent); background:var(--accent); color:var(--on-accent); font:700 .82rem "Albert Sans",sans-serif; cursor:pointer; text-align:center}
+  .assunto-feito span{font-weight:500; opacity:.85}
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
@@ -2614,6 +2616,7 @@
     <div class="ringwrap caminho so-depois">
       <div class="ringlbl">
         <p class="cm-tit"><b>0 de 8 verbos hoje</b> · toque para abrir</p>
+        <button class="assunto-feito" id="assuntoFeito" style="display:none" onclick="reabrirAssunto()">✓ Assunto concluído <span>· toque para desfazer</span></button>
         <div class="verbs">
           <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Raciocinar</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Treinar</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
         </div>
@@ -10405,12 +10408,46 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function pintarBotaoConcluir(){
     var b = $('vjanOk'); if(!b || !VJAN) return;
     var feito = !!FEITOS[VJAN.v];
-    b.textContent = feito ? '✓ Verbo concluído · voltar ao Hoje' : '✓ Concluí este verbo';
+    b.textContent = feito ? '✓ Verbo concluído · toque para desfazer' : '✓ Concluí este verbo';
     b.classList.toggle('ghost', feito);
+  }
+  // Apertou sem querer: tocar de novo desfaz (13/12/2026)
+  function desmarcarVerbo(v){
+    if(!v || !FEITOS[v]) return;
+    delete FEITOS[v];
+    document.querySelectorAll('.ringlbl .chip').forEach(function(c){ if(norm(c.dataset.v || c.textContent) === norm(v)) c.classList.remove('done'); });
+    var sb = $('sb' + v.charAt(0).toUpperCase() + v.slice(1));
+    if(sb){ sb.className = 'stbadge wait num'; sb.textContent = 'a fazer'; }
+    var n = Object.keys(FEITOS).length;
+    if($('ring')) drawRing(n);
+    var lbl = document.querySelector('.ringlbl b'); if(lbl) lbl.textContent = n + ' de 8 verbos hoje';
+    if($('hnProgTxt')) $('hnProgTxt').textContent = n + ' de 8 verbos feitos';
+    if(window.progressoHero) progressoHero(n);
+    pintarBotaoConcluir();
+    if(API && TOKEN) apiFetch('/api/evento', { tipo: 'verbo_desfeito', assunto: ASSUNTO, verbo: v, status: 'desfeito' }).catch(function(){});
+    // sem Ler ou sem Raciocinar o assunto não está concluído
+    var it = itemAtivo();
+    if(it && (v === 'ler' || v === 'raciocinar') && (it.status === 'concluido' || (it.cron_id in SEGUIR))) reabrirAssunto(true);
+  }
+  function reabrirAssunto(silencioso){
+    var it = itemAtivo(); if(!it || !API || !TOKEN) return;
+    apiFetch('/api/cronograma', { reabrir: it.cron_id }).then(function(r){ return r.json(); }).then(function(d){
+      if(!d || !d.ok){ toast((d && d.erro) || 'Não consegui desfazer agora'); return; }
+      it.status = 'pendente'; delete SEGUIR[it.cron_id];
+      (REAL && REAL.itens || []).forEach(function(x){ if(x.cron_id === it.cron_id) x.status = 'pendente'; });
+      rotuloConcluir(it);
+      if(!silencioso) toast('Desfeito: o assunto voltou a ficar em aberto');
+    }).catch(function(){ toast('Sem conexão. Tente de novo.'); });
+  }
+  function pintarAssuntoFeito(it){
+    var box = $('assuntoFeito'); if(!box) return;
+    var feito = it && (it.status === 'concluido' || (it.cron_id in SEGUIR));
+    box.style.display = feito ? '' : 'none';
   }
   function concluirVerboJanela(){
     if(!VJAN) return;
     var v = VJAN.v;
+    if(FEITOS[v]){ desmarcarVerbo(v); toast('Desfeito: ' + (NOME_VERBO[v] || v).split(' ·')[0] + ' voltou a ficar em aberto'); return; }
     if(!FEITOS[v]){
       evento('verbo_concluido_manual', v, { manual: true }, 'concluido');
       toast('✓ ' + (NOME_VERBO[v] || v).split(' ·')[0] + ' concluído');
@@ -10853,6 +10890,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
      botão leva direto à parte seguinte, que o servidor já puxou para a frente. */
   var SEGUIR = {};      // cron_id concluído → cron_id da parte seguinte (ou null)
   function rotuloConcluir(it){
+    pintarAssuntoFeito(it);
     var b = $('btnConcluir'); if(!b || !it) return;
     var temProx = Number(it.partes) > 1 && Number(it.parte) < Number(it.partes);
     var feito = it.status === 'concluido' || (it.cron_id in SEGUIR);

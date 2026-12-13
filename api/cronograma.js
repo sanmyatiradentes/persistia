@@ -203,6 +203,14 @@ module.exports = async (req, res) => {
     const edital = await editalAtivo(db, aluno.id);
     if (!edital) return res.status(200).json({ sem_edital: true });
 
+    // desfazer "assunto concluído" (apertou sem querer): volta a pendente e sai da revisão espaçada
+    if (req.method === 'POST' && (req.body || {}).reabrir) {
+      const r = (await db.execute({ sql: 'SELECT topico_id, parte FROM cronograma WHERE id = ? AND aluno_id = ?', args: [String(req.body.reabrir), aluno.id] })).rows[0];
+      if (!r) return res.status(404).json({ erro: 'Sessão não encontrada' });
+      await db.execute({ sql: "UPDATE cronograma SET status = 'pendente' WHERE id = ? AND aluno_id = ?", args: [String(req.body.reabrir), aluno.id] });
+      await db.execute({ sql: 'DELETE FROM revisoes WHERE aluno_id = ? AND topico_id = ? AND parte = ? AND feitas = 0', args: [aluno.id, r.topico_id, r.parte || 1] }).catch(() => {});
+      return res.status(200).json({ ok: true });
+    }
     if (req.method === 'POST' && (req.body || {}).concluir) {
       await db.execute({
         sql: "UPDATE cronograma SET status='concluido' WHERE id = ? AND aluno_id = ?",
