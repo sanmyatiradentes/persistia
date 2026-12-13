@@ -4550,7 +4550,10 @@
       box.innerHTML = '<p class="muted" style="font-size:.8rem; padding:8px 0">Nenhum concurso com esses filtros. Tente outra palavra, ou envie o PDF do seu edital abaixo.</p>';
       return;
     }
+    var hojeBed = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
     box.innerHTML = BED.itens.map(function(it, i){
+      // inscrição com prazo vencido não aparece como aberta (o catálogo só é relido de tempos em tempos)
+      if(it.situacao === 'inscricoes_abertas' && it.inscricoes_ate && it.inscricoes_ate < hojeBed) it = Object.assign({}, it, { situacao: 'em_andamento' });
       var sit = it.situacao ? '<span class="bed-sit' + (it.situacao === 'previsto' ? ' prev' : it.situacao === 'em_andamento' ? ' and' : '') + '">' +
         esc(SIT_NOME[it.situacao] || it.situacao) + (it.situacao === 'inscricoes_abertas' && it.inscricoes_ate ? ' até ' + it.inscricoes_ate.split('-').reverse().slice(0, 2).join('/') : '') + '</span>' : '';
       var meta = [it.banca, it.uf, it.vagas ? it.vagas + ' vagas' : '', (it.escolaridade || []).map(function(e){ return { fundamental: 'fundamental', medio: 'médio', tecnico: 'técnico', superior: 'superior' }[e] || e; }).join(', ')]
