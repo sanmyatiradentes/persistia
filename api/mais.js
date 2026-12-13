@@ -145,27 +145,41 @@ Cobre pontos DIFERENTES dos que já foram usados. Quando afirmar regra jurídica
       sisFinal = sis + `
 Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" um texto curto e original, de 80 a 120 palavras (notícia, artigo de opinião, crônica ou trecho técnico), e o "enunciado" julga SOMENTE esse texto. Não numere os textos nem escreva "texto 1", "texto 2": diga apenas "o texto". Varie os gêneros e os temas entre os itens.`;
     }
-    const bruto = await chamarGemini(sisFinal, pedido, schema);
-    let novos = (JSON.parse(bruto).itens || []).filter(Boolean);
-    if (leitura) {
-      const semNum = x => typeof x === 'string' ? x.replace(/\b([Tt]exto)\s+\d+\b(?!\s*(?:º|°|ª|\/))/g, '$1') : x;
-      novos = novos.filter(x => String(x.texto_base || '').split(/\s+/).length >= 40).map(x => {
-        const tb = String(x.texto_base).trim();
-        delete x.texto_base;
-        x.enunciado = 'Texto: ' + tb + '\n\nItem: ' + semNum(x.enunciado);
-        x.comentario = semNum(x.comentario);
-        if (Array.isArray(x.alternativas)) x.alternativas = x.alternativas.map(semNum);
-        return x;
-      });
+    // A conferência às cegas descarta as duvidosas (às vezes metade). Repete até juntar 10,
+    // pedindo um pouco a mais a cada volta, sem passar de 3 voltas (13/12/2026).
+    const META = (tipo === 'flashcards') ? cfg.n : 10;
+    let novos = [];
+    const inicio = Date.now();
+    for (let volta = 0; volta < 3 && novos.length < META && Date.now() - inicio < 110000; volta++) {
+      const falta = META - novos.length;
+      const pedir = tipo === 'flashcards' ? falta : Math.min(16, Math.ceil(falta * 1.5) + 1);
+      const evitar = novos.length ? '\n\nTambém já foram geradas agora (não repita):\n- ' +
+        novos.map(x => String(x.enunciado || x.frente || '').replace(/^Texto:[\s\S]*?\n\nItem:\s*/, '').slice(0, 160)).join('\n- ') : '';
+      const bruto = await chamarGemini(sisFinal.replace('Gere ' + cfg.n + ' ', 'Gere ' + pedir + ' '), pedido + evitar, schema);
+      let lote = (JSON.parse(bruto).itens || []).filter(Boolean);
+      if (leitura) {
+        const semNum = x => typeof x === 'string' ? x.replace(/\b([Tt]exto)\s+\d+\b(?!\s*(?:º|°|ª|\/))/g, '$1') : x;
+        lote = lote.filter(x => String(x.texto_base || '').split(/\s+/).length >= 40).map(x => {
+          const tb = String(x.texto_base).trim();
+          delete x.texto_base;
+          x.enunciado = 'Texto: ' + tb + '\n\nItem: ' + semNum(x.enunciado);
+          x.comentario = semNum(x.comentario);
+          if (Array.isArray(x.alternativas)) x.alternativas = x.alternativas.map(semNum);
+          return x;
+        });
+      }
+      // questões novas passam pela resolução às cegas antes de chegar ao aluno
+      if (tipo === 'questoes' || tipo === 'questoes_me') {
+        const c = await conferirQuestoes({
+          ce: tipo === 'questoes' ? lote : [], me: tipo === 'questoes_me' ? lote : [],
+          contexto: `Disciplina: ${info.disciplina || ''}\nTópico: ${info.topico || ''}\n`, anexo: regraNorma ? regraNorma.anexo : ''
+        });
+        lote = tipo === 'questoes' ? c.ce : c.me;
+      }
+      novos = novos.concat(lote);
+      if (tipo === 'flashcards') break;
     }
-    // questões novas passam pela resolução às cegas antes de chegar ao aluno
-    if (tipo === 'questoes' || tipo === 'questoes_me') {
-      const c = await conferirQuestoes({
-        ce: tipo === 'questoes' ? novos : [], me: tipo === 'questoes_me' ? novos : [],
-        contexto: `Disciplina: ${info.disciplina || ''}\nTópico: ${info.topico || ''}\n`, anexo: regraNorma ? regraNorma.anexo : ''
-      });
-      novos = tipo === 'questoes' ? c.ce : c.me;
-    }
+    novos = novos.slice(0, Math.max(META, cfg.n));
     if (!novos.length) return res.status(422).json({ erro: 'As questões novas não passaram na conferência. Tente de novo.' });
 
     pacote[tipo] = (pacote[tipo] || []).concat(novos);

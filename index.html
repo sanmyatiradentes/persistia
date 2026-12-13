@@ -6341,7 +6341,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(btn){ btn.disabled = true; btn.textContent = 'Gerando…'; }
     if(tipo !== 'flashcards' && !completar){
       var resB = $('qResultado');
-      if(resB) resB.innerHTML = '<p class="muted" style="font-size:.85rem; margin-top:14px">Gerando 10 questões novas e conferindo cada uma antes de mostrar… leva cerca de 1 minuto.</p>';
+      if(resB) resB.innerHTML = '<p class="muted" style="font-size:.85rem; margin-top:14px">Gerando 10 questões novas e conferindo cada uma antes de mostrar… leva de 1 a 2 minutos.</p>';
     }
     apiFetch('/api/mais', { topico_id: it.topico_id, parte: it.parte || 1, partes: it.partes || 1, tipo: alvo })
       .then(function(r){ return r.json().then(function(d){ return { s: r.status, d: d }; }); })
