@@ -63,7 +63,7 @@
   // No site, no celular, os cartões vêm recolhidos (css/leitura.css): abertos, os
   // três somavam 4 mil px no meio da página de apresentação. No app, tudo aberto.
   function cartao(qual, extra, cabeca, corpo, raiz, rotulo) {
-    var rec = !noApp(raiz);
+    var rec = false;   // 13/12/2026: nada recolhido — os cartões vêm inteiros e deslizam para o lado
     return '<article class="ld-card ld-c-' + qual + (extra ? ' ' + extra : '') + (rec ? ' ld-rec' : '') + (abertos[qual] ? ' aberto' : '') + '">' +
       cabeca + '<div class="ld-corpo">' + corpo + '</div>' +
       (rec ? '<button class="ld-mais" data-ld="abrir-card" data-qual="' + qual + '">' + rotulo + '</button>' : '') +
@@ -93,7 +93,7 @@
           '<span class="ld-seq">' + (SEQ > 1 ? '🔥 ' + SEQ + ' dias seguidos' : 'Comece sua sequência hoje') + '</span></div>' +
         (painelLembrete && !noApp(raiz) ? htmlLembrete() : '') +
       '</div>' +
-      '<div class="ld-grade">' +
+      '<div class="ld-grade ld-carrossel">' +
         cartao('leitura', 'principal',
           '<div class="ld-tag">Leitura do dia · ' + esc(lt.eixo) + '</div>' +
           '<h3 class="ld-tit">' + esc(lt.tema) + '</h3>' +
@@ -103,7 +103,7 @@
           '<p class="ld-pergunta">' + esc(lt.pergunta) + '</p>' +
           '<p class="ld-frase">' + esc(lt.frase) + '</p>',
           raiz, 'Ler a leitura inteira') +
-        '<div class="ld-lado">' +
+        '' +
           cartao('tecnica', '',
             '<div class="ld-tag">Técnica do dia</div>' +
             '<h3 class="ld-tit">' + esc(t.nome) + '</h3>' +
@@ -121,8 +121,8 @@
             '<div class="ld-acao"><strong>Como cai na prova</strong><p>' + esc(cf.como_cai) + '</p></div>' +
             '<div class="ld-alerta"><strong>Pegadinha</strong><p>' + esc(cf.pegadinha) + '</p></div>',
             raiz, 'Ver como cai na prova') +
-        '</div>' +
       '</div>' +
+      '<div class="ld-pontos"><span class="on" style="--pc:#0B9F74"></span><span style="--pc:#6D5BF5"></span><span style="--pc:#E0681F"></span><small>arraste para o lado →</small></div>' +
       (noApp(raiz) ? '' :
         '<div class="ld-cta"><p>Quer isso junto do seu cronograma, com aula, questões e revisão de cada assunto do seu edital?</p>' +
         '<button class="btn small" onclick="abrirConta(\'cadastro\')">Começar meus 7 dias grátis</button></div>') +
@@ -454,6 +454,20 @@
     var alvo = (raiz || document).querySelector('.ld-detalhe');
     if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
+
+  document.addEventListener('scroll', function (e) {
+    var g = e.target; if (!g.classList || !g.classList.contains('ld-carrossel')) return;
+    var cards = g.querySelectorAll('.ld-card'), i = 0, melhor = 1e9;
+    cards.forEach(function (c, k) { var d = Math.abs(c.offsetLeft - g.scrollLeft - g.offsetLeft); if (d < melhor) { melhor = d; i = k; } });
+    var pts = g.parentNode.querySelectorAll('.ld-pontos span');
+    pts.forEach(function (p, k) { p.classList.toggle('on', k === i); });
+  }, true);
+  document.addEventListener('click', function (e) {
+    var p = e.target.closest('.ld-pontos span'); if (!p) return;
+    var pts = Array.prototype.slice.call(p.parentNode.querySelectorAll('span')), k = pts.indexOf(p);
+    var g = p.parentNode.parentNode.querySelector('.ld-carrossel'), c = g && g.querySelectorAll('.ld-card')[k];
+    if (c) g.scrollTo({ left: c.offsetLeft - g.offsetLeft, behavior: 'smooth' });
+  });
 
   function iniciar() {
     SEQ = registrarVisita();

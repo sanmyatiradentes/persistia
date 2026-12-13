@@ -118,3 +118,17 @@
 .ld-trilha b{color:color-mix(in srgb, var(--tc) 60%, var(--ink))}
 .ld-trilha .ld-barra span{background:var(--tc)}
 .ld-trilha .ld-btn{border-color:var(--tc); color:var(--tc)}
+
+/* 13/12/2026: cartões inteiros, lado a lado, arrastando com o dedo (como na InspireIA) */
+.ld-grade.ld-carrossel{display:flex !important; grid-template-columns:none !important; gap:14px; overflow-x:auto; scroll-snap-type:x mandatory;
+  -webkit-overflow-scrolling:touch; padding:4px 2px 10px; margin:0 -2px; scrollbar-width:none; align-items:stretch}
+.ld-carrossel::-webkit-scrollbar{display:none}
+.ld-carrossel > .ld-card{flex:0 0 min(88%, 460px); scroll-snap-align:start; max-height:none}
+.ld-carrossel .ld-corpo{max-height:none !important; overflow:visible !important}
+.ld-carrossel .ld-corpo::after{display:none !important}
+.ld-carrossel .ld-mais{display:none !important}
+.ld-carrossel .ld-botoes{display:flex !important}
+.ld-pontos{display:flex; align-items:center; justify-content:center; gap:8px; margin:4px 0 6px}
+.ld-pontos span{width:9px; height:9px; border-radius:99px; background:color-mix(in srgb, var(--pc) 35%, var(--card)); cursor:pointer; transition:width .2s}
+.ld-pontos span.on{width:26px; background:var(--pc)}
+.ld-pontos small{font-size:.72rem; color:var(--muted); margin-left:6px}

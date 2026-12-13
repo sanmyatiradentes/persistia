@@ -135,7 +135,7 @@
 </head>
 <body>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap">
-<link rel="stylesheet" href="/css/leitura.css?v=5">
+<link rel="stylesheet" href="/css/leitura.css?v=6">
 <link rel="stylesheet" href="/css/cartoes.css?v=4">
 <style>
   :root{
@@ -1819,6 +1819,66 @@
   .cump-row .cr-bar i{display:block; height:100%; border-radius:99px}
   .cump-row small{font-size:.72rem; color:var(--muted)}
   .cump-row .dot{width:9px; height:9px; border-radius:50%; flex:none}
+  /* ===== 13/12/2026: botões com cor (claro por padrão, forte quando feito/selecionado), no claro e no escuro ===== */
+  .btn{background:linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow:0 3px 10px color-mix(in srgb, var(--accent) 30%, transparent)}
+  .btn.ghost{background:color-mix(in srgb, var(--accent) 13%, var(--card)); color:var(--accent); border:1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow:none}
+  .btn.ghost:hover{background:color-mix(in srgb, var(--accent) 22%, var(--card))}
+  .iconbtn{background:color-mix(in srgb, var(--accent) 12%, var(--card)); color:var(--accent); border-color:color-mix(in srgb, var(--accent) 40%, transparent)}
+  .lmode{background:color-mix(in srgb, var(--accent) 8%, var(--card))}
+  .lmode button{color:color-mix(in srgb, var(--accent) 70%, var(--ink))}
+  .seg{background:color-mix(in srgb, var(--accent) 8%, var(--card))}
+  .seg button{color:color-mix(in srgb, var(--accent) 70%, var(--ink))}
+  .lg-alt{color:var(--accent); font-weight:700}
+  .tab.active{background:color-mix(in srgb, var(--accent) 14%, transparent); border-radius:14px}
+  .atalho{background:color-mix(in srgb, var(--ac, var(--accent)) 12%, var(--card)); border-color:color-mix(in srgb, var(--ac, var(--accent)) 40%, transparent)}
+  .q-btns .btn.ghost:nth-child(5n+1){--accent:#1E88E5}
+  .q-btns .btn.ghost:nth-child(5n+2){--accent:#6D5BF5}
+  .q-btns .btn.ghost:nth-child(5n+3){--accent:#E0681F}
+  .q-btns .btn.ghost:nth-child(5n+4){--accent:#E0457B}
+  .q-btns .btn.ghost:nth-child(5n+5){--accent:#0E9AA7}
+  :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+1){--accent:#64B5F6}
+  :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+2){--accent:#A89BFF}
+  :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+3){--accent:#FFA060}
+  :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+4){--accent:#FF7FAE}
+  :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+5){--accent:#4FD3DE}
+  /* cada verbo com a sua cor: claro a fazer, forte quando feito */
+  .caminho .verbs .chip{--vc:var(--accent)}
+  .caminho .verbs .chip[data-v="ler"]{--vc:#0B9F74}
+  .caminho .verbs .chip[data-v="ouvir"]{--vc:#1E88E5}
+  .caminho .verbs .chip[data-v="raciocinar"]{--vc:#6D5BF5}
+  .caminho .verbs .chip[data-v="treinar"]{--vc:#E0681F}
+  .caminho .verbs .chip[data-v="falar"]{--vc:#E0457B}
+  .caminho .verbs .chip[data-v="digitar"]{--vc:#0E9AA7}
+  .caminho .verbs .chip[data-v="escrever"]{--vc:#C99A06}
+  .caminho .verbs .chip[data-v="perguntar"]{--vc:#E2553D}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="ler"]{--vc:#2EE6A6}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="ouvir"]{--vc:#64B5F6}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="raciocinar"]{--vc:#A89BFF}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="treinar"]{--vc:#FFA060}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="falar"]{--vc:#FF7FAE}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="digitar"]{--vc:#4FD3DE}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="escrever"]{--vc:#F2C94C}
+  :root[data-theme="dark"] .caminho .verbs .chip[data-v="perguntar"]{--vc:#FF7A66}
+  .caminho .verbs .chip, .caminho .verbs .chip.now{background:color-mix(in srgb, var(--vc) 15%, var(--card)); color:color-mix(in srgb, var(--vc) 80%, var(--ink)); border:1.5px solid color-mix(in srgb, var(--vc) 45%, transparent)}
+  .caminho .verbs .chip:hover{border-color:var(--vc)}
+  .caminho .verbs .chip.done{background:var(--vc); color:#fff; border-color:var(--vc); box-shadow:0 2px 8px color-mix(in srgb, var(--vc) 40%, transparent)}
+  :root[data-theme="dark"] .caminho .verbs .chip.done{color:#06120D}
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) .q-btns .btn.ghost:nth-child(5n+1){--accent:#64B5F6}
+    :root:not([data-theme="light"]) .q-btns .btn.ghost:nth-child(5n+2){--accent:#A89BFF}
+    :root:not([data-theme="light"]) .q-btns .btn.ghost:nth-child(5n+3){--accent:#FFA060}
+    :root:not([data-theme="light"]) .q-btns .btn.ghost:nth-child(5n+4){--accent:#FF7FAE}
+    :root:not([data-theme="light"]) .q-btns .btn.ghost:nth-child(5n+5){--accent:#4FD3DE}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="ler"]{--vc:#2EE6A6}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="ouvir"]{--vc:#64B5F6}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="raciocinar"]{--vc:#A89BFF}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="treinar"]{--vc:#FFA060}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="falar"]{--vc:#FF7FAE}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="digitar"]{--vc:#4FD3DE}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="escrever"]{--vc:#F2C94C}
+    :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="perguntar"]{--vc:#FF7A66}
+    :root:not([data-theme="light"]) .caminho .verbs .chip.done{color:#06120D}
+  }
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
@@ -2526,7 +2586,7 @@
       <div class="ringlbl">
         <p class="cm-tit"><b>0 de 8 verbos hoje</b> · toque para abrir</p>
         <div class="verbs">
-          <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Questões</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Cartões</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
+          <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Raciocinar</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Treinar</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
         </div>
       </div>
       <button class="rv-linha1" id="revLinha" style="display:none" onclick="atalhoRevisao()"></button>
@@ -10193,7 +10253,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     ler: ['t-ler', 't-simples', 't-mnemo', 't-cine', 'cardRefazer'], ouvir: ['t-ouvir', 't-musica', 'cardMinhaVoz'], raciocinar: ['t-raciocinar'],
     treinar: ['t-treinar'], falar: ['t-falar'], digitar: ['t-digitar'], escrever: ['t-escrever', 't-visual'], perguntar: ['t-perguntar']
   };
-  var NOME_VERBO = { ler: 'Ler · a teoria', ouvir: 'Ouvir', raciocinar: 'Questões', treinar: 'Cartões', falar: 'Falar', digitar: 'Digitar', escrever: 'Escrever', perguntar: 'Perguntar' };
+  var NOME_VERBO = { ler: 'Ler · a teoria', ouvir: 'Ouvir', raciocinar: 'Raciocinar · questões', treinar: 'Treinar · cartões', falar: 'Falar', digitar: 'Digitar', escrever: 'Escrever', perguntar: 'Perguntar' };
   var VJAN = null; // { v, itens: [{ el, marca }] }
   function focoVerbo(v){
     if(VJAN) devolverVerbo();
@@ -12282,7 +12342,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!c){ card.style.display = 'none'; return; }
     card.style.display = '';
     var MESC = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-    var NV = { ler: 'Ler', ouvir: 'Ouvir', raciocinar: 'Questões', treinar: 'Cartões', falar: 'Falar', digitar: 'Digitar', escrever: 'Escrever', perguntar: 'Perguntar' };
+    var NV = { ler: 'Ler', ouvir: 'Ouvir', raciocinar: 'Raciocinar · questões', treinar: 'Treinar · cartões', falar: 'Falar', digitar: 'Digitar', escrever: 'Escrever', perguntar: 'Perguntar' };
     // total do edital mostrado
     var tp = 0, tc = 0, tt = 0, tct = 0;
     (c.por_disciplina || []).forEach(function(o){ tp += o.previstas; tc += o.concluidas_previstas; tt += o.total; tct += o.concluidas; });
@@ -12412,4 +12472,4 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
 <script src="/js/cartoes.js?v=7" defer></script>
-<script src="/js/leitura.js?v=5" defer></script>
+<script src="/js/leitura.js?v=6" defer></script>
