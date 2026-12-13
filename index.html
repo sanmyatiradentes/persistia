@@ -11079,7 +11079,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     ordem.forEach(function(id){
       var g = grupos[id]; if(!g.aberto) return;
       var pal = palavrasChave(g.topico); if(!pal.length) return;
-      var precisa = pal.length <= 2 ? pal.length : Math.ceil(pal.length * 0.6), fortes = 0;
+      var precisa = pal.length <= 2 ? pal.length : Math.ceil(pal.length * 0.75), fortes = 0;
       jan.forEach(function(b){ var n = 0; pal.forEach(function(p){ if(b.indexOf(' ' + p) >= 0) n++; }); if(n >= precisa) fortes++; });
       var minimo = jan.length <= 2 ? 1 : (pal.length === 1 ? 3 : 2);
       if(fortes >= minimo){ g.fortes = fortes; achados.push(g); }
@@ -11146,7 +11146,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     (function prox(k){
       if(k >= marc.length){
         st.textContent = ok ? ('Pronto: ' + ok + (ok > 1 ? ' assuntos agora usam' : ' assunto agora usa') + ' o seu material' + (falhas ? '; ' + falhas + ' não deu (motivo ao lado).' : '.') +
-          (ok > (lote.atualOk ? 1 : 0) ? ' Os outros recebem a aula nova quando o dia deles chegar.' : '')) : 'Nenhum assunto pôde usar o arquivo.';
+          (ok > (lote.atualOk ? 1 : 0) ? ' Os demais assuntos marcados já ficam com o material e a aula nova sai quando você abrir cada um.' : '')) : 'Nenhum assunto pôde usar o arquivo.';
         evento('material_proprio', null, { ext: extDe(f), mb: Math.round(f.size / 1048576), assuntos: ok, falhas: falhas, lote: marc.length > 1 });
         var b = $('loteSim'); b.disabled = false; b.textContent = 'Fechar'; b.onclick = function(){ fecharLote(true); };
         $('loteNao').style.display = 'none';
