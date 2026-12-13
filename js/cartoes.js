@@ -258,7 +258,7 @@
         (lista ? '<ul class="pc-lista">' + lista + '</ul>' : '') +
         '<div class="pc-acoes">' +
         (nq ? '<button class="pc-btn p" data-pc-acao="revisao">Começar a revisão (' + nq + ')</button>' : '') +
-        (fc ? '<button class="pc-btn" data-pc-acao="cartoes">Cartões vencidos (' + fc + ')</button>' : '') +
+        (fc ? '<button class="pc-btn" data-pc-acao="cartoes">Cartões de hoje (' + Math.min(fc, 20) + ')</button>' : '') +
         (cad ? '<button class="pc-btn" data-pc-acao="caderno">Caderno de erros (' + cad + ')</button>' : '') + '</div>'
     };
   }
@@ -350,7 +350,12 @@
           '<h2>' + e(topico) + '</h2><p>Revisão, teoria, macete, Cinema mental e questões, um cartão por vez. Toque em 🎧 Ouvir para escutar.</p><p class="pc-dica">Deslize →</p>' });
         gravar('persis_capa_vista', true);
       }
-      var rv = cardRevisao(); if (rv) cards.push(rv);
+      // Revisão antes do assunto novo só na 1ª abertura do dia; no "Continuar" a aluna
+      // cai direto na aula e a revisão fica no fim (menos toques, 13/12/2026).
+      var diaHoje = new Date().toISOString().slice(0, 10);
+      var rv = cardRevisao(), revDepois = false;
+      if (rv && ler('persis_rev_dia', '') === diaHoje) revDepois = true;
+      else if (rv) { cards.push(rv); gravar('persis_rev_dia', diaHoje); }
       var paras = String(C.resumo || '').split(/\n+/).filter(function (x) { return x.trim(); });
       if (paras.length) cards.push({
         classe: 'pc-c-teoria', ouvir: topico + '. ' + sem(paras.join(' ')),
@@ -379,6 +384,7 @@
           (fey ? '<p class="pc-destaque">' + e(fey.pergunta) + '</p>' : '<p>Explicar em voz alta é o teste de quem aprendeu de verdade.</p>') +
           '<div class="pc-acoes">' + cardTarefa('t-falar', '🎙️ Explicar em voz alta') + cardTarefa('t-escrever', '✍️ Mapa mental de memória') + cardTarefa('t-treinar', '🃏 Flashcards do assunto') + '</div>'
       });
+      if (revDepois) cards.push(rv);
       var seq = (document.getElementById('streakN') || {}).textContent || '';
       cards.push({
         classe: 'pc-c-fim',

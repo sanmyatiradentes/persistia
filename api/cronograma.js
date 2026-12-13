@@ -544,7 +544,34 @@ module.exports = async (req, res) => {
       args: [aluno.id, assuntoHoje]
     });
 
+    // Últimas aulas que a aluna abriu: o replanejamento empurra para a frente o que não
+    // foi concluído e a aula de ontem "sumia" dos dias anteriores (13/12/2026).
+    let recentes = [];
+    try {
+      const ab = await db.execute({
+        sql: `SELECT json_extract(detalhe, '$.cron_id') AS cron_id, MAX(criado_em) AS quando FROM eventos
+              WHERE aluno_id = ? AND tipo = 'abriu_aula' GROUP BY 1 ORDER BY quando DESC LIMIT 8`,
+        args: [aluno.id]
+      });
+      const porId = {}; todos.forEach(r => { porId[r.cron_id] = r; });
+      let ids = ab.rows.map(x => x.cron_id).filter(id => porId[id]);
+      // quem estudou antes deste registro: completa com o histórico dos verbos feitos
+      if (ids.length < 6) {
+        const nome = r => r.topico + (Number(r.partes) > 1 ? ' (parte ' + r.parte + ')' : '') + ' — ' + r.disciplina;
+        const porAssunto = {}; todos.forEach(r => { porAssunto[nome(r)] = r.cron_id; });
+        const pr = await db.execute({
+          sql: 'SELECT assunto, MAX(atualizado_em) AS q FROM progresso WHERE aluno_id = ? GROUP BY assunto ORDER BY q DESC LIMIT 20',
+          args: [aluno.id]
+        });
+        pr.rows.forEach(x => { const id = porAssunto[x.assunto]; if (id && !ids.includes(id)) ids.push(id); });
+      }
+      recentes = ids.slice(0, 8).map(id => porId[id]).filter(Boolean).map(r => ({
+        cron_id: r.cron_id, topico: r.topico, disciplina: r.disciplina, parte: r.parte || 1, partes: r.partes || 1, status: r.status
+      }));
+    } catch (_) {}
+
     return res.status(200).json({
+      recentes,
       edital: edital.titulo, edital_id: edital.id, banca: edital.banca || null, data_prova: dataProvaFinal,
       formato: (() => { try { return edital.formato ? JSON.parse(edital.formato) : null; } catch (_) { return null; } })(),
       // o app precisa saber com que ritmo o plano foi montado, para mostrar e

@@ -318,7 +318,8 @@ module.exports = async (req, res) => {
                      t.id AS topico_id, t.nome AS topico, t.ordem AS ordem_topico,
                      d.nome AS disciplina, d.ordem AS ordem_disc,
                      (SELECT COUNT(*) FROM conteudos k
-                       WHERE k.topico_id = t.id OR k.topico_id LIKE t.id || ':%') AS pacotes
+                       WHERE k.topico_id = CASE WHEN c.partes > 1 THEN t.id || ':' || c.parte || '/' || c.partes ELSE t.id END
+                          OR k.topico_id = CASE WHEN c.partes > 1 THEN t.id || ':' || c.parte || '/' || c.partes ELSE t.id END || '::texto') AS pacotes
               FROM cronograma c
               JOIN topicos t ON t.id = c.topico_id
               JOIN disciplinas d ON d.id = t.disciplina_id
@@ -350,7 +351,21 @@ module.exports = async (req, res) => {
       const r = await db.execute({
         sql: 'SELECT json, criado_em FROM conteudos WHERE topico_id = ?', args: [chave]
       });
+      // Aula ainda não juntada num pacote só (os 4 blocos ficaram guardados soltos):
+      // mostra o que existe em vez de dizer "não gerado" (13/12/2026).
       if (!r.rows.length) {
+        const soltos = await db.execute({ sql: 'SELECT topico_id, json, criado_em FROM conteudos WHERE topico_id LIKE ?', args: [chave + '::%'] });
+        if (soltos.rows.length) {
+          const pacote = {};
+          let criado = null;
+          for (const b of ['texto', 'apoio', 'midia', 'pratica']) {
+            const linha = soltos.rows.find(x => x.topico_id === chave + '::' + b);
+            if (!linha) continue;
+            try { Object.assign(pacote, JSON.parse(linha.json)); } catch (_) {}
+            criado = criado || linha.criado_em;
+          }
+          if (pacote.resumo) return res.status(200).json({ pacote, criado_em: criado, em_blocos: true });
+        }
         return res.status(404).json({ erro: 'Este assunto ainda não foi gerado — o material nasce quando o aluno abre o dia.' });
       }
       let pacote = null;
