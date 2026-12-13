@@ -2388,7 +2388,7 @@
       <h2>Seus dados</h2>
       <p class="sub">Transparência sobre o que guardamos e por quê.</p>
       <div class="st-lgpd">
-        <p>A PersisteIA trata seus dados pessoais em conformidade com a Lei Geral de Proteção de Dados (Lei n.º 13.709/2018). Coletamos apenas o necessário para o serviço funcionar: seu nome e e-mail para manter a conta, o edital que você envia para gerar o cronograma e o registro do seu progresso de estudo para calcular revisões e desempenho.</p>
+        <p>A PersisteIA trata seus dados pessoais em conformidade com a Lei Geral de Proteção de Dados (Lei n.º 13.709/2018). Coletamos apenas o necessário para o serviço funcionar: seu nome e e-mail para manter a conta, seu WhatsApp apenas para o suporte entrar em contato quando você precisar de ajuda (não é usado para propaganda nem compartilhado), o edital que você envia para gerar o cronograma e o registro do seu progresso de estudo para calcular revisões e desempenho.</p>
         <p>Seus dados não são vendidos, alugados nem compartilhados com terceiros para fins publicitários. O conteúdo do seu edital é usado exclusivamente para produzir o seu plano e o seu material de estudo. Suas gravações de voz ficam guardadas no seu próprio aparelho. Você pode, a qualquer momento, solicitar acesso, correção ou exclusão dos seus dados — inclusive o encerramento definitivo da conta.</p>
         <p>Para melhorar o serviço e ajudar quem tem dificuldade, registramos quando você entra, quais etapas usa e os erros que aparecem na tela. Não registramos o que você escreve nem sua senha. Esses registros ficam guardados por 12 meses e podem ser apagados a seu pedido.</p>
         <p>Dúvidas, pedidos ou exercício de direitos: <a href="mailto:persisteiamentoria@outlook.com">persisteiamentoria@outlook.com</a>.</p>
@@ -3774,6 +3774,8 @@
     <p class="muted" style="font-size:.85rem">Seu progresso fica salvo e sincronizado — é rapidinho.</p>
     <input id="lgNome" type="text" placeholder="Seu nome" autocomplete="name">
     <input id="lgEmail" type="email" placeholder="Seu e-mail" autocomplete="email">
+    <div id="lgTelBox"><input id="lgTel" type="tel" inputmode="tel" placeholder="Seu WhatsApp com DDD — (92) 99999-9999" autocomplete="tel" oninput="lgMascara(this)">
+    <p class="muted" style="font-size:.75rem;margin:-4px 0 6px">Só para o suporte falar com você se precisar de ajuda.</p></div>
     <input id="lgSenha" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="new-password">
     <p class="err" id="lgErr"></p>
     <button class="btn" id="lgBtn" onclick="lgEnviar()">Começar</button>
@@ -3988,14 +3990,27 @@
     lgModo = (lgModo === 'cadastro') ? 'login' : 'cadastro';
     $('lgTitle').textContent = lgModo === 'cadastro' ? 'Criar minha conta' : 'Entrar';
     $('lgNome').style.display = lgModo === 'cadastro' ? 'block' : 'none';
+    $('lgTelBox').style.display = lgModo === 'cadastro' ? 'block' : 'none';
     $('lgBtn').textContent = lgModo === 'cadastro' ? 'Começar' : 'Entrar';
     $('lgAlt').textContent = lgModo === 'cadastro' ? 'Já tenho conta — entrar' : 'Não tenho conta — criar';
     $('lgErr').textContent = '';
   }
+  // (92) 99999-9999 enquanto digita
+  function lgMascara(el){
+    var d = el.value.replace(/\D/g, '');
+    if(d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
+    d = d.slice(0, 11);
+    el.value = d.length > 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length - 4) + '-' + d.slice(-4)
+             : d.length > 2 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : d;
+  }
   function lgEnviar(){
     $('lgErr').textContent = '';
+    if(lgModo === 'cadastro'){
+      var tel = $('lgTel').value.replace(/\D/g, '');
+      if(tel.length < 10 || tel.length > 13){ $('lgErr').textContent = 'Informe um WhatsApp com DDD'; return; }
+    }
     $('lgBtn').disabled = true;
-    apiFetch('/api/auth', { acao: lgModo, nome: $('lgNome').value, email: $('lgEmail').value, senha: $('lgSenha').value, origem: origemDaVisita() })
+    apiFetch('/api/auth', { acao: lgModo, nome: $('lgNome').value, email: $('lgEmail').value, telefone: $('lgTel').value, senha: $('lgSenha').value, origem: origemDaVisita() })
       .then(function(r){ return r.json().then(function(d){ return { s: r.status, d: d }; }); })
       .then(function(x){
         $('lgBtn').disabled = false;
@@ -4843,6 +4858,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     lgModo = (modo === 'login') ? 'login' : 'cadastro';
     $('lgTitle').textContent = lgModo === 'cadastro' ? 'Criar minha conta' : 'Entrar';
     $('lgNome').style.display = lgModo === 'cadastro' ? 'block' : 'none';
+    $('lgTelBox').style.display = lgModo === 'cadastro' ? 'block' : 'none';
     $('lgBtn').textContent = lgModo === 'cadastro' ? 'Começar meus 7 dias' : 'Entrar';
     $('lgAlt').textContent = lgModo === 'cadastro' ? 'Já tenho conta — entrar' : 'Não tenho conta — criar';
     $('lgEsqueci').style.display = lgModo === 'login' ? 'block' : 'none';
@@ -5681,7 +5697,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           (a.teste_nao_iniciado ? ' · não começou' :
            (a.dias_restantes !== null && (a.situacao === 'teste' || a.situacao === 'cortesia') ? ' · ' + a.dias_restantes + 'd' : '')) +
           (a.plano === 'avulso' ? ' · até ' + fmtData(a.acesso_ate) : '') + '</span></div>' +
-        '<div class="lin"><small>' + esc(a.email) + '</small></div>' +
+        '<div class="lin"><small>' + esc(a.email) + (a.telefone ? ' · <a href="https://wa.me/' + esc(a.telefone) + '" target="_blank" rel="noopener">WhatsApp +' + esc(a.telefone) + '</a>' : '') + '</small></div>' +
         '<div class="lin"><small>' + (a.edital ? esc(a.edital) : 'sem edital') + ' · ' + a.concluidas + '/' + a.sessoes + ' sessões · ' + a.eventos + ' ações' +
           (a.ultimo_evento ? ' · último acesso ' + fmtData(String(a.ultimo_evento).slice(0,10)) : '') +
           (a.ultimo_tipo ? ' · última ação: ' + esc(NOME_EVENTO[a.ultimo_tipo] || a.ultimo_tipo) : '') +

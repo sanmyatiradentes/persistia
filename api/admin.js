@@ -391,7 +391,7 @@ module.exports = async (req, res) => {
     try { confirmacoes = await confirmarPendentes(); } catch (e) { console.warn('admin: confirmações', String(e).slice(0, 200)); }
 
     const alunos = await db.execute(`
-      SELECT a.id, a.nome, a.email, a.criado_em, a.origem,
+      SELECT a.id, a.nome, a.email, a.criado_em, a.origem, a.telefone,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'viu_preco') AS viu_preco,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'clicou_pagar') AS clicou_pagar,
              s.estado, s.fim_teste, s.cortesia_ate, s.proxima_cobranca, s.acesso_ate,
@@ -428,7 +428,7 @@ module.exports = async (req, res) => {
       const fim = cortesia ? r.cortesia_ate : r.fim_teste;
       return {
         id: r.id, nome: r.nome, email: r.email, criado_em: r.criado_em,
-        origem: r.origem || null, viu_preco: Number(r.viu_preco) || 0, clicou_pagar: Number(r.clicou_pagar) || 0,
+        origem: r.origem || null, telefone: r.telefone || null, viu_preco: Number(r.viu_preco) || 0, clicou_pagar: Number(r.clicou_pagar) || 0,
         situacao,
         teste_nao_iniciado: situacao === 'teste' && naoIniciado,
         dias_restantes: fim ? Math.max(0, Math.ceil((new Date(fim) - new Date()) / 86400000)) : null,

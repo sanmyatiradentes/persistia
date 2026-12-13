@@ -110,19 +110,23 @@ module.exports = async (req, res) => {
 
     if (acao === 'cadastro') {
       if (!nome || !String(nome).trim()) return res.status(400).json({ erro: 'Informe seu nome' });
+      // WhatsApp para o suporte: só dígitos, sempre com 55 na frente
+      let tel = String((req.body || {}).telefone || '').replace(/\D/g, '');
+      if (tel.length === 10 || tel.length === 11) tel = '55' + tel;
+      if (!/^55\d{10,11}$/.test(tel)) return res.status(400).json({ erro: 'Informe um WhatsApp com DDD' });
       const ja = await db.execute({ sql: 'SELECT id FROM alunos WHERE email = ?', args: [mail] });
       if (ja.rows.length) return res.status(409).json({ erro: 'Este e-mail já tem conta — use Entrar' });
       const sal = crypto.randomBytes(16).toString('hex');
       const alunoId = id();
       await db.execute({
-        sql: 'INSERT INTO alunos (id, nome, email, senha_hash, sal, criado_em, origem) VALUES (?,?,?,?,?,?,?)',
+        sql: 'INSERT INTO alunos (id, nome, email, senha_hash, sal, criado_em, origem, telefone) VALUES (?,?,?,?,?,?,?,?)',
         args: [alunoId, String(nome).trim(), mail, hashSenha(senha, sal), sal, agora(),
-               String((req.body || {}).origem || '').replace(/[^\w .:\/-]/g, '').slice(0, 80) || null]
+               String((req.body || {}).origem || '').replace(/[^\w .:\/-]/g, '').slice(0, 80) || null, tel]
       });
       const tk = await novaSessao(db, alunoId);
       // Central de clientes: e-mail para a gestora na hora (melhor esforço, até 4 s, nunca lança erro)
       await registrar({ cliente_id: alunoId, email: mail, tipo: 'cadastro', req,
-        detalhe: { nome: String(nome).trim(), email: mail, origem: String((req.body || {}).origem || '').slice(0, 80) || null } });
+        detalhe: { nome: String(nome).trim(), email: mail, telefone: tel, origem: String((req.body || {}).origem || '').slice(0, 80) || null } });
 
       // boas-vindas: melhor-esforço, nunca segura o cadastro
       enviarEmail({
