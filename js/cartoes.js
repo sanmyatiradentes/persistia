@@ -53,7 +53,8 @@
   function pintarAtalhos() {
     var el = $('atRev'); if (!el || !window.REV) return;
     var nq = (REV.questoes || []).length, fc = REV.fc_vencidos || 0;
-    el.textContent = nq ? nq + (nq === 1 ? ' questão' : ' questões') + (fc ? ' · ' + fc + ' cartões' : '') : (fc ? fc + ' cartões vencidos' : 'em dia ✓');
+    fc = Math.min(fc, 20);   // dose do dia
+    el.textContent = nq ? nq + (nq === 1 ? ' questão' : ' questões') + (fc ? ' · ' + fc + ' cartões' : '') : (fc ? fc + ' cartões para hoje' : 'em dia ✓');
   }
 
   // ---------- 🎧 voz ----------

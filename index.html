@@ -10495,7 +10495,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var partes = [];
     if((REV.assuntos || []).length) partes.push(REV.assuntos.length + (REV.assuntos.length === 1 ? ' assunto' : ' assuntos'));
     if(REV.erros_vencidos) partes.push(REV.erros_vencidos + (REV.erros_vencidos === 1 ? ' erro do caderno' : ' erros do caderno'));
-    if(fc) partes.push(fc + (fc === 1 ? ' cartão vencido' : ' cartões vencidos'));
+    if(fc) partes.push(Math.min(fc, 20) + (fc === 1 ? ' cartão para hoje' : ' cartões para hoje'));   // dose do dia, não o acumulado
     if(nq){
       $('rvTit').textContent = 'Revisão de hoje · ~' + REV.minutos + ' min';
       $('rvSub').textContent = partes.join(' · ') + '. Relembrar agora, no ponto certo, é o que impede o esquecimento — e leva poucos minutos.';
@@ -11678,5 +11678,5 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   });
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=5" defer></script>
+<script src="/js/cartoes.js?v=6" defer></script>
 <script src="/js/leitura.js?v=4" defer></script>
