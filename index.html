@@ -3235,6 +3235,7 @@
       <button class="iconbtn" onclick="lFont(1)" aria-label="Aumentar letra">A+</button>
       <button class="iconbtn" onclick="document.getElementById('leitor').classList.toggle('sepia')" aria-label="Alternar modo sépia">◑</button>
       <button class="iconbtn" id="btnAnot" onclick="toggleAnot()" aria-label="Marcar e desenhar" title="Marcar e desenhar">✎</button>
+      <button class="iconbtn" id="btnPdf" onclick="leitorPDF()" aria-label="Baixar a aula em PDF" title="Baixar em PDF" style="font-size:.7rem; font-weight:800">PDF</button>
     </div>
     <div class="l-prog"><i id="lProg" style="width:0%"></i></div>
     <div class="l-tools" id="lTools" aria-label="Ferramentas de marcação">
@@ -8511,6 +8512,101 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     empilhar({ tela: telaAtual(), leitor: true }, '#leitor');
     toast('Modo foco ligado — role para ler; eu marco seu avanço');
   }
+  // PDF da aula aberta no Leitor (13/12/2026): texto de verdade (pesquisável), no celular abre o "Compartilhar/Salvar".
+  function carregarJsPDF(){
+    if(window.jspdf) return Promise.resolve(window.jspdf);
+    return new Promise(function(ok, falha){
+      var sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+      sc.onload = function(){ window.jspdf ? ok(window.jspdf) : falha(new Error('jspdf')); };
+      sc.onerror = falha;
+      document.head.appendChild(sc);
+    });
+  }
+  function textoPdf(t){
+    // a fonte do PDF só tem o alfabeto latino: tira emoji e símbolos que virariam lixo
+    return String(t || '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-')
+      .replace(/\u2026/g, '...').replace(/[\u2022\u25CF]/g, '-').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, '').replace(/[ \t]+/g, ' ').trim();
+  }
+  function blocosPdf(raiz){
+    var out = [];
+    (function andar(el){
+      [].forEach.call(el.childNodes, function(n){
+        if(n.nodeType === 3){ var t = textoPdf(n.textContent); if(t) out.push({ tipo: 'p', t: t }); return; }
+        if(n.nodeType !== 1) return;
+        var tag = n.tagName, cs = getComputedStyle(n);
+        if(cs.display === 'none' || tag === 'BUTTON' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'svg' || tag === 'CANVAS') return;
+        if(/^H[1-6]$/.test(tag)){ out.push({ tipo: 'h', t: textoPdf(n.innerText) }); return; }
+        if(tag === 'LI'){ out.push({ tipo: 'li', t: textoPdf(n.innerText) }); return; }
+        if(tag === 'P' || tag === 'BLOCKQUOTE' || tag === 'PRE'){ var t = textoPdf(n.innerText); if(t) out.push({ tipo: tag === 'BLOCKQUOTE' ? 'q' : 'p', t: t }); return; }
+        if(tag === 'TABLE'){
+          [].forEach.call(n.querySelectorAll('tr'), function(tr){
+            var cel = [].map.call(tr.children, function(c){ return textoPdf(c.innerText); }).filter(Boolean);
+            if(cel.length) out.push({ tipo: 'p', t: cel.join('  |  ') });
+          });
+          return;
+        }
+        andar(n);
+      });
+    })(raiz);
+    return out.filter(function(b){ return b.t; });
+  }
+  function leitorPDF(){
+    var corpo = $('lBody'); if(!corpo) return;
+    var titulo = textoPdf(($('leitorTitle') || {}).textContent || 'Aula');
+    var blocos = blocosPdf(corpo);
+    if(!blocos.length){ toast('A aula ainda está carregando. Tente de novo em instantes.'); return; }
+    toast('Gerando o PDF…');
+    carregarJsPDF().then(function(lib){
+      var doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
+      var M = 20, L = 210 - 2 * M, y = M, ALT = 297 - M;
+      function cabe(h){ if(y + h > ALT){ doc.addPage(); y = M; } }
+      doc.setTextColor(31, 122, 92); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+      doc.text('PERSISTEIA  -  AULA', M, y); y += 7;
+      doc.setTextColor(25, 25, 25); doc.setFontSize(17);
+      doc.splitTextToSize(titulo, L).forEach(function(l){ cabe(8); doc.text(l, M, y); y += 7.5; });
+      var sub = textoPdf((ASSUNTO || '').split(/\s+[—–]\s+/).slice(1).join(' - '));
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110, 110, 110);
+      doc.text((sub ? sub + '  -  ' : '') + new Date().toLocaleDateString('pt-BR'), M, y + 1); y += 6;
+      doc.setDrawColor(31, 122, 92); doc.setLineWidth(0.6); doc.line(M, y, M + L, y); y += 8;
+      blocos.forEach(function(b){
+        if(b.tipo === 'h'){
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.setTextColor(31, 122, 92);
+          y += 2; var lh = doc.splitTextToSize(b.t, L); cabe(lh.length * 6 + 8);
+          lh.forEach(function(l){ doc.text(l, M, y); y += 6; }); y += 1.5; return;
+        }
+        var rec = b.tipo === 'li' ? 5 : (b.tipo === 'q' ? 4 : 0);
+        doc.setFont('helvetica', b.tipo === 'q' ? 'italic' : 'normal'); doc.setFontSize(11); doc.setTextColor(30, 30, 30);
+        var linhas = doc.splitTextToSize(b.t, L - rec);
+        linhas.forEach(function(l, i){
+          cabe(5.6);
+          if(b.tipo === 'li' && i === 0) doc.text('-', M + 1, y);
+          doc.text(l, M + rec, y); y += 5.6;
+        });
+        y += b.tipo === 'li' ? 1.2 : 3;
+      });
+      var n = doc.getNumberOfPages();
+      for(var i = 1; i <= n; i++){
+        doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(150, 150, 150);
+        doc.text('persisteia.com.br', M, 297 - 10);
+        doc.text(i + ' / ' + n, 210 - M, 297 - 10, { align: 'right' });
+      }
+      var nome = titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).toLowerCase() + '.pdf';
+      var blob = doc.output('blob');
+      evento('pdf_aula', 'ler', { titulo: titulo.slice(0, 80) });
+      try {
+        var arq = new File([blob], nome, { type: 'application/pdf' });
+        if(navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)){
+          navigator.share({ files: [arq], title: titulo }).catch(function(){});
+          return;
+        }
+      } catch(e){}
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
+    }).catch(function(){ toast('Não consegui gerar o PDF agora. Verifique a internet e tente de novo.'); });
+  }
+
   function closeLeitor(){
     stopTp(); stopEco();
     var qs = (CONT && CONT.questoes) ? CONT.questoes.slice(0, 3) : [];
