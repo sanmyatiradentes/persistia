@@ -1903,6 +1903,11 @@
     radial-gradient(circle at 50% 95%, color-mix(in srgb, #0B9F74 18%, transparent), transparent 45%)}
   body.sitemode .st-faixa{background:linear-gradient(135deg, #DDF6EC, #E9E4FF 55%, #FFE9DA)}
   body.sitemode .st-final{background:linear-gradient(135deg, #0B9F74, #6D5BF5)}
+  .ilus-img{display:block; width:100%; border-radius:14px; border:1px solid var(--line); cursor:zoom-in; box-shadow:var(--shadow)}
+  .ilus-esp{display:flex; gap:12px; align-items:center; padding:16px; border-radius:14px; background:linear-gradient(135deg, color-mix(in srgb, #6D5BF5 14%, var(--card)), color-mix(in srgb, #E0681F 14%, var(--card)))}
+  .ilus-esp p{font-size:.84rem; line-height:1.5; margin:0}
+  .ilus-pin{font-size:1.8rem; animation:ilusGira 2.4s ease-in-out infinite}
+  @keyframes ilusGira{0%,100%{transform:rotate(-12deg)} 50%{transform:rotate(12deg) scale(1.1)}}
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
@@ -2740,6 +2745,16 @@
       </div>
 
       <!-- CINEMA MENTAL -->
+      <!-- PÁGINA ILUSTRADA (api/ilustracao.js, modelo Desenhaula) -->
+      <div class="card task open so-depois" id="t-ilustra" style="display:none">
+        <button class="task-h" onclick="tg('t-ilustra')">
+          <span class="task-ic">🎨</span>
+          <span><b>Página ilustrada · o assunto num desenho</b><small>Uma página colorida de livro didático, para olhar e lembrar</small></span>
+          <span class="stbadge wait num" id="sbIlustra">imagem</span>
+        </button>
+        <div class="task-b"><div class="inner"><div id="ilustraBox"></div></div></div>
+      </div>
+
       <div class="card task open so-depois" id="t-cine">
         <button class="task-h" onclick="tg('t-cine')">
           <span class="task-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
@@ -8823,8 +8838,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!paras.length){ toast('A aula ainda está carregando. Tente de novo em instantes.'); return; }
     toast('Montando a apostila…');
     var cenas = (C.cenas || []).slice(0, 4);
-    Promise.all([carregarJsPDF(), logoPdf(), Promise.all(cenas.map(cenaPng))]).then(function(r){
-      var lib = r[0], logo = r[1], imgs = r[2].filter(Boolean);
+    Promise.all([carregarJsPDF(), logoPdf(), Promise.all(cenas.map(cenaPng)), ilusParaPdf()]).then(function(r){
+      var lib = r[0], logo = r[1], imgs = r[2].filter(Boolean), ilus = r[3];
       var doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
       var M = 20, L = 210 - 2 * M, y = M, ALT = 297 - M - 4;
       var VERDE = [31, 122, 92], TINTA = [30, 30, 30];
@@ -8963,6 +8978,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           });
           y += 2;
         }
+      }
+
+      // página ilustrada: uma página inteira
+      if(ilus){
+        secao('Página ilustrada');
+        var wi = L, hi = wi * ilus.h / ilus.w;
+        if(hi > ALT - y){ hi = ALT - y; wi = hi * ilus.w / ilus.h; }
+        if(hi < 120){ doc.addPage(); y = M; hi = Math.min(ALT - M, L * ilus.h / ilus.w); wi = hi * ilus.w / ilus.h; }
+        doc.addImage(ilus.src, ilus.tipo, M + (L - wi) / 2, y, wi, hi); y += hi + 6;
       }
 
       // 2. cinema mental
@@ -10282,7 +10306,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   // Hoje limpo: os cartões dos verbos ficam guardados; um toque no verbo mostra só ele.
   var FOCO_CARTOES = {
-    ler: ['t-ler', 't-simples', 't-mnemo', 't-cine', 'cardRefazer'], ouvir: ['t-ouvir', 't-musica', 'cardMinhaVoz'], raciocinar: ['t-raciocinar'],
+    ler: ['t-ler', 't-simples', 't-ilustra', 't-mnemo', 't-cine', 'cardRefazer'], ouvir: ['t-ouvir', 't-musica', 'cardMinhaVoz'], raciocinar: ['t-raciocinar'],
     treinar: ['t-treinar'], falar: ['t-falar'], digitar: ['t-digitar'], escrever: ['t-escrever', 't-visual'], perguntar: ['t-perguntar']
   };
   var NOME_VERBO = { ler: 'Ler · a teoria', ouvir: 'Ouvir', raciocinar: 'Raciocinar · questões', treinar: 'Treinar · cartões', falar: 'Falar', digitar: 'Digitar', escrever: 'Escrever', perguntar: 'Perguntar' };
@@ -10317,8 +10341,53 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     pintarBotaoConcluir();
     empilhar({ tela: 'hoje', verbo: v }, '#hoje');
     // Ler já abre o Leitor; ao fechar, a aluna cai na janela com explicação, macete e cinema abertos
-    if(v === 'ler' && typeof openLeitor === 'function') setTimeout(openLeitor, 60);
+    if(v === 'ler'){ carregarIlustracao(); if(typeof openLeitor === 'function') setTimeout(openLeitor, 60); }
   }
+  // Página ilustrada do assunto: gerada uma vez (por quem abre primeiro) e guardada para todos
+  var ILUS = { chave: '', url: '', vigia: null };
+  function chaveIlus(it){ return it ? it.topico_id + ':' + (it.parte || 1) + '/' + (it.partes || 1) : ''; }
+  function pintarIlus(st, url){
+    var card = $('t-ilustra'), box = $('ilustraBox'); if(!card || !box) return;
+    if(st === 'sem_chave'){ card.style.display = 'none'; return; }
+    card.style.display = '';
+    if(st === 'pronta'){
+      box.innerHTML = '<img src="' + esc(url) + '" alt="Página ilustrada do assunto" class="ilus-img" onclick="window.open(this.src, \'_blank\')">' +
+        '<p class="muted" style="font-size:.72rem; margin-top:6px">Toque na imagem para ver em tela cheia. Ela também entra na apostila em PDF.</p>';
+      $('sbIlustra').textContent = 'pronta';
+    } else if(st === 'erro'){
+      box.innerHTML = '<p class="muted" style="font-size:.85rem">Não consegui desenhar agora.</p><button class="btn ghost small" onclick="carregarIlustracao(true)">Tentar de novo</button>';
+    } else {
+      box.innerHTML = '<div class="ilus-esp"><span class="ilus-pin">🎨</span><p><b>Desenhando a página deste assunto…</b><br>Leva cerca de 1 minuto. Pode continuar estudando: ela aparece aqui sozinha.</p></div>';
+      $('sbIlustra').textContent = 'desenhando';
+    }
+  }
+  function carregarIlustracao(forcar){
+    var it = itemAtivo(); if(!it || !CONT || !API || !TOKEN) return;
+    var ch = chaveIlus(it);
+    if(!forcar && ILUS.chave === ch && ILUS.url){ pintarIlus('pronta', ILUS.url); return; }
+    if(ILUS.chave !== ch){ ILUS = { chave: ch, url: '', vigia: null }; }
+    var qs = '?topico_id=' + encodeURIComponent(it.topico_id) + '&parte=' + (it.parte || 1) + '&partes=' + (it.partes || 1);
+    function ver(d){
+      if(ILUS.chave !== ch) return;
+      if(d.status === 'pronta'){ ILUS.url = d.url; pintarIlus('pronta', d.url); return; }
+      if(d.status === 'sem_chave'){ pintarIlus('sem_chave'); return; }
+      if(d.status === 'gerando'){ pintarIlus('gerando'); clearTimeout(ILUS.vigia); ILUS.vigia = setTimeout(function(){ apiFetch('/api/ilustracao' + qs).then(function(r){ return r.json(); }).then(ver).catch(function(){}); }, 8000); return; }
+      if(d.status === 'erro' && !forcar){ pintarIlus('erro'); return; }
+      // nao_tem (ou tentar de novo): pede o desenho
+      pintarIlus('gerando'); forcar = false;
+      apiFetch('/api/ilustracao', { topico_id: it.topico_id, parte: it.parte || 1, partes: it.partes || 1 })
+        .then(function(r){ return r.json(); }).then(function(x){ if(x.status === 'erro') pintarIlus('erro'); else ver(x); })
+        .catch(function(){ setTimeout(function(){ apiFetch('/api/ilustracao' + qs).then(function(r){ return r.json(); }).then(ver).catch(function(){ pintarIlus('erro'); }); }, 5000); });
+    }
+    apiFetch('/api/ilustracao' + qs).then(function(r){ return r.json(); }).then(function(d){ if(forcar && d.status === 'erro') d.status = 'nao_tem'; ver(d); }).catch(function(){});
+  }
+  function ilusParaPdf(){
+    if(!ILUS.url || ILUS.chave !== chaveIlus(itemAtivo())) return Promise.resolve(null);
+    return fetch(ILUS.url).then(function(r){ return r.blob(); }).then(function(b){
+      return new Promise(function(ok){ var fr = new FileReader(); fr.onload = function(){ var im = new Image(); im.onload = function(){ ok({ src: fr.result, w: im.width, h: im.height, tipo: /png/.test(b.type) ? 'PNG' : 'JPEG' }); }; im.onerror = function(){ ok(null); }; im.src = fr.result; }; fr.readAsDataURL(b); });
+    }).catch(function(){ return null; });
+  }
+
   function apostilaPDF(){
     if(typeof buildReader === 'function') buildReader();   // monta o texto do Leitor sem abrir a tela
     if(typeof aplicarLeiSeca === 'function' && CONT) aplicarLeiSeca(CONT);
