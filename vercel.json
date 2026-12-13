@@ -3,7 +3,7 @@
   "functions": {
     "api/*.js": {
       "maxDuration": 180,
-      "includeFiles": "leis/**"
+      "includeFiles": "{leis,conteudo}/**"
     }
   },
   "rewrites": [

@@ -84,3 +84,37 @@
   .ld-topo{flex-direction:column; align-items:flex-start}
   .ld-nav{width:100%; justify-content:space-between}
 }
+
+/* 13/12/2026: mais cor — cada cartão com a sua cor, faixa no topo e caixas tingidas */
+.ld-card{--cc:var(--accent); position:relative; overflow:hidden; border-top:5px solid var(--cc) !important;
+  background:linear-gradient(180deg, color-mix(in srgb, var(--cc) 10%, var(--card)) 0, var(--card) 150px)}
+.ld-card.ld-c-leitura{--cc:#0B9F74}
+.ld-card.ld-c-tecnica{--cc:#6D5BF5}
+.ld-card.ld-c-cf{--cc:#E0681F}
+.ld-card .ld-tag{color:var(--cc); display:inline-block; background:color-mix(in srgb, var(--cc) 14%, transparent); padding:4px 10px; border-radius:999px}
+.ld-card .ld-tit{color:color-mix(in srgb, var(--cc) 55%, var(--ink))}
+.ld-card .ld-acao{background:color-mix(in srgb, var(--cc) 12%, var(--card)); border-left:4px solid var(--cc)}
+.ld-card .ld-acao strong{color:var(--cc)}
+.ld-card .ld-alerta{background:color-mix(in srgb, #E2553D 10%, var(--card)); border-left:4px solid #E2553D}
+.ld-card .ld-alerta strong{color:#E2553D}
+.ld-card .ld-passos li::marker{color:var(--cc); font-weight:800}
+.ld-card .ld-frase{color:var(--cc); font-weight:700}
+.ld-card .ld-pergunta{background:color-mix(in srgb, #6D5BF5 10%, var(--card)); border-radius:12px; padding:10px 12px}
+.ld-card .ld-ref{color:var(--cc)}
+.ld-card .ld-mais{border-color:var(--cc) !important; color:var(--cc) !important; background:color-mix(in srgb, var(--cc) 8%, var(--card)) !important}
+.ld-card .ld-btn{border-color:color-mix(in srgb, var(--cc) 50%, var(--line)); color:var(--cc)}
+.ld-extra{flex-wrap:wrap; gap:8px}
+.ld-btn.forte{background:#0B9F74; color:#fff; border-color:#0B9F74}
+.ld-btn.sino{background:color-mix(in srgb, #E0681F 12%, var(--card)); border-color:#E0681F; color:#E0681F}
+.ld-lembrete{position:relative; margin-top:12px; padding:14px 16px; border-radius:16px; text-align:left;
+  background:color-mix(in srgb, #E0681F 10%, var(--card)); border:1.5px solid color-mix(in srgb, #E0681F 45%, var(--line))}
+.ld-lembrete b{display:block; color:#E0681F; margin-bottom:4px}
+.ld-lembrete p{font-size:.84rem; line-height:1.5; margin:0 0 10px}
+.ld-lem-linha{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.ld-lem-linha label{font-size:.82rem; font-weight:700; display:flex; align-items:center; gap:6px}
+.ld-lem-linha input{font:inherit; padding:6px 8px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink)}
+.ld-lem-linha .btn{margin:0}
+.ld-trilha{--tc:var(--accent); border-top:4px solid var(--tc) !important; background:linear-gradient(180deg, color-mix(in srgb, var(--tc) 9%, var(--card)) 0, var(--card) 90px)}
+.ld-trilha b{color:color-mix(in srgb, var(--tc) 60%, var(--ink))}
+.ld-trilha .ld-barra span{background:var(--tc)}
+.ld-trilha .ld-btn{border-color:var(--tc); color:var(--tc)}

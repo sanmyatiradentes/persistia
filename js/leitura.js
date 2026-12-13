@@ -64,7 +64,7 @@
   // três somavam 4 mil px no meio da página de apresentação. No app, tudo aberto.
   function cartao(qual, extra, cabeca, corpo, raiz, rotulo) {
     var rec = !noApp(raiz);
-    return '<article class="ld-card' + (extra ? ' ' + extra : '') + (rec ? ' ld-rec' : '') + (abertos[qual] ? ' aberto' : '') + '">' +
+    return '<article class="ld-card ld-c-' + qual + (extra ? ' ' + extra : '') + (rec ? ' ld-rec' : '') + (abertos[qual] ? ' aberto' : '') + '">' +
       cabeca + '<div class="ld-corpo">' + corpo + '</div>' +
       (rec ? '<button class="ld-mais" data-ld="abrir-card" data-qual="' + qual + '">' + rotulo + '</button>' : '') +
       botoes(qual, raiz) + '</article>';
@@ -86,8 +86,12 @@
             (desloc ? '<button class="ld-hoje" data-ld="hoje">voltar para hoje</button>' : '') + '</div>' +
           '<button class="ld-seta" data-ld="prox" aria-label="Próximo dia">›</button>' +
         '</div>' +
-        '<div class="ld-extra"><button class="ld-btn" data-ld="ouvir" data-qual="dia">Ouvir o dia</button>' +
-          '<span class="ld-seq">' + (SEQ > 1 ? SEQ + ' dias seguidos' : 'Comece sua sequência hoje') + '</span></div>' +
+        '<div class="ld-extra">' +
+          (window.PersisCartoes ? '<button class="ld-btn forte" data-ld="janela">📖 Ler em cartões</button>' : '') +
+          '<button class="ld-btn" data-ld="ouvir" data-qual="dia">🎧 Ouvir o dia</button>' +
+          (noApp(raiz) ? '' : '<button class="ld-btn sino" data-ld="lembrete">🔔 ' + (lembreteLigado() ? 'Lembrete às ' + lembreteLigado() : 'Lembrete diário') + '</button>') +
+          '<span class="ld-seq">' + (SEQ > 1 ? '🔥 ' + SEQ + ' dias seguidos' : 'Comece sua sequência hoje') + '</span></div>' +
+        (painelLembrete && !noApp(raiz) ? htmlLembrete() : '') +
       '</div>' +
       '<div class="ld-grade">' +
         cartao('leitura', 'principal',
@@ -125,6 +129,66 @@
       htmlTrilhas();
   }
 
+  var COR_TRILHA = ['#0B9F74', '#6D5BF5', '#E0681F', '#1E88E5', '#E0457B', '#C99A06', '#E2553D', '#0E9AA7', '#7CB342', '#8E5BD0'];
+
+  // --- lembrete diário da leitura, sem conta (modelo InspireIA) ---
+  var painelLembrete = false;
+  function lembreteLigado() { var l = ler('persis_lembrete_leitura', null); return l && l.on ? l.hora : ''; }
+  function htmlLembrete() {
+    var l = ler('persis_lembrete_leitura', { on: false, hora: '07:00' });
+    var suporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var instalado = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    var corpo;
+    if (ios && !instalado) {
+      corpo = '<p>No iPhone, a notificação só funciona com a PersisteIA na tela inicial: toque em <b>Compartilhar ⬆</b> e depois em <b>Adicionar à Tela de Início</b>. Abra pelo ícone e ligue o lembrete aqui.</p>';
+    } else if (!suporta) {
+      corpo = '<p>Este navegador não recebe notificações. Tente pelo Chrome no Android ou pelo app na tela inicial do iPhone.</p>';
+    } else {
+      corpo = '<p>Todo dia, no horário que você escolher, chega a Leitura do dia no seu celular. Sem cadastro.</p>' +
+        '<div class="ld-lem-linha"><label>Horário <input type="time" id="ldLemHora" value="' + esc(l.hora || '07:00') + '"></label>' +
+        '<button class="btn small" data-ld="lem-ligar">' + (l.on ? 'Salvar horário' : 'Ligar lembrete') + '</button>' +
+        (l.on ? '<button class="ld-btn discreto" data-ld="lem-desligar">Desligar</button>' : '') + '</div>';
+    }
+    return '<div class="ld-lembrete"><button class="ld-fechar" data-ld="lembrete" aria-label="Fechar">×</button>' +
+      '<b>🔔 Lembrete da Leitura do dia</b>' + corpo + '</div>';
+  }
+  function chaveB64(b64) {
+    var pad = '='.repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    var arr = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i); return arr;
+  }
+  function avisar(t) { if (typeof window.toast === 'function') window.toast(t); else alert(t); }
+  function ligarLembrete() {
+    var hora = (document.getElementById('ldLemHora') || {}).value || '07:00';
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') { avisar('Sem permissão, não dá para avisar. Libere as notificações do site nos ajustes.'); return; }
+      return navigator.serviceWorker.register('/sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+        return fetch('/api/push').then(function (r) { return r.json(); }).then(function (d) {
+          return reg.pushManager.getSubscription().then(function (s) {
+            return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveB64(d.chave) });
+          });
+        });
+      }).then(function (sub) {
+        return fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ acao: 'leitura_salvar', inscricao: sub.toJSON ? sub.toJSON() : sub, hora: hora,
+            fuso: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+      }).then(function (r) {
+        if (!r.ok) throw new Error('falhou');
+        gravar('persis_lembrete_leitura', { on: true, hora: hora });
+        painelLembrete = false; render();
+        avisar('Lembrete ligado: todo dia às ' + hora + ' ✓');
+      });
+    }).catch(function () { avisar('Não consegui ligar agora. Tente de novo.'); });
+  }
+  function desligarLembrete() {
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (sub) fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'leitura_apagar', inscricao: sub.toJSON() }) });
+    }).catch(function () {});
+    var l = ler('persis_lembrete_leitura', { hora: '07:00' }); l.on = false;
+    gravar('persis_lembrete_leitura', l); painelLembrete = false; render();
+    avisar('Lembrete desligado');
+  }
+
   // --- trilhas de 21 dias ---
   function estadoTrilhas() { return ler('persis_trilhas', {}); }
   function diaAtualTrilha(s) {
@@ -138,7 +202,7 @@
     var cards = C.trilhas.map(function (t) {
       var s = est[t.id], feitos = s ? s.feitos.length : 0;
       var status = !s ? 'Começar trilha' : (feitos >= 21 ? '✓ Concluída' : 'Continuar · dia ' + Math.min(feitos + 1, 21));
-      return '<div class="ld-trilha' + (s ? ' iniciada' : '') + '">' +
+      return '<div class="ld-trilha' + (s ? ' iniciada' : '') + '" style="--tc:' + COR_TRILHA[C.trilhas.indexOf(t) % COR_TRILHA.length] + '">' +
         '<b>' + esc(t.nome) + '</b>' +
         '<p>' + esc(t.subtitulo) + '</p>' +
         '<small>' + esc(t.para_quem) + '</small>' +
@@ -297,6 +361,14 @@
       var est2 = estadoTrilhas(); delete est2[b.dataset.id]; gravar('persis_trilhas', est2); render(); rolarDetalhe(raiz);
     }
     else if (acao === 'abrir-app' && window.PersisCartoes) abrirLeituraCartoes();
+    else if (acao === 'janela') abrirLeituraCartoes();
+    else if (acao === 'lembrete') { painelLembrete = !painelLembrete; render(); }
+    else if (acao === 'lem-ligar') ligarLembrete();
+    else if (acao === 'lem-desligar') desligarLembrete();
+    else if ((acao === 'abrir-app' || acao === 'ver-metodo') && document.body.classList.contains('sitemode')) {
+      if (window.PersisCartoes) PersisCartoes.fechar();
+      setTimeout(function () { var r = document.querySelector('.ld-raiz[data-modo="site"] .ld-trilhas'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120);
+    }
     else if (acao === 'abrir-app' || acao === 'ver-metodo') {
       if (window.PersisCartoes) PersisCartoes.fechar();
       var tab = document.querySelector('.tab[data-scr="metodo"]');
@@ -322,6 +394,12 @@
         : '<p><b>Dia ' + (n + 1) + ': ' + esc(dia.titulo) + '.</b> ' + esc(dia.acao) + '</p>' +
           '<button class="pc-btn p" style="margin-top:8px; width:100%" data-ldc="feito" data-id="' + esc(x.t.id) + '">✓ Fiz hoje</button>') + '</div>';
   }
+  var ultLembrete = 0;
+  window.abrirLeituraDoLembrete = function () {
+    if (Date.now() - ultLembrete < 6000) return;   // notificação chega por dois caminhos (bilhete e endereço)
+    ultLembrete = Date.now();
+    abrirLeituraCartoes();
+  };
   window.abrirLeituraCartoes = function () {
     if (!window.PersisCartoes) return;
     pararFala();
@@ -337,19 +415,19 @@
       { classe: 'pc-c-ldpratica', estilo: '--tg:var(--warm)', ouvir: ['Na prática, hoje. ' + lt.pratica, 'Para pensar. ' + lt.pergunta, lt.frase].join(' '),
         html: '<span class="pc-tag">✅ Na prática, hoje</span><h3>' + esc(lt.pratica) + '</h3>' +
           '<p class="pc-destaque">' + esc(lt.pergunta) + '</p><p class="pc-frase">' + esc(lt.frase) + '</p>' +
-          '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="leitura">💬 Perguntar ao Persi</button>' +
+          '<div class="pc-acoes">' + (window.TOKEN ? '<button class="pc-btn" data-ldc="perguntar" data-qual="leitura">💬 Perguntar ao Persi</button>' : '') +
           '<button class="pc-btn discreto" data-ldc="compartilhar" data-qual="leitura">Compartilhar</button></div>' },
       { classe: 'pc-c-ldtecnica', estilo: '--tg:var(--violet)', ouvir: roteiro('tecnica', c).join(' '),
         html: '<span class="pc-tag">🧠 Técnica do dia</span><h3>' + esc(t.nome) + '</h3><p class="pc-fonte">' + esc(t.origem) + '</p>' +
           '<p><b>' + esc(t.em_uma_frase) + '</b></p><ol class="pc-passos">' + t.como_usar.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>' +
           '<p>' + esc(t.exemplo) + '</p><div class="pc-caixa alerta"><strong>Cuidado</strong><p>' + esc(t.armadilha) + '</p></div>' +
-          '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="tecnica">💬 Como usar no meu edital?</button></div>' },
+          (window.TOKEN ? '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="tecnica">💬 Como usar no meu edital?</button></div>' : '') },
       { classe: 'pc-c-ldcf', estilo: '--tg:var(--d5)', ouvir: roteiro('cf', c).join(' '),
         html: '<span class="pc-tag">⚖️ Constituição do dia</span><h3>' + esc(cf.tema) + '</h3>' +
           '<a class="pc-ref" href="' + esc(cf.link) + '" target="_blank" rel="noopener">' + esc(cf.dispositivo) + ' · ler no Planalto ↗</a>' +
           '<p>' + esc(cf.o_que_diz) + '</p><div class="pc-caixa"><strong>Como cai na prova</strong><p>' + esc(cf.como_cai) + '</p></div>' +
           '<div class="pc-caixa alerta"><strong>Pegadinha</strong><p>' + esc(cf.pegadinha) + '</p></div>' +
-          '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="cf">💬 Pedir um exemplo de questão</button></div>' },
+          (window.TOKEN ? '<div class="pc-acoes"><button class="pc-btn" data-ldc="perguntar" data-qual="cf">💬 Pedir um exemplo de questão</button></div>' : '') },
       { classe: 'pc-c-fim', ouvir: 'Isso é tudo por hoje. Um pouco todo dia vence muito de vez em quando. Até amanhã!',
         html: '<div class="pc-fogo">🌱</div><h2>Leitura feita!</h2><p>Um pouco todo dia vence muito de vez em quando.</p>' +
           '<div id="ldcTrilha" style="width:100%">' + htmlTrilhaCartao() + '</div>' +
@@ -380,6 +458,13 @@
   function iniciar() {
     SEQ = registrarVisita();
     render();
+    // veio da notificação do lembrete: abre a leitura em cartões (só neste caso a janela abre sozinha)
+    if (/[?&]leitura=1/.test(location.search)) {
+      setTimeout(function () {
+        try { history.replaceState(history.state, '', location.pathname + '#leitura'); } catch (x) {}
+        window.abrirLeituraDoLembrete();
+      }, 700);
+    }
     if ('speechSynthesis' in window) speechSynthesis.getVoices();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();

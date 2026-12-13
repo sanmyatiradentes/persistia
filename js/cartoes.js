@@ -391,7 +391,7 @@
         classe: 'pc-c-fim',
         html: '<div class="pc-fogo">🔥</div><h2>Bom estudo!</h2>' +
           '<p>' + (seq ? 'Sua sequência: <b>' + e(seq) + '</b>. ' : '') + 'O que você marcar como feito conta nos 8 verbos e volta na revisão no dia certo.</p>' +
-          '<div class="pc-acoes"><button class="pc-btn branco" data-pc-acao="leitura">📖 Leitura do dia (5 min)</button>' +
+          '<div class="pc-acoes">' +
           '<button class="pc-btn branco" data-pc-acao="lembretes">🔔 Lembretes no celular</button></div>'
       });
     }
@@ -542,6 +542,7 @@
   }
   function abrirDestino(dest) {
     if (!dest) return;
+    if (dest === 'leitura') { setTimeout(function () { if (g('abrirLeituraDoLembrete')) abrirLeituraDoLembrete(); }, 700); return; }
     if (dest === 'evolucao') { quandoPronto(function () { var tab = document.querySelector('.tab[data-scr="evolucao"]'); if (g('nav') && tab) nav('evolucao', tab); }, 'revisao'); return; }
     if (dest === 'estudo-revisao') { quandoPronto(function () { setTimeout(function () { abrirEstudoCartoes(window.REV ? 'revisao' : 'tudo'); }, 600); }, 'revisao'); return; }
     var mv = /^verbo-([a-z]+)$/.exec(dest);

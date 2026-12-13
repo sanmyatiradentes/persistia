@@ -124,6 +124,9 @@ const DDL = [
     sequencia_on INTEGER, sequencia_hora TEXT, sequencia_ultimo TEXT,
     prova_on INTEGER, prova_hora TEXT, prova_dia INTEGER, prova_ultimo TEXT,
     verbos TEXT, criado_em TEXT, atualizado_em TEXT)`,
+  // lembrete da Leitura do dia no site, sem conta (13/12/2026)
+  `CREATE TABLE IF NOT EXISTS lembretes_leitura (
+    endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, fuso TEXT, hora TEXT, ultimo TEXT, criado_em TEXT, atualizado_em TEXT)`,
   // PDF de edital enviado pela gestora (banca que bloqueia até o Mac, ex.: Vunesp), em partes de ~1 MB
   `CREATE TABLE IF NOT EXISTS catalogo_pdfs (
     catalogo_id TEXT NOT NULL, parte INTEGER NOT NULL, total INTEGER NOT NULL, dados TEXT NOT NULL,

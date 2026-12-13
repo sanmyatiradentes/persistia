@@ -135,6 +135,31 @@ async function msgVerbo(db, i, a, v) {
     url: '/?app=1#verbo-' + v, tag: 'persisteia-verbo-' + v + '-' + a.data
   };
 }
+// ---------- Leitura do dia (site, sem conta): o mesmo conteúdo de conteudo/diario.js ----------
+let DIARIO = null;
+function diario() {
+  if (DIARIO) return DIARIO;
+  try {
+    const fs = require('fs'), path = require('path'), vm = require('vm');
+    const src = fs.readFileSync(path.join(process.cwd(), 'conteudo', 'diario.js'), 'utf8');
+    const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(src, ctx);
+    DIARIO = ctx.window.PERSIS_DIARIO || null;
+  } catch (e) { console.error('[push] diario', String(e).slice(0, 200)); }
+  return DIARIO;
+}
+function msgLeitura(a) {
+  const C = diario();
+  const n = Math.round((Date.parse(a.data + 'T12:00:00Z') - Date.parse('2026-01-01T12:00:00Z')) / 86400000);
+  const item = l => l[((n % l.length) + l.length) % l.length];
+  if (!C || !C.leituras) return { title: '📖 Leitura do dia', body: 'Cinco minutos para estudar melhor hoje.', url: '/?leitura=1#leitura', tag: 'persisteia-leitura-' + a.data };
+  const lt = item(C.leituras), tec = item(C.tecnicas || [{}]), cf = item(C.constituicao || [{}]);
+  return {
+    title: '📖 ' + curto(lt.tema, 70),
+    body: curto(lt.eixo, 40) + ' · mais a técnica (' + curto(tec.nome || '', 40) + ') e ' + curto(cf.dispositivo || 'a Constituição do dia', 40) + '.\nToque para ler em cartões · 5 min.',
+    url: '/?leitura=1#leitura', tag: 'persisteia-leitura-' + a.data
+  };
+}
+
 const MSG = { estudo: msgEstudo, revisao: msgRevisao, sequencia: msgSequencia, prova: msgProva };
 
 async function enviar(db, insc, msg) {
@@ -175,6 +200,19 @@ async function disparar(db) {
       tarefas.push({ i, a, t: 'verbo:' + v });
     }
   }
+  // lembrete da Leitura do dia (site, sem conta)
+  const leit = (await db.execute('SELECT * FROM lembretes_leitura').catch(() => ({ rows: [] }))).rows;
+  resumo.leitura = leit.length;
+  for (let k = 0; k < leit.length; k += 25) {
+    await Promise.all(leit.slice(k, k + 25).map(async i => {
+      const a = agoraLocal(i.fuso);
+      if (!horaOk(i.hora) || i.ultimo === a.data || a.hora < i.hora) return;
+      const st = await enviar(db, i, msgLeitura(a));
+      if (st === 'ok') { resumo.enviadas++; await db.execute({ sql: 'UPDATE lembretes_leitura SET ultimo = ? WHERE endpoint = ?', args: [a.data, i.endpoint] }); }
+      else if (st === 'removida') { resumo.removidas++; await db.execute({ sql: 'DELETE FROM lembretes_leitura WHERE endpoint = ?', args: [i.endpoint] }); }
+      else resumo.erros++;
+    }));
+  }
   const removidas = new Set();
   for (let k = 0; k < tarefas.length; k += 25) {
     await Promise.all(tarefas.slice(k, k + 25).map(async ({ i, a, t }) => {
@@ -214,10 +252,36 @@ module.exports = async (req, res) => {
   }
   if (req.method !== 'POST') return res.status(405).json({ erro: 'Use GET ou POST' });
 
-  const aluno = await alunoDoToken(req);
-  if (!aluno) return res.status(401).json({ erro: 'Entre na sua conta' });
   let b = req.body || {};
   if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }
+
+  // Leitura do dia no site: sem conta (guarda só o endereço do aparelho, o fuso e o horário)
+  if (b.acao === 'leitura_salvar' || b.acao === 'leitura_apagar') {
+    const ins = b.inscricao || {}, ep = String(ins.endpoint || ''), k = ins.keys || {};
+    if (!/^https:\/\//.test(ep)) return res.status(400).json({ erro: 'Aparelho sem endereço de notificação' });
+    if (b.acao === 'leitura_apagar') {
+      await db.execute({ sql: 'DELETE FROM lembretes_leitura WHERE endpoint = ?', args: [ep] });
+      return res.status(200).json({ ok: true });
+    }
+    if (!k.p256dh || !k.auth) return res.status(400).json({ erro: 'Inscrição incompleta' });
+    const hora = horaOk(b.hora) ? b.hora : '07:00';
+    const fz = agoraLocal(String(b.fuso || 'America/Manaus')).tz, a = agoraLocal(fz), agoraIso = new Date().toISOString();
+    // horário que já passou hoje: começa amanhã (ligar à noite não dispara na hora)
+    await db.execute({
+      sql: `INSERT INTO lembretes_leitura (endpoint, p256dh, auth, fuso, hora, ultimo, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?)
+            ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, fuso=excluded.fuso, hora=excluded.hora,
+              ultimo=excluded.ultimo, atualizado_em=excluded.atualizado_em`,
+      args: [ep, k.p256dh, k.auth, fz, hora, a.hora >= hora ? a.data : null, agoraIso, agoraIso]
+    });
+    if (vapid()) {
+      await enviar(db, { endpoint: ep, p256dh: k.p256dh, auth: k.auth },
+        { title: '🔔 Lembrete ligado', body: 'Todo dia às ' + hora + ' chega a Leitura do dia: uma ideia, uma técnica e a Constituição do dia.', url: '/?leitura=1#leitura', tag: 'persisteia-leitura-confirma' });
+    }
+    return res.status(200).json({ ok: true });
+  }
+
+  const aluno = await alunoDoToken(req);
+  if (!aluno) return res.status(401).json({ erro: 'Entre na sua conta' });
   const insc = b.inscricao || {};
   const endpoint = String(insc.endpoint || '');
   if (!/^https:\/\//.test(endpoint)) return res.status(400).json({ erro: 'Aparelho sem endereço de notificação' });
