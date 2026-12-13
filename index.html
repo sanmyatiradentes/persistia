@@ -1772,6 +1772,9 @@
   .replano-linha details[open]{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; color:var(--ink)}
   #scr-hoje:not(.primeiro) .sess > .card.task:not(.mostrar){display:none}
   .foco-volta{display:none}
+  .hn-linha #hnProgTxt{display:none}
+  .hn-linha .hn-comecar{flex:1}
+  #scr-hoje:not(.primeiro) .sess:not([data-foco="ler"]) > .card:not(.task):not(#ldTeaser){display:none}
   .sess.foco .foco-volta{display:inline-block; margin:0 0 10px; border:0; background:none; color:var(--accent); font:inherit; font-weight:700; cursor:pointer; padding:4px 0}
   .recentes .achar{font-size:.78rem; text-transform:none; letter-spacing:0; padding:0}
   .plano-busca{margin:0 0 14px}
@@ -2454,7 +2457,6 @@
       </div>
       <button class="seta" id="hnProx" onclick="mudarDiaEstudo(1)" aria-label="Próximo dia do cronograma" title="Próximo dia">›</button>
     </div>
-    <div class="recentes so-depois" id="aulasRecentes" style="display:none"></div>
 
     <div class="atalhos so-depois" id="atalhos">
       <button class="atalho" style="--ac:var(--warm)" onclick="atalhoRevisao()"><span class="ic">🔁</span><b>Revisões</b><span id="atRev">o que vence hoje</span></button>
@@ -2472,6 +2474,7 @@
       </div>
       <button class="rv-linha1" id="revLinha" style="display:none" onclick="atalhoRevisao()"></button>
     </div>
+    <div class="recentes so-depois" id="aulasRecentes" style="display:none"></div>
 
     <div class="trial" id="faixaTeste">
       <span id="faixaTxt">—</span>
@@ -9752,14 +9755,14 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function focoVerbo(v){
     var ids = FOCO_CARTOES[v] || ['t-' + v];
     var sess = document.querySelector('#scr-hoje .sess'); if(!sess) return;
-    sess.classList.add('foco');
+    sess.classList.add('foco'); sess.dataset.foco = v;
     sess.querySelectorAll('.card.task').forEach(function(c){ c.classList.toggle('mostrar', ids.indexOf(c.id) >= 0); });
     ids.forEach(function(id){ var c = $(id); if(c) c.classList.add('open'); });
     var alvo = $(ids[0]); if(alvo) setTimeout(function(){ sess.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
   }
   function sairFoco(){
     var sess = document.querySelector('#scr-hoje .sess'); if(!sess) return;
-    sess.classList.remove('foco');
+    sess.classList.remove('foco'); delete sess.dataset.foco;
     sess.querySelectorAll('.card.task.mostrar').forEach(function(c){ c.classList.remove('mostrar'); });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
