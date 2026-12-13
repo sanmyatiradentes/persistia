@@ -11812,6 +11812,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var acertos = Object.keys(RODADA.resp).filter(function(k){ return RODADA.resp[k]; }).length;
     pl.innerHTML = '<b>' + tot + ' questões</b> · respondidas ' + feitas + ' de ' + tot + (feitas ? ' · ' + acertos + ' acerto' + (acertos === 1 ? '' : 's') : '');
     var res = $('qResultado'); if(!res) return;
+    if($('btnMaisQ')) $('btnMaisQ').style.display = (tot && feitas >= tot) ? 'none' : '';
     if(tot && feitas >= tot){
       var pct = Math.round(100 * acertos / tot);
       var msg = pct >= 80 ? 'Muito bem! Você domina este assunto.' : pct >= 60 ? 'Bom resultado. Revise os comentários das que errou.' : 'Vale reler a teoria e refazer. As que você errou já estão no caderno de erros.';
