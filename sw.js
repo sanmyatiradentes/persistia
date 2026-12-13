@@ -2,7 +2,7 @@
 // Sempre busca a versão nova na rede; o guardado só entra quando não há conexão.
 // Da API, guarda só o que é leitura do estudo (aula, plano, painel e revisão); nada de
 // pagamento, login ou painel da gestora. Ao sair da conta, o app apaga o que foi guardado.
-const CACHE = 'persisteia-v4';
+const CACHE = 'persisteia-v5';
 const CACHE_API = 'persisteia-api';
 const BASE = ['/', '/manifest.webmanifest', '/icone-192.png', '/logo-persisteia.png', '/css/leitura.css', '/js/leitura.js', '/conteudo/diario.js', '/js/cartoes.js', '/css/cartoes.css'];
 const API_LEITURA = /^\/api\/(conteudo|cronograma|dashboard|revisao|aluno|flashcard)$/;

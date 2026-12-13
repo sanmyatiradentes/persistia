@@ -1,6 +1,26 @@
 // Registra um evento de estudo e atualiza o progresso do verbo.
 // POST {tipo, assunto, verbo, status?, detalhe?}
+const { registrar } = require('./_acompanha');
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, iniciarTeste, editalAtivo, avisarGestora, ehAdmin } = require('./_lib');
+
+// Traduz os eventos que o site já manda para o catálogo da Central.
+// Só vai o nome do que aconteceu; do "detalhe" passam apenas campos curtos e seguros.
+function paraCentral(tipo, verbo, status, detalhe) {
+  const d = detalhe || {};
+  if (tipo === 'edital_iniciou') return { tipo: 'passo', passo: 'edital_enviado', status: 'iniciado', detalhe: { origem: d.origem } };
+  if (tipo === 'edital_pronto') return { tipo: 'passo', passo: 'edital_enviado', status: 'concluido', detalhe: { disciplinas: d.disciplinas } };
+  // o aviso na hora deste já sai pela PersisteIA (avisarGestora abaixo): chave_passo fica falso para não repetir
+  if (tipo === 'edital_falhou') return { tipo: 'passo', passo: 'edital_enviado', status: 'falhou', detalhe: { erro: d.erro, passo: d.passo } };
+  if (tipo === 'cadastro_passo') return { tipo: 'passo', passo: 'boas_vindas_' + String(d.passo || ''), status: 'concluido' };
+  if (tipo === 'abriu_hoje') return { tipo: 'acesso', pagina: '/#hoje' };
+  if (tipo === 'saiu_esperando') return { tipo: 'passo', passo: 'esperar_aula', status: 'iniciado', detalhe: { segundos: Math.round((Number(d.ms) || 0) / 1000) } };
+  if (tipo === 'clicou_pagar') return { tipo: 'acao', detalhe: { acao: 'clicou_pagar', plano: d.plano } };
+  if (verbo) {
+    const st = status === 'concluido' ? 'concluido' : status === 'desfeito' ? 'falhou' : 'iniciado';
+    return { tipo: 'passo', passo: 'verbo_' + verbo, status: st, detalhe: { atividade: tipo } };
+  }
+  return { tipo: 'acao', detalhe: { acao: tipo } };
+}
 
 module.exports = async (req, res) => {
   cors(res);
@@ -23,6 +43,8 @@ module.exports = async (req, res) => {
       args: [id(), aluno.id, String(tipo), assunto || null, verbo || null,
              detalhe ? JSON.stringify(detalhe).slice(0, 2000) : null, agora(), edital ? edital.id : null]
     });
+    // Central de clientes: o que a aluna faz vira passo/ação no acompanhamento (sem conteúdo do estudo)
+    await registrar({ ...paraCentral(String(tipo), verbo, status, detalhe), cliente_id: aluno.id, email: aluno.email, req });
     // edital que não saiu: a gestora fica sabendo na hora, com o motivo, para socorrer o aluno
     if (String(tipo) === 'edital_falhou' && !ehAdmin(aluno.email)) {
       const d = detalhe || {}, e = s => String(s == null ? '' : s).replace(/[<>&]/g, '');

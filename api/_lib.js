@@ -476,6 +476,7 @@ async function creditarAcesso(pagamentoId, alunoId, meses, valor, meio) {
     args: [ate, agora(), alunoId]
   });
   await confirmarPagamento(pagamentoId);
+  await require('./_acompanha').registrar({ cliente_id: alunoId, tipo: 'pagamento', detalhe: { meses: Number(meses), meio: meio || null } });
   return { creditado: true, acesso_ate: ate };
 }
 

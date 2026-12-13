@@ -5,6 +5,7 @@
 //   POST {acao:'redefinir', token, senha}         → troca a senha e já entra
 const { getDb, ensureSchema, agora, emDias, id, hashSenha, cors } = require('./_lib');
 const { enviarEmail } = require('./_email');
+const { registrar } = require('./_acompanha');
 const crypto = require('crypto');
 
 function siteUrl(req) {
@@ -45,6 +46,7 @@ module.exports = async (req, res) => {
       const r = await db.execute({ sql: 'SELECT id, nome FROM alunos WHERE email = ?', args: [mail] });
       const a = r.rows[0];
       if (!a) return res.status(200).json(generica);
+      await registrar({ cliente_id: a.id, email: mail, tipo: 'acao', detalhe: { acao: 'esqueci_senha' }, req });
 
       const chave = crypto.randomBytes(24).toString('hex');
       await db.execute({
@@ -97,6 +99,7 @@ module.exports = async (req, res) => {
 
       const dono = await db.execute({ sql: 'SELECT nome FROM alunos WHERE id = ?', args: [t.aluno_id] });
       const novoToken = await novaSessao(db, t.aluno_id);
+      await registrar({ cliente_id: t.aluno_id, tipo: 'login', detalhe: { via: 'nova_senha' }, req });
       return res.status(200).json({ token: novoToken, nome: (dono.rows[0] || {}).nome || '', novo: false });
     }
 
@@ -117,6 +120,9 @@ module.exports = async (req, res) => {
                String((req.body || {}).origem || '').replace(/[^\w .:\/-]/g, '').slice(0, 80) || null]
       });
       const tk = await novaSessao(db, alunoId);
+      // Central de clientes: e-mail para a gestora na hora (melhor esforço, até 4 s, nunca lança erro)
+      await registrar({ cliente_id: alunoId, email: mail, tipo: 'cadastro', req,
+        detalhe: { nome: String(nome).trim(), email: mail, origem: String((req.body || {}).origem || '').slice(0, 80) || null } });
 
       // boas-vindas: melhor-esforço, nunca segura o cadastro
       enviarEmail({
@@ -139,8 +145,12 @@ module.exports = async (req, res) => {
     // login
     const r = await db.execute({ sql: 'SELECT id, nome, senha_hash, sal FROM alunos WHERE email = ?', args: [mail] });
     const a = r.rows[0];
-    if (!a || hashSenha(senha, a.sal) !== a.senha_hash) return res.status(401).json({ erro: 'E-mail ou senha incorretos' });
+    if (!a || hashSenha(senha, a.sal) !== a.senha_hash) {
+      if (a) await registrar({ cliente_id: a.id, email: mail, tipo: 'login_falhou', detalhe: { motivo: 'senha' }, req });
+      return res.status(401).json({ erro: 'E-mail ou senha incorretos' });
+    }
     const tk = await novaSessao(db, a.id);
+    await registrar({ cliente_id: a.id, email: mail, tipo: 'login', req });
     return res.status(200).json({ token: tk, nome: a.nome, novo: false });
   } catch (e) {
     return res.status(500).json({ erro: 'Erro interno', detalhe: String(e).slice(0, 200) });
