@@ -1782,6 +1782,7 @@
   .vjan-tt small{color:var(--muted); font-size:.74rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .vjan-body{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:14px 14px 20px}
   .vjan-body > .card{margin-bottom:14px}
+  .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
   body.vjan-aberta .fab, body.vjan-aberta .tabbar, body.vjan-aberta .wa-fab{display:none !important}
@@ -3247,6 +3248,7 @@
     <div class="vjan-top">
       <button class="iconbtn" onclick="fecharVerbo()" aria-label="Voltar ao Hoje">←</button>
       <div class="vjan-tt"><b id="vjanTit">—</b><small id="vjanSub"></small></div>
+      <button class="pdf-btn" id="vjanPdf" style="display:none" onclick="apostilaPDF()" aria-label="Baixar a apostila em PDF">⬇ Apostila PDF</button>
     </div>
     <div class="vjan-body" id="vjanBody"></div>
     <div class="vjan-fim"><button class="btn" id="vjanOk" onclick="concluirVerboJanela()">✓ Concluí este verbo</button></div>
@@ -3261,7 +3263,7 @@
       <button class="iconbtn" onclick="lFont(1)" aria-label="Aumentar letra">A+</button>
       <button class="iconbtn" onclick="document.getElementById('leitor').classList.toggle('sepia')" aria-label="Alternar modo sépia">◑</button>
       <button class="iconbtn" id="btnAnot" onclick="toggleAnot()" aria-label="Marcar e desenhar" title="Marcar e desenhar">✎</button>
-      <button class="iconbtn" id="btnPdf" onclick="leitorPDF()" aria-label="Baixar a apostila em PDF" title="Baixar a apostila em PDF" style="font-size:.7rem; font-weight:800">PDF</button>
+      <button class="pdf-btn" id="btnPdf" onclick="leitorPDF()" aria-label="Baixar a apostila em PDF" title="Baixar a apostila em PDF">⬇ PDF</button>
     </div>
     <div class="l-prog"><i id="lProg" style="width:0%"></i></div>
     <div class="l-tools" id="lTools" aria-label="Ferramentas de marcação">
@@ -8917,6 +8919,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     stopTp(); stopEco();
     $('recap').classList.remove('show');
     $('leitor').classList.remove('open');
+    if(VJAN && typeof janelaNoInicio === 'function') janelaNoInicio();
     if(!VOLTANDO && (history.state || {}).leitor){ try { history.back(); } catch(e){} }
   }
   function rqA(i, escolha){
@@ -10159,10 +10162,23 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
     $('vjan').classList.add('open');
     document.body.classList.add('vjan-aberta');
+    if($('vjanPdf')) $('vjanPdf').style.display = v === 'ler' ? '' : 'none';
+    janelaNoInicio();
     pintarBotaoConcluir();
     empilhar({ tela: 'hoje', verbo: v }, '#hoje');
     // Ler já abre o Leitor; ao fechar, a aluna cai na janela com explicação, macete e cinema abertos
     if(v === 'ler' && typeof openLeitor === 'function') setTimeout(openLeitor, 60);
+  }
+  function apostilaPDF(){
+    if(typeof buildReader === 'function') buildReader();   // monta o texto do Leitor sem abrir a tela
+    if(typeof aplicarLeiSeca === 'function' && CONT) aplicarLeiSeca(CONT);
+    leitorPDF();
+  }
+  function janelaNoInicio(){
+    var c = $('vjanBody'); if(!c) return;
+    c.scrollTop = 0;
+    requestAnimationFrame(function(){ c.scrollTop = 0; });
+    setTimeout(function(){ c.scrollTop = 0; }, 120);
   }
   function pintarBotaoConcluir(){
     var b = $('vjanOk'); if(!b || !VJAN) return;
