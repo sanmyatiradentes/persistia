@@ -1749,6 +1749,35 @@
   [data-theme="dark"] .hn-c{background:linear-gradient(135deg, color-mix(in srgb, var(--tc,var(--accent)) 38%, #0A0F0D), color-mix(in srgb, var(--tc,var(--accent)) 58%, #0A0F0D))}
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .hn-c{background:linear-gradient(135deg, color-mix(in srgb, var(--tc,var(--accent)) 38%, #0A0F0D), color-mix(in srgb, var(--tc,var(--accent)) 58%, #0A0F0D))} }
   .hoje-nav .seta{border-radius:18px}
+  /* Hoje limpo (13/12/2026): uma tela, um botão principal */
+  #atalhos{display:none !important}
+  #revHoje{display:none !important}
+  #scr-hoje > p.muted.so-depois{display:none}
+  .hn-barra{display:none}
+  .hn-linha{display:flex; align-items:center; gap:10px}
+  .hn-linha #hnProgTxt{flex:1}
+  .hn-anel{flex:none; background:var(--card); border-radius:50%}
+  .hn-comecar{font-size:1rem !important; padding:12px 18px !important}
+  .ringwrap.caminho{display:block; margin:0 0 14px}
+  .cm-tit{font-size:.78rem; color:var(--muted); margin:0 0 8px 2px}
+  .cm-tit b{color:var(--ink)}
+  .caminho .verbs{display:grid; grid-template-columns:repeat(4,1fr); gap:7px}
+  .caminho .verbs .chip{font:inherit; font-size:.8rem; padding:9px 2px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; text-align:center; justify-content:center}
+  .caminho .verbs .chip.done{background:var(--accent-soft); color:var(--accent); border-color:var(--accent)}
+  .caminho .verbs .chip.done::before{content:'✓ '}
+  .rv-linha1{display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:10px; padding:11px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); font:inherit; font-size:.84rem; cursor:pointer}
+  .rv-linha1 small{color:var(--muted)}
+  .replano-linha{margin:0 0 10px; font-size:.8rem; color:var(--muted)}
+  .replano-linha summary{cursor:pointer; padding:2px}
+  .replano-linha details[open]{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; color:var(--ink)}
+  #scr-hoje:not(.primeiro) .sess > .card.task:not(.mostrar){display:none}
+  .foco-volta{display:none}
+  .sess.foco .foco-volta{display:inline-block; margin:0 0 10px; border:0; background:none; color:var(--accent); font:inherit; font-weight:700; cursor:pointer; padding:4px 0}
+  .recentes .achar{font-size:.78rem; text-transform:none; letter-spacing:0; padding:0}
+  .plano-busca{margin:0 0 14px}
+  .plano-busca input{width:100%; box-sizing:border-box; padding:11px 14px; border:1px solid var(--line); border-radius:999px; background:var(--card); color:var(--ink); font:inherit; font-size:.88rem}
+  #planoBuscaRes{margin-top:8px; display:flex; flex-direction:column; gap:6px}
+  #planoBuscaRes .assd{text-align:left}
   .recentes{margin:0 0 14px}
   .recentes > b{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 6px 2px}
   .recentes .rl{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch}
@@ -2416,8 +2445,10 @@
         <button class="hn-hoje" id="hnVoltarHoje" style="display:none" onclick="voltarParaHoje()">← voltar para o assunto de hoje</button>
         <div class="hn-prog so-depois">
           <div class="hn-barra"><i id="hnBarra"></i></div>
-          <div class="hn-linha"><span id="hnProgTxt">0 de 8 verbos feitos</span>
-            <button class="hn-comecar" id="hnComecar" onclick="abrirEstudoCartoes('tudo')">▶ Começar o estudo</button></div>
+          <div class="hn-linha">
+            <svg id="ring" width="64" height="64" viewBox="0 0 108 108" role="img" aria-label="Progresso do dia" class="hn-anel"></svg>
+            <span id="hnProgTxt">0 de 8 verbos feitos</span>
+            <button class="hn-comecar" id="hnComecar" onclick="abrirEstudoCartoes('tudo')">▶ Estudar agora</button></div>
         </div>
         <p class="hn-frase" id="hnFrase"></p>
       </div>
@@ -2432,15 +2463,14 @@
       <button class="atalho" style="--ac:var(--d7)" onclick="tg('t-perguntar', true); $('t-perguntar').scrollIntoView({behavior:'smooth', block:'start'})"><span class="ic">💬</span><b>Persi</b><span>tire uma dúvida</span></button>
     </div>
 
-    <div class="card ringwrap so-depois">
-      <svg id="ring" width="108" height="108" viewBox="0 0 108 108" role="img" aria-label="Progresso do dia"></svg>
+    <div class="ringwrap caminho so-depois">
       <div class="ringlbl">
-        <b style="font-family:'Bricolage Grotesque',sans-serif; font-size:1.05rem">0 de 8 verbos hoje</b>
+        <p class="cm-tit"><b>0 de 8 verbos hoje</b> · toque para ir direto</p>
         <div class="verbs">
-          <span class="chip now">Ler</span><span class="chip">Ouvir</span><span class="chip">Treinar</span>
-          <span class="chip">Falar</span><span class="chip">Digitar</span><span class="chip">Escrever</span><span class="chip">Raciocinar</span><span class="chip">Perguntar</span>
+          <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Questões</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Cartões</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
         </div>
       </div>
+      <button class="rv-linha1" id="revLinha" style="display:none" onclick="atalhoRevisao()"></button>
     </div>
 
     <div class="trial" id="faixaTeste">
@@ -2507,6 +2537,7 @@
     </div>
 
     <div class="sess">
+      <button class="foco-volta" onclick="sairFoco()">← Voltar ao Hoje</button>
 
       <!-- PRIMEIRO ASSUNTO: um caminho só, sem os 8 verbos de uma vez -->
       <div class="card guia so-primeiro" id="guiaPrimeiro">
@@ -2869,6 +2900,11 @@
       </div>
       <span class="chip done num" id="planoCount">—</span>
       <button class="btn ghost small" onclick="sair()" style="flex:none">Sair</button>
+    </div>
+
+    <div class="plano-busca">
+      <input id="planoBusca" type="search" placeholder="🔎 Buscar uma aula (ex.: crase, processo penal)" aria-label="Buscar uma aula no cronograma" oninput="buscarAula()">
+      <div id="planoBuscaRes" style="display:none"></div>
     </div>
 
     <div class="semnav">
@@ -7015,7 +7051,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   /* ---------- expanders ---------- */
-  function tg(id, abrir){ var el = $(id); if(!el) return; if(abrir) el.classList.add('open'); else el.classList.toggle('open'); if(id === 't-simples' && !abrir) passoGuia(1); }
+  function tg(id, abrir){ var el = $(id); if(!el) return;
+    if(abrir && /^t-/.test(id) && !MODO_PRIMEIRO && !el.classList.contains('mostrar')){
+      var v = Object.keys(FOCO_CARTOES).filter(function(k){ return FOCO_CARTOES[k].indexOf(id) >= 0; })[0];
+      if(v){ focoVerbo(v); return; }
+    } if(abrir) el.classList.add('open'); else el.classList.toggle('open'); if(id === 't-simples' && !abrir) passoGuia(1); }
 
   /* ---------- primeiro assunto guiado ----------
      Quem chega vê 8 verbos, 2 bônus, revisões e gravações de uma vez — e metade
@@ -9704,13 +9744,53 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!escolhido){ toast('Nenhum assunto neste dia'); return; }
     estudarTopico(escolhido.cron_id);
   }
+  // Hoje limpo: os cartões dos verbos ficam guardados; um toque no verbo mostra só ele.
+  var FOCO_CARTOES = {
+    ler: ['t-ler', 't-simples', 't-mnemo', 't-cine'], ouvir: ['t-ouvir', 't-musica'], raciocinar: ['t-raciocinar'],
+    treinar: ['t-treinar'], falar: ['t-falar'], digitar: ['t-digitar'], escrever: ['t-escrever', 't-visual'], perguntar: ['t-perguntar']
+  };
+  function focoVerbo(v){
+    var ids = FOCO_CARTOES[v] || ['t-' + v];
+    var sess = document.querySelector('#scr-hoje .sess'); if(!sess) return;
+    sess.classList.add('foco');
+    sess.querySelectorAll('.card.task').forEach(function(c){ c.classList.toggle('mostrar', ids.indexOf(c.id) >= 0); });
+    ids.forEach(function(id){ var c = $(id); if(c) c.classList.add('open'); });
+    var alvo = $(ids[0]); if(alvo) setTimeout(function(){ sess.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
+  }
+  function sairFoco(){
+    var sess = document.querySelector('#scr-hoje .sess'); if(!sess) return;
+    sess.classList.remove('foco');
+    sess.querySelectorAll('.card.task.mostrar').forEach(function(c){ c.classList.remove('mostrar'); });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function acharAula(){
+    nav('plano', document.querySelector('.tab[data-scr="plano"]'));
+    setTimeout(function(){ var b = $('planoBusca'); if(b){ b.scrollIntoView({ block: 'center' }); b.focus(); } }, 150);
+  }
+  function buscarAula(){
+    var q = norm(($('planoBusca') || {}).value || '').trim(), box = $('planoBuscaRes');
+    if(!box) return;
+    if(q.length < 2){ box.innerHTML = ''; box.style.display = 'none'; return; }
+    var palavras = q.split(/\s+/);
+    var achou = ((REAL && REAL.itens) || []).filter(function(x){
+      var t = norm(x.topico + ' ' + x.disciplina);
+      return palavras.every(function(p){ return t.indexOf(p) >= 0; });
+    }).slice(0, 30);
+    box.style.display = 'block';
+    box.innerHTML = achou.length ? achou.map(function(x){
+      return '<button class="assd" onclick="estudarTopico(\'' + x.cron_id + '\')"><span' + (x.status === 'concluido' ? ' class="ok"' : '') + '>' +
+        (x.status === 'concluido' ? '✓ ' : '') + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + '</span>' +
+        '<small style="display:block; color:var(--muted); font-size:.72rem">' + esc(x.disciplina) + (x.data ? ' · ' + fmtData(x.data) : '') + '</small></button>';
+    }).join('') : '<p class="muted" style="font-size:.82rem; margin:6px 2px">Nenhuma aula com esse nome no seu cronograma.</p>';
+  }
+
   // Últimas aulas abertas, a um toque (vem do servidor: vale no celular e no computador)
   function pintarRecentes(d, atual){
     var box = $('aulasRecentes'); if(!box) return;
     var lista = (d.recentes || []).filter(function(x){ return !atual || x.cron_id !== atual.cron_id; }).slice(0, 6);
-    if(!lista.length){ box.style.display = 'none'; return; }
     box.style.display = 'block';
-    box.innerHTML = '<b>Voltar a uma aula</b><div class="rl">' + lista.map(function(x){
+    if(!lista.length){ box.innerHTML = '<button class="linkbtn achar" onclick="acharAula()">🔎 Achar uma aula no cronograma ›</button>'; return; }
+    box.innerHTML = '<b>Voltar a uma aula · <button class="linkbtn achar" onclick="acharAula()">🔎 achar outra ›</button></b><div class="rl">' + lista.map(function(x){
       return '<button onclick="estudarTopico(\'' + x.cron_id + '\')">' + esc(String(x.topico).slice(0, 60)) +
         '<small>' + esc(x.disciplina) + (x.partes > 1 ? ' · parte ' + x.parte : '') + (x.status === 'concluido' ? ' · ✓ concluída' : '') + '</small></button>';
     }).join('') + '</div>';
@@ -10490,6 +10570,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function desenharRevisao(){
     var box = $('revHoje'); if(!box || !REV) return;
     var nq = (REV.questoes || []).length, fc = REV.fc_vencidos || 0, cad = (REV.caderno || {}).ativos || 0;
+    var linha = $('revLinha');
+    if(linha){
+      var pz = []; if(nq) pz.push(nq + (nq === 1 ? ' questão' : ' questões')); if(fc) pz.push(Math.min(fc, 20) + ' cartões');
+      linha.style.display = (nq || fc || cad) ? 'flex' : 'none';
+      linha.innerHTML = '<span>🔁 Revisão do dia' + (pz.length ? ' · ' + pz.join(' · ') : '') + '</span><small>' + (REV.minutos ? REV.minutos + ' min' : '') + ' ›</small>';
+    }
     if(!nq && !fc && !cad){ box.style.display = 'none'; return; }
     box.style.display = 'block';
     var partes = [];
@@ -10818,7 +10904,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     FEITOS[v] = true;
     var chips = document.querySelectorAll('.ringlbl .chip');
     chips.forEach(function(c){
-      if(norm(c.textContent) === norm(v)) { c.classList.remove('now'); c.classList.add('done'); }
+      if(norm(c.dataset.v || c.textContent) === norm(v)) { c.classList.remove('now'); c.classList.add('done'); }
     });
     if(v === 'ler') passoGuia(2);
     if(v === 'raciocinar') passoGuia(3);
@@ -10830,6 +10916,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(ring){ drawRing(n); }
     var lbl = document.querySelector('.ringlbl b');
     if(lbl) lbl.textContent = n + ' de 8 verbos hoje';
+    if($('hnProgTxt')) $('hnProgTxt').textContent = n + ' de 8 verbos';
     if(window.progressoHero) progressoHero(n);
   }
 
@@ -11286,8 +11373,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         'trouxe os próximos assuntos para frente' +
         (rp.termina_em ? ', e o edital fecha em <b>' + fmtData(rp.termina_em) + '</b>' : '') + '.</p>';
     }
-    cx.innerHTML = txt +
-      '<button class="lg-alt" style="padding:0; margin-top:6px; font-size:.76rem" onclick="this.parentNode.remove()">entendi, fechar</button>';
+    // recolhido numa linha: ocupava meia tela todo dia (13/12/2026)
+    cx.className = 'replano-linha';
+    cx.style.cssText = '';
+    cx.innerHTML = '<details><summary>' + (rp.nao_coube > 0 ? '⚠ Seu plano não cabe até a prova' : 'Plano reorganizado') + ' · ver detalhes</summary>' + txt +
+      '<button class="lg-alt" style="padding:0; margin-top:6px; font-size:.76rem" onclick="this.closest(\'.replano-linha\').remove()">entendi, fechar</button></details>';
   }
 
   function aplicarPlanoReal(d){
