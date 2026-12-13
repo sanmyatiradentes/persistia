@@ -8982,11 +8982,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
       // página ilustrada: uma página inteira
       if(ilus){
-        secao('Página ilustrada');
-        var wi = L, hi = wi * ilus.h / ilus.w;
-        if(hi > ALT - y){ hi = ALT - y; wi = hi * ilus.w / ilus.h; }
-        if(hi < 120){ doc.addPage(); y = M; hi = Math.min(ALT - M, L * ilus.h / ilus.w); wi = hi * ilus.w / ilus.h; }
-        doc.addImage(ilus.src, ilus.tipo, M + (L - wi) / 2, y, wi, hi); y += hi + 6;
+        // a página ilustrada ocupa uma folha inteira, de borda a borda (margem de 6 mm)
+        if(y > M + 1) doc.addPage();
+        var pagIlus = doc.getNumberOfPages();
+        var mg = 6, wi = 210 - 2 * mg, hi = wi * ilus.h / ilus.w;
+        if(hi > 297 - 2 * mg){ hi = 297 - 2 * mg; wi = hi * ilus.w / ilus.h; }
+        doc.addImage(ilus.src, ilus.tipo, (210 - wi) / 2, (297 - hi) / 2, wi, hi);
+        doc.addPage(); y = M;
       }
 
       // 2. cinema mental
@@ -9046,6 +9048,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
       var tot = doc.getNumberOfPages();
       for(var i = 1; i <= tot; i++){
+        if(typeof pagIlus !== 'undefined' && i === pagIlus) continue;   // a ilustração ocupa a folha toda
         doc.setPage(i); fonte(false, false, 8, [150, 150, 150]);
         doc.text('persisteia.com.br', M, 297 - 10);
         doc.text(i + ' / ' + tot, 210 - M, 297 - 10, { align: 'right' });
