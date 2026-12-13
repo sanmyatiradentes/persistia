@@ -1908,6 +1908,22 @@
   .ilus-esp p{font-size:.84rem; line-height:1.5; margin:0}
   .ilus-pin{font-size:1.8rem; animation:ilusGira 2.4s ease-in-out infinite}
   @keyframes ilusGira{0%,100%{transform:rotate(-12deg)} 50%{transform:rotate(12deg) scale(1.1)}}
+  .lote-fundo{position:fixed; inset:0; z-index:400; background:rgba(10,20,30,.55); display:none; align-items:center; justify-content:center; padding:14px}
+  .lote{background:var(--card); color:var(--ink); border-radius:18px; padding:18px; width:100%; max-width:520px; max-height:92vh; display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .lote h3{margin:0 0 6px; font-size:1.05rem}
+  .lote-sub{font-size:.78rem; color:var(--muted); margin:0 0 6px; line-height:1.45}
+  .lote-acoes{font-size:.78rem; margin:2px 0 6px}
+  .lote-lista{overflow-y:auto; flex:1; min-height:80px; border:1px solid var(--line); border-radius:12px; padding:4px}
+  .lote-it{display:flex; gap:10px; align-items:flex-start; padding:8px; border-radius:10px; cursor:pointer}
+  .lote-it:nth-child(odd){background:color-mix(in srgb, var(--accent) 6%, transparent)}
+  .lote-it input{margin-top:3px; width:18px; height:18px; accent-color:var(--accent); flex:none}
+  .lote-it span{display:flex; flex-direction:column; font-size:.84rem; line-height:1.35}
+  .lote-it small{color:var(--muted); font-size:.72rem}
+  .lote-it em{font-style:normal; font-size:.72rem; font-weight:700}
+  .lote-it em.ok{color:#0B9F74} .lote-it em.erro{color:#D6453D}
+  .lote-st{font-size:.8rem; font-weight:600; margin:10px 0 0; min-height:1em}
+  .lote-bot{display:flex; gap:8px; justify-content:flex-end; margin-top:10px}
+  .lote-bot .btn{margin:0}
   .assunto-feito{display:block; width:100%; margin:0 0 8px; padding:8px 12px; border-radius:12px; border:1.5px solid var(--accent); background:var(--accent); color:var(--on-accent); font:700 .82rem "Albert Sans",sans-serif; cursor:pointer; text-align:center}
   .assunto-feito span{font-weight:500; opacity:.85}
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
@@ -2719,7 +2735,7 @@
           <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line)">
             <label class="linkbtn" style="font-size:.8rem">Quer melhorar esta aula? Envie sua apostila ou PDF deste assunto
               <input type="file" style="display:none" onchange="mtArquivo(this)"></label>
-            <p class="muted" style="font-size:.72rem; margin:4px 0 0">PDF com texto, Word (.docx) ou .txt, até 80 MB. Apostila grande pode: eu uso só a parte deste assunto.</p>
+            <p class="muted" style="font-size:.72rem; margin:4px 0 0">PDF com texto, Word (.docx) ou .txt, até 80 MB. Apostila com várias matérias pode: eu acho os outros assuntos do seu cronograma que estão nela e você usa em todos de uma vez.</p>
             <p class="nl-nota" id="mtStatus" style="display:none; margin:8px 0 0"></p>
           </div>
         </div></div>
@@ -3461,7 +3477,7 @@
     <div class="l-bar">
       <div class="lmode" role="tablist" aria-label="Modo de leitura">
         <button id="mSil" class="sel" onclick="setLMode('sil')">Silenciosa</button>
-        <button id="mTp" onclick="setLMode('tp')">Voz alta</button>
+        <button id="mTp" onclick="setLMode('tp')">🎙 Gravar</button>
         <button id="mEco" onclick="setLMode('eco')">Eco</button>
       </div>
       <button class="btn ghost small" id="btnOuvirTeoria" onclick="ouvirTeoria()" style="padding:6px 12px; font-size:.76rem">🔊 Ouvir o texto</button>
@@ -7023,7 +7039,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var porTitulo = {};
       (locais || []).forEach(function(r){ porTitulo[norm(r.titulo)] = r; });
       if(!BIB.gravacoes.length && !(locais || []).length){
-        pai.innerHTML = '<p class="bib-vazio">Nenhuma gravação ainda. No Leitor, escolha "Voz alta" e leia a teoria — a faixa fica salva aqui.</p>';
+        pai.innerHTML = '<p class="bib-vazio">Nenhuma gravação ainda. No Leitor, toque em "🎙 Gravar" e leia a teoria — a faixa fica salva aqui.</p>';
         return;
       }
       pai.innerHTML = '';
@@ -7049,7 +7065,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         }));
       });
       if(!pai.children.length){
-        pai.innerHTML = '<p class="bib-vazio">Nenhuma gravação ainda. No Leitor, escolha "Voz alta" e leia a teoria — a faixa fica salva aqui.</p>';
+        pai.innerHTML = '<p class="bib-vazio">Nenhuma gravação ainda. No Leitor, toque em "🎙 Gravar" e leia a teoria — a faixa fica salva aqui.</p>';
       }
     }).catch(function(){ pai.innerHTML = '<p class="bib-vazio">Não consegui ler as gravações deste aparelho.</p>'; });
   }
@@ -11043,39 +11059,111 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
   }
   // Material próprio em qualquer assunto: a aula passa a sair do arquivo da aluna.
+  /* Material próprio (13/12/2026): um arquivo pode trazer várias matérias. Lê uma
+     vez, acha os assuntos do cronograma que estão nele e deixa a aluna marcar em
+     quais usar — cada um recebe só o trecho que fala dele, de uma vez só. */
+  var GENERICAS = ' sobre geral gerais nocoes nocao conceito conceitos principios principio aspectos basicos basicas introducao estudo estudos outros outras demais suas seus entre como para pelo pela pelos pelas parte partes area areas tipos tipo aplicado aplicada aplicadas aplicados brasil brasileiro brasileira legislacao lei leis contemporaneas atual atuais respectivas incluindo assim ';
+  function palavrasChave(t){
+    return Array.from(new Set(normTexto(t).split(' ').filter(function(p){ return p.length >= 4 && GENERICAS.indexOf(' ' + p + ' ') < 0; }))).slice(0, 8);
+  }
+  function acharAssuntosNoTexto(texto){
+    var J = 3000, jan = [];
+    for(var i = 0; i < texto.length; i += J) jan.push(' ' + normTexto(texto.slice(i, i + J)) + ' ');
+    var grupos = {}, ordem = [];
+    (REAL && REAL.itens || []).forEach(function(x){
+      if(!grupos[x.topico_id]){ grupos[x.topico_id] = { topico_id: x.topico_id, topico: x.topico, disciplina: x.disciplina, data: null, aberto: false }; ordem.push(x.topico_id); }
+      var g = grupos[x.topico_id];
+      if(x.status !== 'concluido'){ g.aberto = true; if(!g.data || x.data < g.data) g.data = x.data; }
+    });
+    var achados = [];
+    ordem.forEach(function(id){
+      var g = grupos[id]; if(!g.aberto) return;
+      var pal = palavrasChave(g.topico); if(!pal.length) return;
+      var precisa = pal.length <= 2 ? pal.length : Math.ceil(pal.length * 0.6), fortes = 0;
+      jan.forEach(function(b){ var n = 0; pal.forEach(function(p){ if(b.indexOf(' ' + p) >= 0) n++; }); if(n >= precisa) fortes++; });
+      var minimo = jan.length <= 2 ? 1 : (pal.length === 1 ? 3 : 2);
+      if(fortes >= minimo){ g.fortes = fortes; achados.push(g); }
+    });
+    return achados.sort(function(a, b){ return String(a.data).localeCompare(String(b.data)); });
+  }
   function mtArquivo(inp){
     var f = inp.files && inp.files[0], it = itemAtivo(); inp.value = '';
     if(!f || !it) return;
-    if(!confirm('Melhorar a aula de "' + it.topico + '" com ' + f.name + '?\n\nA aula, as questões e o áudio deste assunto serão refeitos a partir do seu arquivo. Seus cartões e seu progresso ficam.')) return;
-    var st = $('mtStatus'), recortado = false;
+    var st = $('mtStatus');
     var mostra = function(m){ st.textContent = m; st.style.display = m ? 'block' : 'none'; };
     mostra('Lendo o arquivo…');
-    lerArquivoDaAluna(f, it.topico, mostra).then(function(r){
-      recortado = r.recortado;
-      mostra(recortado ? 'Arquivo grande: separei as partes que falam deste assunto. Enviando…' : 'Enviando…');
-      return apiFetch('/api/norma', { topico_id: it.topico_id, modo: 'material', texto: r.texto, origem: f.name });
-    }).then(function(resp){
-      return resp.text().then(function(t){
-        var d = null; try { d = JSON.parse(t); } catch(_){}
-        if(!d && resp.status === 413) throw arqErro('envio_grande');
-        if(!d) throw arqErro('servidor');
-        return d;
-      });
-    }).then(function(d){
-      if(!d || !d.ok){
-        var m = (d && d.erro) || 'Não consegui usar este arquivo.';
-        mostra(m); toast(m);
-        evento('arquivo_falhou', null, { onde: 'material', motivo: 'recusado', erro: m.slice(0, 80), ext: extDe(f), mb: Math.round(f.size / 1048576) });
-        return;
-      }
-      mostra('');
-      evento('material_proprio', null, { ext: extDe(f), mb: Math.round(f.size / 1048576), recortado: recortado });
-      FEITOS = {}; CONT = null; enterLoading(); carregarReal();
+    lerArquivoDaAluna(f, null, mostra).then(function(r){
+      mostra('Procurando os assuntos do seu cronograma no arquivo…');
+      setTimeout(function(){
+        var outros = acharAssuntosNoTexto(r.texto).filter(function(g){ return g.topico_id !== it.topico_id; });
+        mostra('');
+        abrirLote(f, r.texto, it, outros);
+      }, 30);
     }).catch(function(e){
       var m = arqMensagem(e, f, false);
       mostra(m); toast(m);
       evento('arquivo_falhou', null, { onde: 'material', motivo: (e && e.motivo) || 'outro', ext: extDe(f), mb: Math.round(f.size / 1048576) });
     });
+  }
+  var LOTE = null;
+  function fmtDia(d){ return d ? d.slice(8, 10) + '/' + d.slice(5, 7) : ''; }
+  function abrirLote(f, texto, it, outros){
+    LOTE = { f: f, texto: texto, it: it, lista: [{ topico_id: it.topico_id, topico: it.topico, disciplina: it.disciplina, data: it.data, atual: true }].concat(outros) };
+    var box = $('loteBox') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'loteBox', className: 'lote-fundo' }));
+    var disc = {};
+    LOTE.lista.forEach(function(g){ disc[g.disciplina] = 1; });
+    box.innerHTML = '<div class="lote">' +
+      '<h3>📚 ' + (outros.length ? 'Seu arquivo traz ' + LOTE.lista.length + ' assuntos do cronograma' : 'Usar o seu material nesta aula') + '</h3>' +
+      '<p class="lote-sub">' + esc(f.name) + (outros.length ? ' · ' + Object.keys(disc).length + ' matéria(s). Marquei os que encontrei; desmarque o que não quiser.' : '') + '</p>' +
+      '<p class="lote-sub">Cada assunto recebe só o trecho do arquivo que fala dele. A aula, as questões e o áudio saem do seu material; o que ele não trouxer, a IA completa. Seus cartões e seu progresso ficam.</p>' +
+      (outros.length ? '<div class="lote-acoes"><button class="linkbtn" onclick="loteTodos(true)">marcar todos</button> · <button class="linkbtn" onclick="loteTodos(false)">desmarcar</button></div>' : '') +
+      '<div class="lote-lista">' + LOTE.lista.map(function(g, i){
+        return '<label class="lote-it" id="loteIt' + i + '"><input type="checkbox" checked onchange="loteConta()"><span><b>' + esc(g.topico) + '</b>' +
+          '<small>' + esc(g.disciplina || '') + (g.atual ? ' · assunto de agora' : (g.data ? ' · ' + fmtDia(g.data) : '')) + '</small><em></em></span></label>';
+      }).join('') + '</div>' +
+      '<p class="lote-st" id="loteSt"></p>' +
+      '<div class="lote-bot"><button class="btn ghost small" id="loteNao" onclick="fecharLote(false)">Cancelar</button>' +
+      '<button class="btn small" id="loteSim" onclick="enviarLote()"></button></div></div>';
+    box.style.display = 'flex';
+    loteConta();
+  }
+  function loteMarcados(){ return LOTE.lista.filter(function(g, i){ var c = document.querySelector('#loteIt' + i + ' input'); return c && c.checked; }); }
+  function loteTodos(v){ document.querySelectorAll('#loteBox .lote-it input').forEach(function(c){ c.checked = v; }); loteConta(); }
+  function loteConta(){ var n = loteMarcados().length; var b = $('loteSim'); if(b){ b.disabled = !n; b.textContent = n > 1 ? 'Usar nos ' + n + ' assuntos' : 'Usar o material'; } }
+  function fecharLote(recarregar){
+    var b = $('loteBox'); if(b) b.style.display = 'none';
+    var usouAtual = LOTE && LOTE.atualOk;
+    LOTE = null;
+    if(recarregar && usouAtual){ FEITOS = {}; CONT = null; enterLoading(); carregarReal(); }
+  }
+  function enviarLote(){
+    if(!LOTE) return;
+    var marc = loteMarcados(); if(!marc.length) return;
+    var f = LOTE.f, lote = LOTE, ok = 0, falhas = 0;
+    $('loteSim').disabled = true; $('loteNao').disabled = true;
+    document.querySelectorAll('#loteBox .lote-it input, #loteBox .lote-acoes button').forEach(function(c){ c.disabled = true; });
+    var st = $('loteSt');
+    (function prox(k){
+      if(k >= marc.length){
+        st.textContent = ok ? ('Pronto: ' + ok + (ok > 1 ? ' assuntos agora usam' : ' assunto agora usa') + ' o seu material' + (falhas ? '; ' + falhas + ' não deu (motivo ao lado).' : '.') +
+          (ok > (lote.atualOk ? 1 : 0) ? ' Os outros recebem a aula nova quando o dia deles chegar.' : '')) : 'Nenhum assunto pôde usar o arquivo.';
+        evento('material_proprio', null, { ext: extDe(f), mb: Math.round(f.size / 1048576), assuntos: ok, falhas: falhas, lote: marc.length > 1 });
+        var b = $('loteSim'); b.disabled = false; b.textContent = 'Fechar'; b.onclick = function(){ fecharLote(true); };
+        $('loteNao').style.display = 'none';
+        return;
+      }
+      var g = marc[k], i = lote.lista.indexOf(g), em = document.querySelector('#loteIt' + i + ' em');
+      st.textContent = 'Enviando ' + (k + 1) + ' de ' + marc.length + '…';
+      em.textContent = 'enviando…'; em.className = '';
+      var texto = lote.texto.length > MAT_MAX_CHARS || marc.length > 1 ? recortarPorAssunto(lote.texto, g.topico, g.atual ? MAT_MAX_CHARS : 360000) : lote.texto;
+      apiFetch('/api/norma', { topico_id: g.topico_id, modo: 'material', texto: texto, origem: f.name, lote: marc.length > 1 })
+        .then(function(resp){ return resp.json().catch(function(){ return { erro: resp.status === 413 ? 'trecho grande demais para enviar' : 'o servidor não respondeu' }; }); })
+        .then(function(d){
+          if(d && d.ok){ ok++; if(g.atual) lote.atualOk = true; em.textContent = '✓ pronto'; em.className = 'ok'; }
+          else { falhas++; em.textContent = (d && d.erro) || 'não deu'; em.className = 'erro'; }
+        }).catch(function(){ falhas++; em.textContent = 'sem conexão'; em.className = 'erro'; })
+        .then(function(){ prox(k + 1); });
+    })(0);
   }
   function mtVoltar(){
     var it = itemAtivo(); if(!it) return;
@@ -11115,14 +11203,14 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function normTexto(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' '); }
   // apostila maior que o limite: fica com os trechos que falam do assunto (mesma regra do servidor)
-  function recortarPorAssunto(texto, topico){
+  function recortarPorAssunto(texto, topico, teto){
     var palavras = normTexto(topico).split(' ').filter(function(p){ return p.length >= 4; });
     var J = 3000, jan = [];
     for(var i = 0; i < texto.length; i += J){
       var ped = texto.slice(i, i + J), base = normTexto(ped);
       jan.push({ i: i, ped: ped, nota: palavras.reduce(function(s, p){ return s + base.split(p).length - 1; }, 0) });
     }
-    var cabe = Math.floor(MAT_MAX_CHARS / J);
+    var cabe = Math.floor((teto || MAT_MAX_CHARS) / J);
     var boas = jan.filter(function(j){ return j.nota > 0; });
     if(!boas.length) boas = jan;
     return boas.sort(function(a, b){ return b.nota - a.nota; }).slice(0, cabe)

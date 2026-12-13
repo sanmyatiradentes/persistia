@@ -42,11 +42,15 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, modo });
     }
     if (modo === 'texto' || modo === 'material') {
+      // o limite conta ARQUIVOS por dia: uma apostila usada em vários assuntos é um arquivo só
+      const dia = agora().slice(0, 10), origemTxt = String((req.body || {}).origem || '').slice(0, 200);
       const hoje = await db.execute({
-        sql: 'SELECT COUNT(*) AS n FROM normas_locais WHERE aluno_id = ? AND substr(criado_em, 1, 10) = ?',
-        args: [aluno.id, agora().slice(0, 10)]
+        sql: 'SELECT COUNT(DISTINCT COALESCE(origem, topico_id)) AS arquivos, COUNT(*) AS n, SUM(CASE WHEN origem = ? THEN 1 ELSE 0 END) AS mesmo FROM normas_locais WHERE aluno_id = ? AND substr(criado_em, 1, 10) = ?',
+        args: [origemTxt, aluno.id, dia]
       });
-      if (Number(hoje.rows[0].n) >= MAX_POR_DIA) return res.status(429).json({ erro: 'Você já enviou ' + MAX_POR_DIA + ' arquivos hoje. Tente de novo amanhã.' });
+      const h = hoje.rows[0] || {};
+      if (Number(h.n) >= 300) return res.status(429).json({ erro: 'Limite de assuntos por dia atingido. Tente de novo amanhã.' });
+      if (!(origemTxt && Number(h.mesmo) > 0) && Number(h.arquivos) >= MAX_POR_DIA) return res.status(429).json({ erro: 'Você já enviou ' + MAX_POR_DIA + ' arquivos hoje. Tente de novo amanhã.' });
     }
 
     let texto = null;
