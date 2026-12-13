@@ -4104,7 +4104,15 @@
       return c;
     };
     var t0 = Date.now();
-    var relogio = function(){ var s = Math.round((Date.now() - t0)/1000); return Math.floor(s/60) + ':' + ('0'+(s%60)).slice(-2); };
+    var tempoTxt = function(){ var s = Math.round((Date.now() - t0)/1000); return Math.floor(s/60) + ':' + ('0'+(s%60)).slice(-2); };
+    // o relógio anda a cada segundo, mesmo no meio de um passo (parado em 0:00 parecia travado)
+    var relogio = function(){ return '<span class="ed-rel">' + tempoTxt() + '</span>'; };
+    clearInterval(ED.tique);
+    ED.tique = setInterval(function(){
+      var els = document.querySelectorAll('#edStatus .ed-rel');
+      if(!els.length && !document.querySelector('#proc li.on')){ clearInterval(ED.tique); return; }
+      els.forEach(function(e){ e.textContent = tempoTxt(); });
+    }, 1000);
 
     ED.cargo = cargo || ED.cargo || '';
     ED.discs = []; ED.feitas = []; ED.falhou = null; ED.etapa = 'cargos';
@@ -4495,6 +4503,7 @@
 
   var OB_VISTOS = {};
   function obGo(n){
+    if(n >= 3 && typeof calcTempo === 'function') setTimeout(calcTempo, 0);   // a data e os tópicos do edital já chegaram
     if(!OB_VISTOS[n] && typeof evento === 'function' && TOKEN){ OB_VISTOS[n] = 1; evento('cadastro_passo', null, { passo: n }); }
     document.body.classList.remove('sitemode');
     $('site').classList.remove('show');
