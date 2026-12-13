@@ -1765,6 +1765,10 @@
   .caminho .verbs .chip{font:inherit; font-size:.8rem; padding:9px 2px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; text-align:center; justify-content:center}
   .caminho .verbs .chip.done{background:var(--accent-soft); color:var(--accent); border-color:var(--accent)}
   .caminho .verbs .chip.done::before{content:'✓ '}
+  /* 13/12/2026: realce — claro por padrão, forte quando concluído */
+  .caminho .verbs .chip, .caminho .verbs .chip.now{background:var(--accent-soft); color:var(--accent); border:1.5px solid color-mix(in srgb, var(--accent) 35%, transparent); font-weight:700}
+  .caminho .verbs .chip:hover{border-color:var(--accent)}
+  .caminho .verbs .chip.done{background:var(--accent); color:#fff; border-color:var(--accent); box-shadow:0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent)}
   .rv-linha1{display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:10px; padding:11px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); font:inherit; font-size:.84rem; cursor:pointer}
   .rv-linha1 small{color:var(--muted)}
   .replano-linha{margin:0 0 10px; font-size:.8rem; color:var(--muted)}
