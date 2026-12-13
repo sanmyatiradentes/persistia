@@ -242,6 +242,20 @@ function ehAdmin(email) {
   return !!email && lista.includes(String(email).toLowerCase());
 }
 
+// Aviso por e-mail para a gestora (ADMIN_EMAILS): sugestão nova, edital que falhou.
+// Nunca derruba quem chamou.
+async function avisarGestora({ assunto, titulo, corpo, botao }) {
+  const lista = admins();
+  if (!lista.length) return { enviado: false, motivo: 'sem_admin' };
+  try {
+    return await require('./_email').enviarEmail({
+      para: lista, assunto, titulo, corpo,
+      botao: botao || { texto: 'Abrir o Painel', url: (process.env.SITE_URL || 'https://www.persisteia.com.br').replace(/\/$/, '') + '/#painel' },
+      rodape: 'Aviso automático da PersisteIA para a gestora.'
+    });
+  } catch (e) { console.warn('aviso à gestora falhou', String(e).slice(0, 200)); return { enviado: false, motivo: 'erro' }; }
+}
+
 // O teste NÃO começa no cadastro: começa na primeira atividade de estudo
 // concluída (ver iniciarTeste, chamado por /api/evento). Antes disso o aluno
 // está "em teste, não iniciado" — fim_teste fica vazio e o acesso é liberado.
@@ -645,4 +659,4 @@ async function chamarGemini(systemText, userText, jsonSchema, modelo, op) {
   return geminiComPaciencia(systemText, [{ text: userText }], jsonSchema, modelo, op);
 }
 
-module.exports = { getDb, ensureSchema, agora, emDias, id, hashSenha, alunoDoToken, cors, chamarGemini, chamarGeminiPartes, falhaIA, MODELO_PADRAO, MODELO_LEVE, acessoDoAluno, iniciarTeste, fimTesteLimite, ehAdmin, TRIAL_DIAS, PRECO, pacotesAvulsos, pacotePorMeses, creditarAcesso, emailDeCompra, confirmarPendentes, dataBr, editalAtivo, marcarEditalAtivo };
+module.exports = { getDb, ensureSchema, agora, emDias, id, hashSenha, alunoDoToken, cors, chamarGemini, chamarGeminiPartes, falhaIA, MODELO_PADRAO, MODELO_LEVE, acessoDoAluno, iniciarTeste, fimTesteLimite, ehAdmin, avisarGestora, TRIAL_DIAS, PRECO, pacotesAvulsos, pacotePorMeses, creditarAcesso, emailDeCompra, confirmarPendentes, dataBr, editalAtivo, marcarEditalAtivo };

@@ -1,6 +1,6 @@
 // Registra um evento de estudo e atualiza o progresso do verbo.
 // POST {tipo, assunto, verbo, status?, detalhe?}
-const { getDb, ensureSchema, agora, id, alunoDoToken, cors, iniciarTeste, editalAtivo } = require('./_lib');
+const { getDb, ensureSchema, agora, id, alunoDoToken, cors, iniciarTeste, editalAtivo, avisarGestora, ehAdmin } = require('./_lib');
 
 module.exports = async (req, res) => {
   cors(res);
@@ -23,6 +23,17 @@ module.exports = async (req, res) => {
       args: [id(), aluno.id, String(tipo), assunto || null, verbo || null,
              detalhe ? JSON.stringify(detalhe).slice(0, 2000) : null, agora(), edital ? edital.id : null]
     });
+    // edital que não saiu: a gestora fica sabendo na hora, com o motivo, para socorrer o aluno
+    if (String(tipo) === 'edital_falhou' && !ehAdmin(aluno.email)) {
+      const d = detalhe || {}, e = s => String(s == null ? '' : s).replace(/[<>&]/g, '');
+      await avisarGestora({
+        assunto: '⚠ Edital não foi analisado: ' + e(aluno.nome || aluno.email),
+        titulo: 'Um aluno não conseguiu analisar o edital',
+        corpo: '<p style="margin:0 0 10px"><b>' + e(aluno.nome) + '</b> (' + e(aluno.email) + ')</p>' +
+               '<p style="margin:0 0 10px">Erro: <b>' + e(d.erro) + '</b>' + (d.detalhe ? '<br><small>' + e(d.detalhe) + '</small>' : '') + '</p>' +
+               '<p style="margin:0">Passo: ' + e(d.passo) + ' · origem: ' + e(d.origem) + ' · disciplinas lidas: ' + e(d.feitas) + ' de ' + e(d.disciplinas) + ' · tentativa nº ' + e(d.tentativa) + '</p>'
+      });
+    }
     // apertou "concluído" sem querer: desfaz o verbo (13/12/2026)
     if (String(tipo) === 'verbo_desfeito' && assunto && verbo) {
       await db.execute({ sql: 'DELETE FROM progresso WHERE aluno_id = ? AND assunto = ? AND verbo = ?', args: [aluno.id, String(assunto), String(verbo)] });

@@ -1908,6 +1908,16 @@
   .ilus-esp p{font-size:.84rem; line-height:1.5; margin:0}
   .ilus-pin{font-size:1.8rem; animation:ilusGira 2.4s ease-in-out infinite}
   @keyframes ilusGira{0%,100%{transform:rotate(-12deg)} 50%{transform:rotate(12deg) scale(1.1)}}
+  .hoje-nav .hn-prog{display:none}
+  .sg-topo{position:relative}
+  .sg-topo b{position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; border-radius:8px; background:#E2553D; color:#fff; font:700 .62rem/16px "Albert Sans",sans-serif; padding:0 4px}
+  .anel-dia{display:flex; align-items:center; gap:16px; margin:14px 0 4px; padding:12px 14px; border-radius:16px; background:color-mix(in srgb, var(--accent) 6%, var(--card)); border:1px solid var(--line)}
+  .anel-svg{flex:none}
+  .anel-leg{display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:.8rem; color:var(--muted); flex:1}
+  .anel-leg span{display:flex; align-items:center; gap:6px}
+  .anel-leg i{width:10px; height:10px; border-radius:50%; flex:none; border:2px solid var(--lc); background:transparent}
+  .anel-leg span.f{color:var(--ink); font-weight:700}
+  .anel-leg span.f i{background:var(--lc)}
   .lote-fundo{position:fixed; inset:0; z-index:400; background:rgba(10,20,30,.55); display:none; align-items:center; justify-content:center; padding:14px}
   .lote{background:var(--card); color:var(--ink); border-radius:18px; padding:18px; width:100%; max-width:520px; max-height:92vh; display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.3)}
   .lote h3{margin:0 0 6px; font-size:1.05rem}
@@ -2597,6 +2607,7 @@
           <span class="num" id="streakN">0 dias</span>
         </span>
         <button class="tema-btn" onclick="abrirLembretes()" aria-label="Lembretes no celular" title="Lembretes no celular">🔔</button>
+        <button class="tema-btn sg-topo" onclick="abrirSugestoes()" aria-label="Sugestões e dúvidas" title="Sugestões e dúvidas">💬<b id="sgNovas" style="display:none"></b></button>
         <button class="tema-btn" id="temaBtn" onclick="alternarTema()" aria-label="Trocar entre claro e escuro" title="Claro ou escuro">☾</button>
         <button class="btn ghost small" onclick="sair()" style="flex:none" title="Sair da conta">Sair</button>
       </div>
@@ -2613,7 +2624,6 @@
         <div class="hn-prog so-depois">
           <div class="hn-barra"><i id="hnBarra"></i></div>
           <div class="hn-linha">
-            <svg id="ring" width="64" height="64" viewBox="0 0 108 108" role="img" aria-label="Progresso do dia" class="hn-anel"></svg>
             <span id="hnProgTxt">0 de 8 verbos feitos</span>
             <button class="hn-comecar" id="hnComecar" style="display:none !important" onclick="abrirEstudoCartoes('tudo')">▶ Estudar agora</button></div>
         </div>
@@ -2635,6 +2645,11 @@
         <button class="assunto-feito" id="assuntoFeito" style="display:none" onclick="reabrirAssunto()">✓ Assunto concluído <span>· toque para desfazer</span></button>
         <div class="verbs">
           <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Raciocinar</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Treinar</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
+        </div>
+        <!-- 13/12/2026: o anel saiu da caixa do título e ficou maior, abaixo dos verbos; cada fatia tem a cor do seu verbo -->
+        <div class="anel-dia">
+          <svg id="ring" width="150" height="150" viewBox="0 0 108 108" role="img" aria-label="Verbos feitos no dia" class="anel-svg"></svg>
+          <div class="anel-leg" id="anelLeg"></div>
         </div>
       </div>
       <button class="rv-linha1" id="revLinha" style="display:none" onclick="atalhoRevisao()"></button>
@@ -3904,6 +3919,10 @@
   function initReal(){
     // O link de nova senha vale mesmo sem estar logado: ele vem antes de tudo.
     if(typeof verificarLinkDeSenha === 'function' && !TOKEN_NOVA_SENHA && verificarLinkDeSenha()) return;
+    if(TOKEN){
+      setTimeout(sgAvisoRespostas, 3000);
+      if(location.hash === '#sugestoes') setTimeout(abrirSugestoes, 3500);
+    }
     apiFetch('/api/aluno').then(function(r){
       if(r.status === 200){
         API = true;
@@ -4086,7 +4105,10 @@
     var relogio = function(){ var s = Math.round((Date.now() - t0)/1000); return Math.floor(s/60) + ':' + ('0'+(s%60)).slice(-2); };
 
     ED.cargo = cargo || ED.cargo || '';
-    ED.discs = []; ED.feitas = []; ED.falhou = null;
+    ED.discs = []; ED.feitas = []; ED.falhou = null; ED.etapa = 'cargos';
+    ED.tentativa = (ED.tentativa || 0) + 1;
+    var origemEd = CATALOGO ? 'biblioteca' : (DOCS.length ? 'pdf (' + DOCS.length + ' arquivo(s), ' + Math.round(DOCS.reduce(function(s, d){ return s + (d.texto || '').length; }, 0) / 1000) + ' mil car.)' : 'texto colado');
+    evento('edital_iniciou', null, { origem: origemEd, tentativa: ED.tentativa });
     edPasso(0);
     edStatus('Lendo o seu edital…');
 
@@ -4122,7 +4144,7 @@
       if(sinal === 'parar') return 'parar';
 
       // ---- passo 2: nomes das disciplinas (resposta curta, nunca trunca)
-      edPasso(1);
+      edPasso(1); ED.etapa = 'disciplinas';
       edStatus('Separando as disciplinas' + (ED.cargo ? ' de "' + esc(ED.cargo) + '"' : '') + '… <b>' + relogio() + '</b>');
       return edChamar(comCargo({ etapa: 'disciplinas' }), 'Separando as disciplinas').then(function(d){
         ED.titulo = ED.titulo || d.titulo || 'Meu edital';
@@ -4134,7 +4156,7 @@
       if(sinal === 'parar') return 'parar';
 
       // ---- passo 3: tópicos, três disciplinas por requisição
-      edPasso(2);
+      edPasso(2); ED.etapa = 'tópicos';
       var lotes = [];
       for(var i = 0; i < ED.discs.length; i += 3) lotes.push(ED.discs.slice(i, i + 3));
       var feito = 0;
@@ -4176,7 +4198,7 @@
       }
 
       // ---- passo 4: salvar (sem IA, é rápido)
-      edPasso(3);
+      edPasso(3); ED.etapa = 'salvar';
       edStatus('Guardando o seu programa de estudos… <b>' + relogio() + '</b>');
       return edChamar({
         etapa: 'salvar', titulo: ED.titulo, cargo: ED.cargo,
@@ -4207,6 +4229,7 @@
         $('dtSub').textContent = 'não encontrei a data no edital — informe acima';
       }
       rastrear('edital_enviado', { disciplinas: d.n_disciplinas, topicos: d.n_topicos });
+      evento('edital_pronto', null, { disciplinas: d.n_disciplinas, topicos: d.n_topicos, nao_lidas: (ED.falhou || []).length, origem: origemEd, tentativa: ED.tentativa });
       if(ED.falhou && ED.falhou.length){
         toast('Salvei ' + d.n_disciplinas + ' disciplinas. Não consegui ler: ' + ED.falhou.join(', '));
       } else {
@@ -4217,6 +4240,8 @@
       edLimparPassos();
       var x = (e && e.x) || { s: 500, d: { erro: String(e && e.message || 'Falha') } };
       var congest = ehCongestionamento(x) || x.s === 0;
+      evento('edital_falhou', null, { erro: String((x.d && x.d.erro) || 'Falha').slice(0, 200), detalhe: String((x.d && x.d.detalhe) || x.s || '').slice(0, 200),
+        passo: ED.etapa, origem: origemEd, disciplinas: ED.discs.length, feitas: ED.feitas.length, tentativa: ED.tentativa, congestionado: congest });
       edStatus('<b style="color:var(--crit)">' +
         (congest ? 'A IA está congestionada agora.' : esc((x.d && x.d.erro) || 'Não consegui analisar este edital agora.')) + '</b><br>' +
         (congest
@@ -4466,7 +4491,9 @@
     }).catch(function(){ toast('Sem conexão com o servidor'); });
   }
 
+  var OB_VISTOS = {};
   function obGo(n){
+    if(!OB_VISTOS[n] && typeof evento === 'function' && TOKEN){ OB_VISTOS[n] = 1; evento('cadastro_passo', null, { passo: n }); }
     document.body.classList.remove('sitemode');
     $('site').classList.remove('show');
     $('ob').style.display = '';
@@ -4729,7 +4756,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     empilhar({ tela: scr }, '#' + scr);
     if(scr === 'admin' && typeof admCarregar === 'function') admCarregar();
     if(scr === 'admin' && typeof admSgCarregar === 'function') admSgCarregar();
-    if(scr === 'metodo' && typeof sgCarregar === 'function') sgCarregar();
+    if(scr === 'metodo' && typeof sgCarregar === 'function'){ sgCarregar(); try { localStorage.setItem('persis_sg_vistas', Date.now()); } catch(e){} if($('sgNovas')) $('sgNovas').style.display = 'none'; }
     if(scr === 'admin' && typeof admVersaoMostrar === 'function') admVersaoMostrar();
   }
 
@@ -4752,19 +4779,26 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   });
 
   /* ---------- ring dos 7 verbos ---------- */
-  function drawRing(feitos){
-    var svg = $('ring'), cx = 54, cy = 54, r = 44, segs = 8, done = (typeof feitos === 'number' ? feitos : 0);
-    var gapDeg = 7, seg = 360/segs - gapDeg, html = '';
+  var VERBOS_ANEL = [['ler','Ler','#0B9F74'],['ouvir','Ouvir','#1E88E5'],['raciocinar','Raciocinar','#6D5BF5'],['treinar','Treinar','#E0681F'],
+                     ['falar','Falar','#E0457B'],['digitar','Digitar','#0E9AA7'],['escrever','Escrever','#C99A06'],['perguntar','Perguntar','#E2553D']];
+  // cada fatia é um verbo, na ordem dos botões: só fica colorida a fatia do verbo feito
+  function drawRing(){
+    var svg = $('ring'); if(!svg) return;
+    var cx = 54, cy = 54, r = 44, segs = 8, gapDeg = 7, seg = 360/segs - gapDeg, html = '', done = 0, leg = '';
+    var F = (typeof FEITOS === 'object' && FEITOS) || {};
     function pt(a){ var rad = (a-90)*Math.PI/180; return (cx + r*Math.cos(rad)).toFixed(2) + ' ' + (cy + r*Math.sin(rad)).toFixed(2); }
-    for(var i = 0; i < segs; i++){
+    VERBOS_ANEL.forEach(function(v, i){
+      var feito = !!F[v[0]]; if(feito) done++;
       var a0 = i*(360/segs) + gapDeg/2, a1 = a0 + seg;
-      var color = i < done ? 'var(--accent)' : (i === done ? 'var(--warm)' : 'var(--ring-track)');
-      html += '<path d="M ' + pt(a0) + ' A ' + r + ' ' + r + ' 0 0 1 ' + pt(a1) + '" fill="none" stroke="' + color + '" stroke-width="9" stroke-linecap="round"/>';
-    }
-    html += '<text x="54" y="50" text-anchor="middle" font-size="20" font-weight="800" fill="var(--ink)" font-family="Bricolage Grotesque,sans-serif">' + done + '/8</text>';
-    html += '<text x="54" y="66" text-anchor="middle" font-size="8.5" fill="var(--muted)" letter-spacing="1">VERBOS</text>';
+      html += '<path d="M ' + pt(a0) + ' A ' + r + ' ' + r + ' 0 0 1 ' + pt(a1) + '" fill="none" stroke="' + (feito ? v[2] : 'var(--ring-track)') + '" stroke-width="10" stroke-linecap="round"><title>' + v[1] + (feito ? ' · feito' : ' · a fazer') + '</title></path>';
+      leg += '<span class="' + (feito ? 'f' : '') + '" style="--lc:' + v[2] + '"><i></i>' + v[1] + (feito ? ' ✓' : '') + '</span>';
+    });
+    html += '<text x="54" y="52" text-anchor="middle" font-size="22" font-weight="800" fill="var(--ink)" font-family="Bricolage Grotesque,sans-serif">' + done + '/8</text>';
+    html += '<text x="54" y="67" text-anchor="middle" font-size="8" fill="var(--muted)" letter-spacing="1">VERBOS</text>';
     svg.innerHTML = html;
+    if($('anelLeg')) $('anelLeg').innerHTML = leg;
   }
+
 
 
   /* ---------- site, conta e assinatura ---------- */
@@ -5618,7 +5652,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     material_proprio: 'enviou material próprio', norma_local: 'decidiu sobre uma lei local',
     assunto_concluido_auto: 'concluiu um assunto', flashcards_concluidos: 'treinou os cartões do assunto',
     revisao_aberta: 'abriu a revisão do dia', revisao_concluida: 'terminou a revisão do dia',
-    questao_revisao: 'respondeu questão na revisão'
+    questao_revisao: 'respondeu questão na revisão',
+    cadastro_passo: 'parou no cadastro do edital', edital_iniciou: 'começou a analisar o edital',
+    edital_falhou: '⚠ a análise do edital falhou', edital_pronto: 'terminou a análise do edital', verbo_desfeito: 'desfez um verbo'
   };
   function admFiltrar(){
     var q = norm(($('admBusca') || {}).value || '');
@@ -9888,6 +9924,23 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     renderPorDia();
   }
   // Do dispositivo para a explicação de como o conteúdo é conferido.
+  function abrirSugestoes(){
+    var aba = document.querySelector('.tab[data-scr="metodo"]');
+    if(typeof nav === 'function') nav('metodo', aba);
+    setTimeout(function(){
+      var el = $('cardSugestao');
+      if(el){ el.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(function(){ var t = $('sgTexto'); if(t) t.focus({ preventScroll: true }); }, 500); }
+    }, 120);
+  }
+  // resposta nova da gestora: bolinha no 💬 (e o e-mail leva direto para cá com #sugestoes)
+  function sgAvisoRespostas(){
+    if(!API || !TOKEN) return;
+    apiFetch('/api/sugestao').then(function(r){ return r.json(); }).then(function(d){
+      var vistas = Number(localStorage.getItem('persis_sg_vistas') || 0);
+      var n = ((d && d.sugestoes) || []).filter(function(x){ return x.status === 'respondida' && Date.parse(x.respondido_em || 0) > vistas; }).length;
+      var b = $('sgNovas'); if(b){ b.textContent = n; b.style.display = n ? '' : 'none'; }
+    }).catch(function(){});
+  }
   function abrirComoConferir(){
     var aba = document.querySelector('.tab[data-scr="metodo"]');
     if(typeof nav === 'function') nav('metodo', aba);

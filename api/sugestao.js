@@ -4,7 +4,9 @@
 // GET  ?todas=1                           → (gestora) fila completa
 // POST {responder: id, resposta}          → (gestora) responde
 // POST {arquivar: id}                     → (gestora) tira da fila sem responder
-const { getDb, ensureSchema, agora, id, alunoDoToken, cors, ehAdmin } = require('./_lib');
+const { getDb, ensureSchema, agora, id, alunoDoToken, cors, ehAdmin, avisarGestora } = require('./_lib');
+const { enviarEmail } = require('./_email');
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 
 const LIMITE_PRINT = 900000;   // ~900 KB de data URL, bem abaixo do teto de corpo da Vercel
 
@@ -60,7 +62,25 @@ module.exports = async (req, res) => {
           sql: `UPDATE sugestoes SET resposta = ?, status = 'respondida', respondido_em = ? WHERE id = ?`,
           args: [txt.slice(0, 4000), agora(), String(b.responder)]
         });
-        return res.status(200).json({ ok: true });
+        // o aluno recebe a resposta também por e-mail
+        let avisado = false;
+        try {
+          const s = (await db.execute({ sql: 'SELECT nome, email, texto FROM sugestoes WHERE id = ?', args: [String(b.responder)] })).rows[0];
+          if (s && s.email) {
+            const nome = String(s.nome || '').trim().split(' ')[0];
+            const r = await enviarEmail({
+              para: s.email, assunto: 'Resposta à sua mensagem na PersisteIA',
+              titulo: 'Sua mensagem foi respondida',
+              corpo: '<p style="margin:0 0 12px">Oi' + (nome ? ', ' + esc(nome) : '') + '! Você escreveu:</p>' +
+                     '<p style="margin:0 0 14px; padding:10px 12px; background:#F1F5F3; border-radius:10px; color:#555">' + esc(String(s.texto).slice(0, 800)) + '</p>' +
+                     '<p style="margin:0 0 6px"><b>Resposta:</b></p><p style="margin:0">' + esc(txt) + '</p>',
+              botao: { texto: 'Abrir a PersisteIA', url: (process.env.SITE_URL || 'https://www.persisteia.com.br').replace(/\/$/, '') + '/#sugestoes' },
+              rodape: 'Você recebeu este e-mail porque enviou uma sugestão ou dúvida pelo app.'
+            });
+            avisado = !!(r && r.enviado);
+          }
+        } catch (e) { console.warn('resposta por e-mail falhou', String(e).slice(0, 200)); }
+        return res.status(200).json({ ok: true, email: avisado });
       }
 
       if (b.arquivar) {
@@ -87,6 +107,15 @@ module.exports = async (req, res) => {
         args: [sid, aluno.id, aluno.nome || null, aluno.email || null,
                texto.slice(0, 4000), print, String(b.pagina || '').slice(0, 120), agora()]
       });
+      if (!admin) {
+        await avisarGestora({
+          assunto: '💬 Nova mensagem de ' + String(aluno.nome || aluno.email).replace(/[<>&]/g, ''),
+          titulo: 'Chegou uma sugestão ou dúvida',
+          corpo: '<p style="margin:0 0 10px"><b>' + esc(aluno.nome) + '</b> (' + esc(aluno.email) + ')' + (b.pagina ? ' · na tela ' + esc(String(b.pagina).slice(0, 40)) : '') + (print ? ' · com print' : '') + '</p>' +
+                 '<p style="margin:0; padding:10px 12px; background:#F1F5F3; border-radius:10px">' + esc(texto.slice(0, 2000)) + '</p>',
+          botao: { texto: 'Responder no Painel', url: (process.env.SITE_URL || 'https://www.persisteia.com.br').replace(/\/$/, '') + '/#painel' }
+        });
+      }
       return res.status(200).json({ ok: true, id: sid });
     }
 
