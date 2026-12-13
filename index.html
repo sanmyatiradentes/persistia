@@ -8579,18 +8579,47 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     })(raiz);
     return out.filter(function(b){ return b.t; });
   }
+  function logoPdf(){
+    // logo horizontal (418x96) em dataURL para o jsPDF
+    if(window._logoPdf) return Promise.resolve(window._logoPdf);
+    return new Promise(function(ok){
+      var im = new Image();
+      im.onload = function(){
+        try {
+          var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+          c.getContext('2d').drawImage(im, 0, 0);
+          window._logoPdf = c.toDataURL('image/png'); ok(window._logoPdf);
+        } catch(e){ ok(null); }
+      };
+      im.onerror = function(){ ok(null); };
+      im.src = '/logo-persisteia-horizontal.png';
+    });
+  }
+  // linha justificada: espalha as palavras até a margem direita
+  function linhaJustificada(doc, linha, x, y, largura){
+    var pal = linha.split(' ').filter(Boolean);
+    if(pal.length < 2){ doc.text(linha, x, y); return; }
+    var soma = pal.reduce(function(n, p){ return n + doc.getTextWidth(p); }, 0);
+    var gap = (largura - soma) / (pal.length - 1);
+    if(gap > doc.getTextWidth(' ') * 4){ doc.text(linha, x, y); return; } // linha curta demais: não estica
+    var cx = x;
+    pal.forEach(function(p){ doc.text(p, cx, y); cx += doc.getTextWidth(p) + gap; });
+  }
+
   function leitorPDF(){
     var corpo = $('lBody'); if(!corpo) return;
     var titulo = textoPdf(($('leitorTitle') || {}).textContent || 'Aula');
     var blocos = blocosPdf(corpo);
     if(!blocos.length){ toast('A aula ainda está carregando. Tente de novo em instantes.'); return; }
     toast('Gerando o PDF…');
-    carregarJsPDF().then(function(lib){
+    Promise.all([carregarJsPDF(), logoPdf()]).then(function(r){
+      var lib = r[0], logo = r[1];
       var doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
       var M = 20, L = 210 - 2 * M, y = M, ALT = 297 - M;
       function cabe(h){ if(y + h > ALT){ doc.addPage(); y = M; } }
-      doc.setTextColor(31, 122, 92); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
-      doc.text('PERSISTEIA  -  AULA', M, y); y += 7;
+      if(logo){ doc.addImage(logo, 'PNG', M, y - 6, 40, 40 * 96 / 418); y += 9; }
+      else { doc.setTextColor(31, 122, 92); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('PersisteIA', M, y); y += 7; }
+      doc.setFont('helvetica', 'bold');
       doc.setTextColor(25, 25, 25); doc.setFontSize(17);
       doc.splitTextToSize(titulo, L).forEach(function(l){ cabe(8); doc.text(l, M, y); y += 7.5; });
       var sub = textoPdf((ASSUNTO || '').split(/\s+[—–]\s+/).slice(1).join(' - '));
@@ -8609,7 +8638,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         linhas.forEach(function(l, i){
           cabe(5.6);
           if(b.tipo === 'li' && i === 0) doc.text('-', M + 1, y);
-          doc.text(l, M + rec, y); y += 5.6;
+          if(i < linhas.length - 1) linhaJustificada(doc, l, M + rec, y, L - rec);
+          else doc.text(l, M + rec, y);
+          y += 5.6;
         });
         y += b.tipo === 'li' ? 1.2 : 3;
       });
