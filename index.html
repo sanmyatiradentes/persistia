@@ -1792,6 +1792,29 @@
   .q-res-p{display:block; font-size:.86rem; color:var(--muted); margin-bottom:6px}
   .q-res p{font-size:.86rem; margin:0 0 12px}
   .q-res .btn{width:100%; margin:0}
+  .aulas-dia{margin:0 2px 10px}
+  .aulas-dia .ad-tit{display:block; font-size:.72rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px}
+  .ad-abas{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none}
+  .ad-abas::-webkit-scrollbar{display:none}
+  .ad-aba{flex:0 0 auto; max-width:200px; text-align:left; border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:8px 12px; cursor:pointer; font-family:inherit}
+  .ad-aba b{display:block; font-size:.8rem}
+  .ad-aba small{display:block; font-size:.72rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .ad-aba.atual{border-color:var(--tc,var(--accent)); background:var(--tc,var(--accent)); color:#fff; cursor:default}
+  .ad-aba.atual small{color:rgba(255,255,255,.85)}
+  .ad-aba.feita:not(.atual){border-color:var(--accent)}
+  .ad-aba.feita:not(.atual) b{color:var(--accent)}
+  .cump-tot{display:flex; align-items:center; gap:14px; margin:6px 0 14px}
+  .cump-tot .ct-n{font:800 2rem 'Bricolage Grotesque',sans-serif; flex:none}
+  .cump-tot .ct-t b{display:block; font-size:.86rem}
+  .cump-tot .ct-t span{display:block; font-size:.74rem; color:var(--muted); margin-top:2px}
+  .cump-row{padding:10px 0; border-top:1px solid var(--line)}
+  .cump-row .cr-top{display:flex; align-items:center; gap:8px}
+  .cump-row .cr-n{flex:1; font-size:.84rem; font-weight:600; min-width:0; overflow-wrap:anywhere}
+  .cump-row .cr-p{font-weight:800; font-size:.86rem; flex:none}
+  .cump-row .cr-bar{height:8px; border-radius:99px; background:var(--ring-track); overflow:hidden; margin:6px 0 4px}
+  .cump-row .cr-bar i{display:block; height:100%; border-radius:99px}
+  .cump-row small{font-size:.72rem; color:var(--muted)}
+  .cump-row .dot{width:9px; height:9px; border-radius:50%; flex:none}
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
@@ -2469,6 +2492,7 @@
     </div>
 
     <div class="hn-dia hn-fora so-depois"><span class="d" id="hnData">—</span><span class="tag" id="hnTag" style="display:none"></span></div>
+    <div class="aulas-dia" id="aulasDia" style="display:none"></div>
     <div class="hoje-nav">
       <button class="seta" id="hnAnt" onclick="mudarDiaEstudo(-1)" aria-label="Dia anterior do cronograma" title="Dia anterior">‹</button>
       <div class="hn-c">
@@ -3086,6 +3110,20 @@
       <div class="tile" style="--tc:var(--d2)"><b class="num" id="tStreakV">12 dias</b><span>constância atual</span> <span class="d up" id="tStreakD">recorde: 12</span></div>
       <div class="tile" style="--tc:var(--d3)"><b class="num" id="tRetV">82%</b><span id="tRetL">retenção estimada (FSRS)</span> <span class="d up" id="tRetD">estável</span>
         <button class="tbtn" id="tRetBtn" onclick="abrirBaralho()" style="display:none">Abrir todos os cartões</button></div>
+    </div>
+
+    <div class="card chart-card" id="cumpCard" style="display:none">
+      <h2>Cumprimento do plano</h2>
+      <p class="sub" id="cumpSub">O que estava previsto até hoje no cronograma × o que você concluiu</p>
+      <div class="cump-tot" id="cumpTot"></div>
+      <div class="seg" role="tablist" aria-label="Cumprimento por">
+        <button class="sel" onclick="cumpShow('disc',this)">Disciplina</button>
+        <button onclick="cumpShow('verbo',this)">Verbo</button>
+        <button onclick="cumpShow('edital',this)">Edital</button>
+        <button onclick="cumpShow('mes',this)">Mês</button>
+      </div>
+      <div id="cumpLista"></div>
+      <p class="muted" style="font-size:.7rem; margin-top:10px" id="cumpNota"></p>
     </div>
 
     <div class="card chart-card">
@@ -11402,9 +11440,29 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   // Um dia pode ter vários assuntos curtos, ou uma parte de um assunto grande.
+  // Aulas do mesmo dia em abas logo acima do cartão (13/12/2026): as setas trocam de DIA;
+  // as abas trocam de AULA dentro do dia.
+  function desenharAulasDoDia(it){
+    var box = $('aulasDia'); if(!box) return;
+    var doDia = ((REAL || {}).itens || []).filter(function(x){ return x.data === it.data; });
+    if(doDia.length < 2){ box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.style.display = '';
+    box.innerHTML = '<span class="ad-tit">' + doDia.length + ' aulas neste dia</span><div class="ad-abas">' +
+      doDia.map(function(s, k){
+        var atual = s.cron_id === it.cron_id, feito = s.status === 'concluido';
+        return '<button class="ad-aba' + (atual ? ' atual' : '') + (feito ? ' feita' : '') + '" style="--tc:' + corDaDisciplina(s.disciplina) + '"' +
+          (atual ? ' aria-current="true"' : ' onclick="estudarTopico(\'' + s.cron_id + '\')"') + '>' +
+          '<b>' + (feito ? '✓ ' : '') + 'Aula ' + (k + 1) + '</b><small>' + esc(s.topico) +
+          (Number(s.partes) > 1 ? ' · parte ' + s.parte + '/' + s.partes : '') + '</small></button>';
+      }).join('') + '</div>';
+    var at = box.querySelector('.atual');
+    if(at && at.scrollIntoView) at.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
   function desenharSessoesDia(d, it){
+    desenharAulasDoDia(it);
     var box = $('sessoesDia'), lista = $('sessoesLista');
     if(!box || !lista) return;
+    box.style.display = 'none'; return;   // substituída pelas abas acima do cartão
     var ses = d.dia_de_hoje || [];
     if(ses.length < 2){ box.style.display = 'none'; return; }
     box.style.display = 'block';
@@ -12214,7 +12272,59 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       .then(function(dd){ if(dd && dd.cobertura) aplicarDashReal(dd); }).catch(function(){ toast('Não consegui carregar agora.'); });
   }
 
+  // Cumprimento do plano (13/12/2026): previsto até hoje × concluído, em quatro recortes
+  var CUMP = null, CUMP_DIM = 'disc';
+  function cumpShow(dim, btn){
+    CUMP_DIM = dim;
+    if(btn){ btn.parentNode.querySelectorAll('button').forEach(function(b){ b.classList.toggle('sel', b === btn); }); }
+    desenharCumprimento();
+  }
+  function corCump(p){ return p == null ? 'var(--muted)' : p >= 80 ? 'var(--accent)' : p >= 50 ? 'var(--warm)' : '#E2553D'; }
+  function desenharCumprimento(){
+    var c = CUMP, card = $('cumpCard'); if(!card) return;
+    if(!c){ card.style.display = 'none'; return; }
+    card.style.display = '';
+    var MESC = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+    var NV = { ler: 'Ler', ouvir: 'Ouvir', raciocinar: 'Questões', treinar: 'Cartões', falar: 'Falar', digitar: 'Digitar', escrever: 'Escrever', perguntar: 'Perguntar' };
+    // total do edital mostrado
+    var tp = 0, tc = 0, tt = 0, tct = 0;
+    (c.por_disciplina || []).forEach(function(o){ tp += o.previstas; tc += o.concluidas_previstas; tt += o.total; tct += o.concluidas; });
+    var tpct = tp ? Math.round(100 * tc / tp) : null;
+    $('cumpTot').innerHTML = '<div class="ct-n" style="color:' + corCump(tpct) + '">' + (tpct == null ? '—' : tpct + '%') + '</div>' +
+      '<div class="ct-t"><b>' + tc + ' de ' + tp + ' aulas previstas até hoje</b><span>' + tct + ' de ' + tt + ' do cronograma inteiro · faltam ' + Math.max(0, tp - tc) + ' atrasadas</span></div>';
+    var lista = [], nota = '';
+    if(CUMP_DIM === 'disc'){
+      lista = (c.por_disciplina || []).map(function(o){ return { nome: o.nome, cor: corDaDisciplina(o.nome), feito: o.concluidas_previstas, prev: o.previstas, pct: o.pct,
+        extra: o.concluidas + ' de ' + o.total + ' no total' }; });
+      nota = 'As disciplinas com menor cumprimento aparecem primeiro.';
+    } else if(CUMP_DIM === 'verbo'){
+      lista = (c.por_verbo || []).map(function(o){ return { nome: NV[o.nome] || o.nome, feito: o.concluidas, prev: o.previstas, pct: o.pct, extra: '' }; });
+      nota = 'Em quantas das aulas previstas até hoje você concluiu cada verbo.';
+    } else if(CUMP_DIM === 'edital'){
+      lista = (c.por_edital || []).map(function(o){ return { nome: o.nome, feito: o.concluidas_previstas, prev: o.previstas, pct: o.pct,
+        extra: o.concluidas + ' de ' + o.total + ' no total' }; });
+      nota = 'Todos os seus editais, cada um com o seu cronograma.';
+    } else {
+      lista = (c.por_mes || []).map(function(o){
+        var a = o.nome.split('-'), futuro = !o.previstas;
+        return { nome: MESC[Number(a[1]) - 1] + '/' + a[0].slice(2), feito: futuro ? o.concluidas : o.concluidas_previstas, prev: futuro ? o.total : o.previstas,
+          pct: o.pct, extra: futuro ? 'ainda vai chegar · ' + o.total + ' aulas' : (o.previstas < o.total ? o.concluidas + ' de ' + o.total + ' no mês inteiro' : ''), futuro: futuro };
+      });
+      nota = 'Mês a mês do cronograma; os meses que ainda não chegaram aparecem em cinza.';
+    }
+    $('cumpLista').innerHTML = lista.length ? lista.map(function(o){
+      var cor = o.futuro ? 'var(--line)' : corCump(o.pct), w = o.prev ? Math.round(100 * o.feito / o.prev) : 0;
+      return '<div class="cump-row"><div class="cr-top">' + (o.cor ? '<span class="dot" style="background:' + o.cor + '"></span>' : '') +
+        '<span class="cr-n">' + esc(o.nome) + '</span><span class="cr-p num" style="color:' + (o.futuro ? 'var(--muted)' : cor) + '">' + (o.pct == null ? (o.futuro ? '—' : 'a começar') : o.pct + '%') + '</span></div>' +
+        '<div class="cr-bar"><i style="width:' + Math.min(100, w) + '%; background:' + (o.futuro ? 'var(--muted)' : cor) + '"></i></div>' +
+        '<small class="num">' + o.feito + ' de ' + o.prev + (o.futuro ? '' : ' previstas até hoje') + (o.extra ? ' · ' + esc(o.extra) : '') + '</small></div>';
+    }).join('') : '<p class="muted" style="font-size:.82rem">Ainda não há aulas previstas até hoje.</p>';
+    $('cumpNota').textContent = nota;
+  }
+
   function aplicarDashReal(dd){
+    CUMP = dd.cumprimento || null;
+    desenharCumprimento();
     var hoje = new Date();
     var MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
     var DIA = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];

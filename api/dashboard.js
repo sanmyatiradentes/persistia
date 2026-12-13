@@ -80,6 +80,51 @@ module.exports = async (req, res) => {
       if (r.status === 'concluido') { concl++; porDisc[r.disciplina].concluidos++; }
     }
 
+    // ----- cumprimento do plano: previsto até hoje × concluído (13/12/2026) -----
+    // por disciplina, por mês e por verbo (do edital mostrado) e por edital (todos)
+    const hojeISO = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);   // Manaus
+    const cr2 = await db.execute({
+      sql: `SELECT c.status, c.data, c.parte, c.partes, d.nome AS disciplina, d.edital_id, t.nome AS topico FROM cronograma c
+            JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
+            WHERE c.aluno_id = ?`,
+      args: [aluno.id]
+    });
+    const novoC = nome => ({ nome, total: 0, previstas: 0, concluidas: 0, concluidas_previstas: 0 });
+    const somaC = (o, r) => {
+      const prev = String(r.data || '') <= hojeISO, ok = r.status === 'concluido';
+      o.total++; if (prev) o.previstas++; if (ok) o.concluidas++; if (ok && prev) o.concluidas_previstas++;
+    };
+    const cDisc = {}, cMes = {}, cEd = {};
+    const assuntosDevidos = new Set();
+    for (const r of cr2.rows) {
+      somaC(cEd[r.edital_id] = cEd[r.edital_id] || novoC(r.edital_id), r);
+      if (!conta(r.edital_id)) continue;
+      somaC(cDisc[r.disciplina] = cDisc[r.disciplina] || novoC(r.disciplina), r);
+      const mes = String(r.data || '').slice(0, 7);
+      if (mes) somaC(cMes[mes] = cMes[mes] || novoC(mes), r);
+      if (String(r.data || '') <= hojeISO) {
+        assuntosDevidos.add((r.topico + (Number(r.partes) > 1 ? ' (parte ' + r.parte + ')' : '') + ' — ' + r.disciplina).trim().toLowerCase());
+      }
+    }
+    const prog = await db.execute({
+      sql: `SELECT assunto, verbo, status FROM progresso WHERE aluno_id = ?`, args: [aluno.id]
+    });
+    const cVerbo = {};
+    for (const v of ['ler', 'ouvir', 'raciocinar', 'treinar', 'falar', 'digitar', 'escrever', 'perguntar']) cVerbo[v] = { nome: v, previstas: assuntosDevidos.size, concluidas: 0 };
+    for (const p of prog.rows) {
+      if (p.status !== 'concluido' || !cVerbo[p.verbo]) continue;
+      if (assuntosDevidos.has(String(p.assunto || '').trim().toLowerCase())) cVerbo[p.verbo].concluidas++;
+    }
+    const pctC = o => Object.assign(o, { pct: o.previstas ? Math.min(100, Math.round(100 * (o.concluidas_previstas != null ? o.concluidas_previstas : o.concluidas) / o.previstas)) : null });
+    const nomeEd = {}; for (const e of eds.rows) nomeEd[e.id] = e.titulo || 'Edital';
+    const cumprimento = {
+      hoje: hojeISO,
+      por_disciplina: Object.values(cDisc).map(pctC).sort((a, b) => (a.pct == null) - (b.pct == null) || (a.pct || 0) - (b.pct || 0)),
+      por_mes: Object.values(cMes).map(pctC).sort((a, b) => a.nome < b.nome ? -1 : 1),
+      por_verbo: Object.values(cVerbo).map(pctC),
+      por_edital: Object.values(cEd).filter(o => nomeEd[o.nome]).map(o => Object.assign(pctC(o), { id: o.nome, nome: nomeEd[o.nome] }))
+    };
+
     // ----- todos os eventos, já com o edital de cada um -----
     const evs = await db.execute({
       sql: `SELECT tipo, assunto, verbo, detalhe, criado_em, edital_id FROM eventos WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 20000`,
@@ -215,6 +260,7 @@ module.exports = async (req, res) => {
       editais: eds.rows.map(e => ({ id: e.id, titulo: e.titulo, ativo: !!(ativo && ativo.id === e.id) })).reverse(),
       edital_mostrado: todos ? 'todos' : alvo,
       cobertura: { total, concluidos: concl, pct: total ? Math.round(100 * concl / total) : 0 },
+      cumprimento,
       por_disciplina: Object.keys(porDisc).map(nome => ({
         nome, total: porDisc[nome].total, concluidos: porDisc[nome].concluidos,
         pct: Math.round(100 * porDisc[nome].concluidos / porDisc[nome].total)
