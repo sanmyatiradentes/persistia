@@ -8617,7 +8617,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
       var M = 20, L = 210 - 2 * M, y = M, ALT = 297 - M;
       function cabe(h){ if(y + h > ALT){ doc.addPage(); y = M; } }
-      if(logo){ doc.addImage(logo, 'PNG', M, y - 6, 40, 40 * 96 / 418); y += 9; }
+      if(logo){ doc.addImage(logo, 'PNG', M, y - 6, 40, 40 * 96 / 418); y += 13; }
       else { doc.setTextColor(31, 122, 92); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('PersisteIA', M, y); y += 7; }
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(25, 25, 25); doc.setFontSize(17);
