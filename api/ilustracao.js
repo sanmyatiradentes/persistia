@@ -29,7 +29,7 @@ async function pacoteDo(db, chave) {
 function montarPrompt(p, info) {
   const ramos = ((p.mapa || {}).ramos || []).slice(0, 6).map(r =>
     `- ${curto(r.titulo, 40)}: ${(r.itens || []).slice(0, 2).map(i => curto(i, 60)).join('; ')}`).join('\n');
-  const ac = p.acronimo && p.acronimo.sigla ? `${p.acronimo.sigla} — ${(p.acronimo.itens || []).slice(0, 6).map(i => curto(String(i).split(/[:—–-]/)[0], 40)).join(' · ')}` : '';
+  const ac = p.acronimo && p.acronimo.sigla ? `${p.acronimo.sigla} — ${(p.acronimo.itens || []).slice(0, 6).map(i => { const m = String(i).match(/^\s*([^\s—–:-]{1,3})\s*[—–:-]\s*([^:.;]+)/); return m ? m[1] + ' = ' + curto(m[2], 34) : curto(i, 40); }).join(' · ') + ' (escreva cada letra com o seu significado)'}` : '';
   const peg = (p.pegadinhas || []).slice(0, 2).map(x => '- ' + curto(x, 110)).join('\n');
   const cena = (p.cenas || [])[0];
   const metafora = cena ? `${curto(cena.legenda, 120)} (elementos: ${(cena.rotulos || []).slice(0, 4).join(', ')})` : '';
