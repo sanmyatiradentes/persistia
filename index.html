@@ -1841,6 +1841,13 @@
   :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+3){--accent:#FFA060}
   :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+4){--accent:#FF7FAE}
   :root[data-theme="dark"] .q-btns .btn.ghost:nth-child(5n+5){--accent:#4FD3DE}
+  .hoje-nav .seta{background:color-mix(in srgb, var(--accent) 12%, var(--card)); color:var(--accent); border-color:color-mix(in srgb, var(--accent) 40%, transparent)}
+  .rv-linha1{background:color-mix(in srgb, #E0681F 12%, var(--card)); border:1.5px solid color-mix(in srgb, #E0681F 40%, transparent)}
+  .rv-linha1 small{color:#E0681F; font-weight:700}
+  .recentes button{background:color-mix(in srgb, #1E88E5 10%, var(--card)); border:1.5px solid color-mix(in srgb, #1E88E5 35%, transparent)}
+  .recentes button:nth-child(3n+2){background:color-mix(in srgb, #6D5BF5 10%, var(--card)); border-color:color-mix(in srgb, #6D5BF5 35%, transparent)}
+  .recentes button:nth-child(3n){background:color-mix(in srgb, #E0457B 10%, var(--card)); border-color:color-mix(in srgb, #E0457B 35%, transparent)}
+  .ad-aba:not(.atual){background:color-mix(in srgb, var(--tc, var(--accent)) 12%, var(--card)); border-color:color-mix(in srgb, var(--tc, var(--accent)) 45%, transparent)}
   /* cada verbo com a sua cor: claro a fazer, forte quando feito */
   .caminho .verbs .chip{--vc:var(--accent)}
   .caminho .verbs .chip[data-v="ler"]{--vc:#0B9F74}
@@ -1879,6 +1886,23 @@
     :root:not([data-theme="light"]) .caminho .verbs .chip[data-v="perguntar"]{--vc:#FF7A66}
     :root:not([data-theme="light"]) .caminho .verbs .chip.done{color:#06120D}
   }
+  /* ===== 13/12/2026: site mais colorido — cada seção com a sua cor, em faixas ===== */
+  body.sitemode .st-sec{--sc:var(--accent); position:relative}
+  body.sitemode .st-sec.st-cor{background:color-mix(in srgb, var(--sc) 7%, #fff); box-shadow:0 0 0 100vmax color-mix(in srgb, var(--sc) 7%, #fff); clip-path:inset(0 -100vmax)}
+  body.sitemode .st-sec .st-olho span{color:var(--sc); background:color-mix(in srgb, var(--sc) 14%, #fff); padding:6px 14px; border-radius:999px; letter-spacing:.14em}
+  body.sitemode .st-sec .st-olho:before, body.sitemode .st-sec .st-olho:after{background:color-mix(in srgb, var(--sc) 45%, transparent); height:2px}
+  body.sitemode .st-sec h2 em{color:var(--sc)}
+  body.sitemode .st-sec .st-bloco{border-top:4px solid var(--tc, var(--sc)); background:color-mix(in srgb, var(--tc, var(--sc)) 5%, #fff)}
+  body.sitemode .bed-it{border-left:4px solid var(--bc, var(--sc)); padding-left:12px; margin:6px 0; border-radius:10px; background:color-mix(in srgb, var(--bc, var(--sc)) 6%, #fff); border-top:none}
+  body.sitemode .bed-it:nth-child(4n+1){--bc:#0B9F74} body.sitemode .bed-it:nth-child(4n+2){--bc:#1E88E5}
+  body.sitemode .bed-it:nth-child(4n+3){--bc:#6D5BF5} body.sitemode .bed-it:nth-child(4n+4){--bc:#E0681F}
+  body.sitemode .st-hero{position:relative; isolation:isolate}
+  body.sitemode .st-hero:before{content:""; position:absolute; top:0; bottom:0; left:50%; width:100vw; transform:translateX(-50%); z-index:-1;
+    background:radial-gradient(circle at 15% 20%, color-mix(in srgb, #6D5BF5 16%, transparent), transparent 40%),
+    radial-gradient(circle at 85% 30%, color-mix(in srgb, #E0681F 16%, transparent), transparent 40%),
+    radial-gradient(circle at 50% 95%, color-mix(in srgb, #0B9F74 18%, transparent), transparent 45%)}
+  body.sitemode .st-faixa{background:linear-gradient(135deg, #DDF6EC, #E9E4FF 55%, #FFE9DA)}
+  body.sitemode .st-final{background:linear-gradient(135deg, #0B9F74, #6D5BF5)}
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
@@ -4712,8 +4736,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   /* ---------- site, conta e assinatura ---------- */
   var ACESSO = null, ADMIN = false;
 
+  function colorirSite(){
+    var cores = ['#0B9F74', '#6D5BF5', '#E0681F', '#1E88E5', '#E0457B', '#0E9AA7', '#C99A06', '#E2553D'];
+    document.querySelectorAll('#site .st-sec').forEach(function(sec, i){
+      sec.style.setProperty('--sc', cores[i % cores.length]);
+      if(i % 2 === 0) sec.classList.add('st-cor');
+    });
+  }
   function mostrarSite(){
     document.body.classList.add('sitemode');
+    colorirSite();
     $('site').classList.add('show');
     bedMontar('bedSite', 'site');
     // link compartilhável persisteia.com.br/editais: abre o site já na Biblioteca
