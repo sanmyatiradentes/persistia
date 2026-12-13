@@ -11499,7 +11499,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       cx.id = 'avisoReplano';
       cx.className = 'card';
       cx.style.cssText = 'margin-bottom:14px; border-left:5px solid var(--accent); background:var(--accent-soft)';
-      var alvo = document.querySelector('#scr-hoje .hoje-nav');
+      var alvo = document.querySelector('#scr-hoje .hn-fora') || document.querySelector('#scr-hoje .hoje-nav');
       if(alvo && alvo.parentNode) alvo.parentNode.insertBefore(cx, alvo);
       else return;
     }
