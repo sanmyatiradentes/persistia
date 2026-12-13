@@ -8663,7 +8663,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var corpo = $('lBody'); if(!corpo) return;
     var C = CONT || {};
     var titulo = textoPdf(($('leitorTitle') || {}).textContent || C.topico || 'Aula');
+    var blocoLei = corpo.querySelector('.lei-h'); blocoLei = blocoLei && blocoLei.parentNode;
     var paras = [].filter.call(corpo.querySelectorAll('p, h2, h3, h4, li, blockquote'), function(el){
+      if(blocoLei && blocoLei.contains(el)) return false;   // a lei vai numa seção própria
       return el.offsetParent !== null || getComputedStyle(el).display !== 'none';
     });
     if(!paras.length){ toast('A aula ainda está carregando. Tente de novo em instantes.'); return; }
@@ -8766,6 +8768,50 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(tag === 'LI'){ paragrafo([{ t: '- ', b: false }].concat(runsDoParagrafo(el)), { recuo: 4 }); return; }
         paragrafo(runsDoParagrafo(el), { italico: tag === 'BLOCKQUOTE' });
       });
+
+      // 1b. lei seca: o texto do dispositivo como está no Leitor, com a citação e a fonte
+      var disp = (C.dispositivos || []).filter(function(x){ return x && x.rotulo && x.texto; });
+      var soLink = (C.dispositivos || []).filter(function(x){ return x && x.rotulo && !x.texto && x.fonte && x.fonte.url; });
+      if(disp.length || soLink.length){
+        secao('Lei seca - texto integral');
+        disp.forEach(function(x){
+          cabe(22);
+          var selo = x.fonte && x.fonte.tipo === 'enviado' ? 'conferido no texto enviado' :
+                     x.conferencia === 'planalto' ? 'idêntico ao texto do Planalto' :
+                     x.alerta === 'nao_confere' ? 'confira na fonte' :
+                     x.alerta === 'duvida' ? 'redação a conferir' : '';
+          fonte(true, false, 11, VERDE);
+          var rot = textoPdf(x.rotulo);
+          doc.text(rot, M, y);
+          if(selo){
+            var rw = doc.getTextWidth(rot) + 3;
+            fonte(false, false, 8, x.alerta ? [200, 90, 40] : [110, 110, 110]);
+            doc.text('(' + textoPdf(selo) + ')', M + rw, y);
+          }
+          y += 5.5;
+          var y0 = y - 3.6;
+          paragrafo(runsMd(x.texto), { recuo: 4, tam: 10.5, depois: 1.5 });
+          doc.setDrawColor.apply(doc, VERDE); doc.setLineWidth(0.8);
+          if(y - 2 > y0) doc.line(M + 0.6, y0, M + 0.6, y - 3);
+          if(x.alerta && x.motivo) paragrafo([{ t: x.motivo, b: false }], { recuo: 4, tam: 8.5, cor: [200, 90, 40], justificar: false, depois: 1 });
+          if(x.fonte && x.fonte.url){
+            cabe(6);
+            fonte(false, false, 8.5, [30, 136, 229]);
+            var rotLink = 'Fonte oficial' + (x.fonte.fonte ? ': ' + textoPdf(x.fonte.fonte) : '');
+            doc.textWithLink(rotLink, M + 4, y, { url: x.fonte.url });
+            y += 4.5;
+          }
+          y += 3;
+        });
+        if(soLink.length){
+          paragrafo([{ t: 'Leia também na fonte oficial: ', b: true }, { t: 'a transcrição destes dispositivos não bateu com o texto oficial, por isso não aparece aqui.', b: false }], { tam: 9.5, depois: 1.5 });
+          soLink.forEach(function(x){
+            cabe(6); fonte(false, false, 9, [30, 136, 229]);
+            doc.textWithLink('- ' + textoPdf(x.rotulo), M + 3, y, { url: x.fonte.url }); y += 5;
+          });
+          y += 2;
+        }
+      }
 
       // 2. cinema mental
       if(imgs.length){
