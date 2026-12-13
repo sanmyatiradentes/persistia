@@ -1770,11 +1770,12 @@
   .replano-linha{margin:0 0 10px; font-size:.8rem; color:var(--muted)}
   .replano-linha summary{cursor:pointer; padding:2px}
   .replano-linha details[open]{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; color:var(--ink)}
-  #scr-hoje:not(.primeiro) .sess > .card.task:not(.mostrar){display:none}
   .foco-volta{display:none}
+  .sess > .card.task{scroll-margin-top:12px}
+  .plano-todo{margin:0 0 16px}
   .hn-linha #hnProgTxt{display:none}
   .hn-linha .hn-comecar{flex:1}
-  #scr-hoje:not(.primeiro) .sess:not([data-foco="ler"]) > .card:not(.task):not(#ldTeaser){display:none}
+
   .sess.foco .foco-volta{display:inline-block; margin:0 0 10px; border:0; background:none; color:var(--accent); font:inherit; font-weight:700; cursor:pointer; padding:4px 0}
   .recentes .achar{font-size:.78rem; text-transform:none; letter-spacing:0; padding:0}
   .plano-busca{margin:0 0 14px}
@@ -2468,7 +2469,7 @@
 
     <div class="ringwrap caminho so-depois">
       <div class="ringlbl">
-        <p class="cm-tit"><b>0 de 8 verbos hoje</b> · toque para ir direto</p>
+        <p class="cm-tit"><b>0 de 8 verbos hoje</b> · toque para pular até ele</p>
         <div class="verbs">
           <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Questões</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Cartões</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
         </div>
@@ -2541,7 +2542,6 @@
     </div>
 
     <div class="sess">
-      <button class="foco-volta" onclick="sairFoco()">← Voltar ao Hoje</button>
 
       <!-- PRIMEIRO ASSUNTO: um caminho só, sem os 8 verbos de uma vez -->
       <div class="card guia so-primeiro" id="guiaPrimeiro">
@@ -2911,6 +2911,18 @@
       <div id="planoBuscaRes" style="display:none"></div>
     </div>
 
+    <div class="card plano-todo" id="planoTodo">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between">
+        <h2 style="font-size:1.05rem; margin:0" id="planoTodoSum">Cronograma completo</h2>
+        <div class="lmode" style="width:fit-content; margin:0">
+          <button id="ordDia" onclick="ordenarPlano('dia')">Dia a dia</button>
+          <button id="ordEdital" class="sel" onclick="ordenarPlano('edital')">Por disciplina</button>
+        </div>
+      </div>
+      <div id="planoLista" style="margin-top:12px"></div>
+      <p class="muted" style="font-size:.7rem; margin-top:10px" id="planoDica"></p>
+    </div>
+
     <div class="semnav">
       <button class="setinha" onclick="mudarSemana(-1)" aria-label="Semana anterior">‹</button>
       <span class="lbl" id="semLbl">—</span>
@@ -2926,15 +2938,6 @@
       <h2>Sua semana</h2>
       <p style="font-size:.8rem; line-height:1.55" id="planoHead">—</p>
       <div class="calc" style="margin:10px 0 14px" id="planoProj"></div>
-      <details id="planoTodo">
-        <summary class="lg-alt" style="cursor:pointer; padding:4px 0; font-size:.8rem" id="planoTodoSum">Ver o cronograma completo</summary>
-        <div class="lmode" style="width:fit-content; margin:12px 0 14px">
-          <button id="ordEdital" class="sel" onclick="ordenarPlano('edital')">Pela ordem do edital</button>
-          <button id="ordDia" onclick="ordenarPlano('dia')">Dia a dia</button>
-        </div>
-        <div id="planoLista"></div>
-        <p class="muted" style="font-size:.7rem; margin-top:10px" id="planoDica">Toque numa disciplina para abrir os tópicos. Toque num tópico para estudá-lo agora.</p>
-      </details>
     </div>
 
     <div class="card" style="margin-top:16px">
@@ -7056,10 +7059,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   /* ---------- expanders ---------- */
   function tg(id, abrir){ var el = $(id); if(!el) return;
-    if(abrir && /^t-/.test(id) && !MODO_PRIMEIRO && !el.classList.contains('mostrar')){
-      var v = Object.keys(FOCO_CARTOES).filter(function(k){ return FOCO_CARTOES[k].indexOf(id) >= 0; })[0];
-      if(v){ focoVerbo(v); return; }
-    } if(abrir) el.classList.add('open'); else el.classList.toggle('open'); if(id === 't-simples' && !abrir) passoGuia(1); }
+ if(abrir) el.classList.add('open'); else el.classList.toggle('open'); if(id === 't-simples' && !abrir) passoGuia(1); }
 
   /* ---------- primeiro assunto guiado ----------
      Quem chega vê 8 verbos, 2 bônus, revisões e gravações de uma vez — e metade
@@ -9755,11 +9755,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   };
   function focoVerbo(v){
     var ids = FOCO_CARTOES[v] || ['t-' + v];
-    var sess = document.querySelector('#scr-hoje .sess'); if(!sess) return;
-    sess.classList.add('foco'); sess.dataset.foco = v;
-    sess.querySelectorAll('.card.task').forEach(function(c){ c.classList.toggle('mostrar', ids.indexOf(c.id) >= 0); });
     ids.forEach(function(id){ var c = $(id); if(c) c.classList.add('open'); });
-    var alvo = $(ids[0]); if(alvo) setTimeout(function(){ sess.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
+    var alvo = $(ids[0]); if(alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function sairFoco(){
     var sess = document.querySelector('#scr-hoje .sess'); if(!sess) return;
@@ -11409,8 +11406,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       (semana.length === 1 ? 'sessão' : 'sessões') + (semHoras ? ' · ' + fmtHoras(semHoras) : '') +
       (semFeitas ? ' · ' + semFeitas + ' já ' + (semFeitas === 1 ? 'feita' : 'feitas') : '') +
       '. <span class="muted">Faltou um dia? O plano se ajusta sozinho — nada se perde.</span>';
-    if($('planoTodoSum')) $('planoTodoSum').textContent = 'Ver o cronograma completo · ' + d.resumo.concluidos + ' de ' + d.resumo.total + ' sessões' +
-      (d.resumo.horas_totais ? ' · ' + fmtHoras(d.resumo.horas_totais) : '');
+    if($('planoTodoSum')) $('planoTodoSum').innerHTML = 'Cronograma completo <small class="muted" style="font-size:.74rem; font-weight:500; display:block">' + d.resumo.concluidos + ' de ' + d.resumo.total + ' sessões' +
+      (d.resumo.horas_totais ? ' · ' + fmtHoras(d.resumo.horas_totais) : '') + '</small>';
     $('planoProj').innerHTML = textoDaProjecao(d, dd);
 
     PLANO_ITENS = itens;
@@ -11451,8 +11448,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   /* ---------- cronograma completo: pela ordem do edital ou dia a dia ---------- */
-  var PLANO_ITENS = [], PLANO_ORD = 'edital';
-  try { PLANO_ORD = localStorage.getItem('persisteia_ordem_plano') || 'edital'; } catch(e){}
+  var PLANO_ITENS = [], PLANO_ORD = 'dia';
+  try { PLANO_ORD = localStorage.getItem('persisteia_ordem_plano') || 'dia'; } catch(e){}
 
   function ordenarPlano(o){
     PLANO_ORD = o;
@@ -11474,7 +11471,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if($('planoDica')){
       $('planoDica').textContent = PLANO_ORD === 'dia'
         ? 'Cada dia já mostra os assuntos, na cor da disciplina — os concluídos aparecem riscados. Toque no dia para ver detalhes e o botão "Estudar este dia".'
-        : 'Toque numa disciplina para abrir os tópicos. Toque num tópico para estudá-lo agora.';
+        : 'Toque num tópico para estudá-lo agora. Toque no nome da disciplina para recolher.';
     }
     if(!itens.length){ $('planoLista').innerHTML = ''; return; }
 
@@ -11489,7 +11486,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var pct = Math.round(100 * feitos / lista.length);
       var cor = PAL[k % PAL.length]; k++;
       var idd = 'disc_' + k;
-      html += '<div class="disc" id="' + idd + '">' +
+      html += '<div class="disc open" id="' + idd + '">' +
         '<button class="disc-h" onclick="document.getElementById(\'' + idd + '\').classList.toggle(\'open\')">' +
           '<span class="dot" style="width:10px;height:10px;border-radius:50%;background:' + cor + ';flex:none"></span>' +
           '<span class="nm">' + esc(nome) + '</span>' +
