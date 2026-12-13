@@ -12291,7 +12291,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     (c.por_disciplina || []).forEach(function(o){ tp += o.previstas; tc += o.concluidas_previstas; tt += o.total; tct += o.concluidas; });
     var tpct = tp ? Math.round(100 * tc / tp) : null;
     $('cumpTot').innerHTML = '<div class="ct-n" style="color:' + corCump(tpct) + '">' + (tpct == null ? '—' : tpct + '%') + '</div>' +
-      '<div class="ct-t"><b>' + tc + ' de ' + tp + ' aulas previstas até hoje</b><span>' + tct + ' de ' + tt + ' do cronograma inteiro · faltam ' + Math.max(0, tp - tc) + ' atrasadas</span></div>';
+      '<div class="ct-t"><b>' + tc + ' de ' + tp + ' aulas previstas até hoje</b><span>' + tct + ' de ' + tt + ' do cronograma inteiro · ' + (tp - tc > 0 ? (tp - tc) + (tp - tc === 1 ? ' atrasada' : ' atrasadas') : 'nenhuma atrasada') + '</span></div>';
     var lista = [], nota = '';
     if(CUMP_DIM === 'disc'){
       lista = (c.por_disciplina || []).map(function(o){ return { nome: o.nome, cor: corDaDisciplina(o.nome), feito: o.concluidas_previstas, prev: o.previstas, pct: o.pct,
@@ -12315,9 +12315,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('cumpLista').innerHTML = lista.length ? lista.map(function(o){
       var cor = o.futuro ? 'var(--line)' : corCump(o.pct), w = o.prev ? Math.round(100 * o.feito / o.prev) : 0;
       return '<div class="cump-row"><div class="cr-top">' + (o.cor ? '<span class="dot" style="background:' + o.cor + '"></span>' : '') +
-        '<span class="cr-n">' + esc(o.nome) + '</span><span class="cr-p num" style="color:' + (o.futuro ? 'var(--muted)' : cor) + '">' + (o.pct == null ? (o.futuro ? '—' : 'a começar') : o.pct + '%') + '</span></div>' +
+        '<span class="cr-n">' + esc(o.nome) + '</span><span class="cr-p num" style="color:' + (o.futuro ? 'var(--muted)' : cor) + '">' + (o.pct == null ? (o.futuro ? '—' : 'a chegar') : o.pct + '%') + '</span></div>' +
         '<div class="cr-bar"><i style="width:' + Math.min(100, w) + '%; background:' + (o.futuro ? 'var(--muted)' : cor) + '"></i></div>' +
-        '<small class="num">' + o.feito + ' de ' + o.prev + (o.futuro ? '' : ' previstas até hoje') + (o.extra ? ' · ' + esc(o.extra) : '') + '</small></div>';
+        '<small class="num">' + (!o.prev && !o.futuro ? 'ainda não chegou no cronograma' : o.feito + ' de ' + o.prev + (o.futuro ? '' : ' previstas até hoje')) + (o.extra ? ' · ' + esc(o.extra) : '') + '</small></div>';
     }).join('') : '<p class="muted" style="font-size:.82rem">Ainda não há aulas previstas até hoje.</p>';
     $('cumpNota').textContent = nota;
   }
