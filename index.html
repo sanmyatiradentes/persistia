@@ -1782,6 +1782,16 @@
   .vjan-tt small{color:var(--muted); font-size:.74rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .vjan-body{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:14px 14px 20px}
   .vjan-body > .card{margin-bottom:14px}
+  #quizBox .rq{margin-top:18px; padding-top:14px; border-top:1px solid var(--line)}
+  #quizBox .rq:first-of-type{border-top:none; padding-top:0; margin-top:6px}
+  .q-placar{position:sticky; top:0; z-index:2; background:var(--card); padding:8px 0; font-size:.82rem; color:var(--muted); border-bottom:1px solid var(--line)}
+  .q-placar b{color:var(--ink)}
+  .q-res{margin-top:18px; padding:16px; border-radius:16px; text-align:center; background:var(--accent-soft)}
+  .q-res.no{background:var(--warm-soft)}
+  .q-res-n{display:block; font:800 1.8rem 'Bricolage Grotesque',sans-serif}
+  .q-res-p{display:block; font-size:.86rem; color:var(--muted); margin-bottom:6px}
+  .q-res p{font-size:.86rem; margin:0 0 12px}
+  .q-res .btn{width:100%; margin:0}
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
@@ -2779,7 +2789,7 @@
             <div class="fb" id="fb2"></div>
           </div>
           </div>
-          <button class="btn ghost small" style="margin-top:14px" id="btnMaisQ" onclick="gerarMais('questoes')">Quero mais questões deste assunto</button>
+          <button class="btn ghost small" style="margin-top:14px" id="btnMaisQ" onclick="gerarMais('questoes')">Gerar mais 10 questões</button>
         </div></div>
       </div>
 
@@ -5192,7 +5202,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
     if(!banca) return 'Banca ainda não identificada: questões em estilo clássico. Informe a banca em Plano › Minha conta para as próximas saírem no estilo dela.';
     if(bancaDoAssunto && mesmaBanca(bancaDoAssunto, banca)) return 'Questões no estilo da banca ' + banca + ' — troque o formato quando quiser.';
-    return 'Banca do seu concurso: ' + banca + '. Estas questões foram escritas antes de a banca atual ser cadastrada — toque em "Quero mais questões deste assunto" para receber questões no estilo dela.';
+    return 'Banca do seu concurso: ' + banca + '. Estas questões foram escritas antes de a banca atual ser cadastrada — toque em "Gerar mais 10 questões" para receber questões no estilo dela.';
   }
   // "Cebraspe", "CESPE/CEBRASPE" e "Cespe" são a mesma banca: basta um nome em comum
   function mesmaBanca(a, b){
@@ -6323,17 +6333,21 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   /* ---------- quero mais: lote extra sob demanda ---------- */
-  function gerarMais(tipo){
+  function gerarMais(tipo, completar){
     var it = itemAtivo();
     if(!it || !CONT){ toast('Abra um assunto primeiro'); return; }
     var alvo = (tipo === 'flashcards') ? 'flashcards' : (Q_FMT === 'me' ? 'questoes_me' : 'questoes');
     var btn = $(tipo === 'flashcards' ? 'btnMaisF' : 'btnMaisQ');
     if(btn){ btn.disabled = true; btn.textContent = 'Gerando…'; }
+    if(tipo !== 'flashcards' && !completar){
+      var resB = $('qResultado');
+      if(resB) resB.innerHTML = '<p class="muted" style="font-size:.85rem; margin-top:14px">Gerando 10 questões novas e conferindo cada uma antes de mostrar… leva cerca de 1 minuto.</p>';
+    }
     apiFetch('/api/mais', { topico_id: it.topico_id, parte: it.parte || 1, partes: it.partes || 1, tipo: alvo })
       .then(function(r){ return r.json().then(function(d){ return { s: r.status, d: d }; }); })
       .then(function(x){
-        if(btn){ btn.disabled = false; btn.textContent = tipo === 'flashcards' ? 'Quero mais flashcards' : 'Quero mais questões deste assunto'; }
-        if(x.s !== 200 || !x.d.novos){ toast(x.d.erro || 'Não consegui gerar agora'); return; }
+        if(btn){ btn.disabled = false; btn.textContent = tipo === 'flashcards' ? 'Quero mais flashcards' : 'Gerar mais 10 questões'; }
+        if(x.s !== 200 || !x.d.novos){ if(!completar) toast(x.d.erro || 'Não consegui gerar agora'); if(tipo !== 'flashcards' && !completar) pintarPlacar(); return; }
         CONT[alvo] = (CONT[alvo] || []).concat(x.d.novos);
         if(tipo === 'flashcards'){
           fcs = CONT.flashcards.map(function(c){ return [c.frente, c.verso]; });
@@ -6341,17 +6355,26 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           apiFetch('/api/flashcard', { lote: x.d.novos, topico_id: it.topico_id }).catch(function(){});
           toast('+' + x.d.novos.length + ' flashcards ✓');
         } else {
-          // abre direto na primeira das novas, em vez de deixá-las no fim da fila
+          if(completar){
+            // completou a primeira rodada: entram no fim, sem apagar o que já foi respondido
+            var resp = RODADA.resp, salvos = {};
+            Object.keys(resp).forEach(function(k){ var el = $('rq_' + k); if(el) salvos[k] = el.innerHTML; });
+            renderQuestoes(); RODADA.resp = resp;
+            Object.keys(salvos).forEach(function(k){ var el = $('rq_' + k); if(el) el.innerHTML = salvos[k]; });
+            pintarPlacar();
+            return;
+          }
+          // nova rodada: só as novas na tela, placar zerado
           Q_INICIO = Math.max(0, (CONT[alvo] || []).length - x.d.novos.length);
           renderQuestoes();
-          var nova = $('rq_' + Q_INICIO);
-          if(nova) nova.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          var pl = $('qPlacar');
+          if(pl) pl.scrollIntoView({ behavior: 'smooth', block: 'start' });
           toast('+' + x.d.novos.length + ' questões novas ✓');
         }
       })
       .catch(function(){
-        if(btn){ btn.disabled = false; btn.textContent = tipo === 'flashcards' ? 'Quero mais flashcards' : 'Quero mais questões deste assunto'; }
-        toast('Sem conexão');
+        if(btn){ btn.disabled = false; btn.textContent = tipo === 'flashcards' ? 'Quero mais flashcards' : 'Gerar mais 10 questões'; }
+        if(!completar) toast('Sem conexão');
       });
   }
 
@@ -11735,7 +11758,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('fmtCE').classList.toggle('sel', Q_FMT === 'ce');
     $('fmtME').classList.toggle('sel', Q_FMT === 'me');
     var html = '';
-    var vazio = '<p class="muted" style="font-size:.85rem">As questões deste formato foram retiradas por erro. Troque o formato acima ou toque em “Quero mais questões deste assunto”.</p>';
+    var vazio = '<p class="muted" style="font-size:.85rem">As questões deste formato foram retiradas por erro. Troque o formato acima ou toque em “Gerar mais 10 questões”.</p>';
     if(Q_FMT === 'me'){
       var me = CONT.questoes_me || [];
       if(!me.length){
@@ -11743,7 +11766,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return;
       }
       for(var q = 0; q < me.length; q++){
-        html += '<div id="rq_' + q + '" style="' + (q === Q_INICIO ? '' : 'display:none; margin-top:16px') + '">' +
+        if(q < Q_INICIO) continue;
+        html += '<div class="rq" id="rq_' + q + '">' +
           '<p class="q-src">Questão ' + (q + 1) + ' · múltipla escolha</p>' +
           '<p class="q-enun">' + esc(me[q].enunciado) + '</p><div class="q-btns" style="flex-direction:column; gap:8px">';
         (me[q].alternativas || []).forEach(function(alt, k){
@@ -11757,7 +11781,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var qz = CONT.questoes || [];
       if(!qz.length){ $('quizBox').innerHTML = vazio; return; }
       for(var i = 0; i < qz.length; i++){
-        html += '<div id="rq_' + i + '" style="' + (i === Q_INICIO ? '' : 'display:none; margin-top:16px') + '">' +
+        if(i < Q_INICIO) continue;
+        html += '<div class="rq" id="rq_' + i + '">' +
           '<p class="q-src">Questão ' + (i + 1) + ' · certo/errado</p>' +
           '<p class="q-enun">' + esc(qz[i].enunciado) + '</p>' +
           '<div class="q-btns">' +
@@ -11767,7 +11792,50 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           '<button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="denunciarDaAula(\'ce\',' + i + ')">Esta questão está errada?</button></div>';
       }
     }
-    $('quizBox').innerHTML = html;
+    RODADA = { fmt: Q_FMT, ini: Q_INICIO, resp: {} };
+    var tot = (Q_FMT === 'me' ? (CONT.questoes_me || []) : (CONT.questoes || [])).length - Q_INICIO;
+    $('quizBox').innerHTML = '<div class="q-placar" id="qPlacar"></div>' + html + '<div id="qResultado"></div>';
+    pintarPlacar();
+    completarDez();
+  }
+
+  // Raciocinar em rodadas (13/12/2026): todas as questões da rodada aparecem de uma vez,
+  // com placar; ao responder todas sai o resultado, e "Gerar mais 10" abre a próxima rodada.
+  var RODADA = { fmt: 'ce', ini: 0, resp: {} };
+  function totalRodada(){
+    if(!CONT) return 0;
+    return Math.max(0, (RODADA.fmt === 'me' ? (CONT.questoes_me || []) : (CONT.questoes || [])).length - RODADA.ini);
+  }
+  function pintarPlacar(){
+    var pl = $('qPlacar'); if(!pl) return;
+    var tot = totalRodada(), feitas = Object.keys(RODADA.resp).length;
+    var acertos = Object.keys(RODADA.resp).filter(function(k){ return RODADA.resp[k]; }).length;
+    pl.innerHTML = '<b>' + tot + ' questões</b> · respondidas ' + feitas + ' de ' + tot + (feitas ? ' · ' + acertos + ' acerto' + (acertos === 1 ? '' : 's') : '');
+    var res = $('qResultado'); if(!res) return;
+    if(tot && feitas >= tot){
+      var pct = Math.round(100 * acertos / tot);
+      var msg = pct >= 80 ? 'Muito bem! Você domina este assunto.' : pct >= 60 ? 'Bom resultado. Revise os comentários das que errou.' : 'Vale reler a teoria e refazer. As que você errou já estão no caderno de erros.';
+      res.innerHTML = '<div class="q-res ' + (pct >= 70 ? 'ok' : 'no') + '"><span class="q-res-n">' + acertos + ' de ' + tot + '</span>' +
+        '<span class="q-res-p">' + pct + '% de acerto</span><p>' + msg + '</p>' +
+        '<button class="btn" onclick="gerarMais(\'questoes\')">Gerar mais 10 questões</button></div>';
+      res.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else res.innerHTML = '';
+  }
+  function anotarRodada(q, acertou){
+    if(RODADA.resp[q] === undefined) RODADA.resp[q] = !!acertou;
+    pintarPlacar();
+  }
+  // menos de 10 no formato: completa sozinho uma vez por assunto (o lote fica guardado para todos)
+  var COMPLETOU = {};
+  function completarDez(){
+    if(!API || !TOKEN || !CONT || !CONT.conferido_em) return;
+    var lista = Q_FMT === 'me' ? (CONT.questoes_me || []) : (CONT.questoes || []);
+    var chave = (CONT_DONO || '') + '|' + Q_FMT;
+    if(lista.length >= 10 || COMPLETOU[chave] || Q_INICIO > 0) return;
+    COMPLETOU[chave] = true;
+    var pl = $('qPlacar');
+    if(pl) pl.insertAdjacentHTML('beforeend', '<span id="qCompl"> · completando até 10…</span>');
+    gerarMais('questoes', true);
   }
 
   function ansME(q, escolha){
@@ -11780,6 +11848,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : ('A correta é a ' + letra + ').')) + '</b>' + md(item.comentario) +
       (acertou ? '' : '<small class="muted" style="display:block; margin-top:6px">↳ foi para o seu caderno de erros e volta na revisão</small>');
     registrarResposta('me', q, item, acertou);
+    anotarRodada(q, acertou);
     evento('questao', 'raciocinar', { n: q + 1, formato: 'me', respondeu_certo: acertou },
            (q + 1 >= (CONT.questoes_me || []).length) ? 'concluido' : 'em_andamento');
     var prox = $('rq_' + (q + 1));
@@ -11794,6 +11863,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : ('O gabarito é ' + (item.gabarito ? 'Certo' : 'Errado') + '.')) + '</b>' + md(item.comentario) +
       (acertou ? '' : '<small class="muted" style="display:block; margin-top:6px">↳ foi para o seu caderno de erros e volta na revisão</small>');
     registrarResposta('ce', q, item, acertou);
+    anotarRodada(q, acertou);
     evento('questao', 'raciocinar', { n: q + 1, respondeu_certo: acertou }, (q + 1 >= CONT.questoes.length) ? 'concluido' : 'em_andamento');
     var prox = $('rq_' + (q + 1));
     if(prox) prox.style.display = 'block';

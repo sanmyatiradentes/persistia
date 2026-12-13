@@ -8,7 +8,7 @@ const { conferirQuestoes } = require('./_questoes');
 
 const LOTES = {
   questoes: {
-    n: 8,
+    n: 10,
     schema: {
       type: 'object',
       properties: {
@@ -26,7 +26,7 @@ const LOTES = {
     regra: 'itens inéditos no formato Certo/Errado, com "gabarito" (true = Certo) e "comentario" de até 45 palavras'
   },
   questoes_me: {
-    n: 6,
+    n: 10,
     schema: {
       type: 'object',
       properties: {
@@ -119,7 +119,7 @@ module.exports = async (req, res) => {
     const regraNorma = norma && norma.modo !== 'federal' ? regrasDaNorma(norma, parte, partes, info.topico, normaLocal(info)) : null;
 
     const jaTem = (pacote[tipo] || []).slice(-14)
-      .map(x => x.enunciado || x.frente || '')
+      .map(x => String(x.enunciado || x.frente || '').replace(/^Texto:[\s\S]*?\n\nItem:\s*/, '').slice(0, 220))
       .filter(Boolean)
       .join('\n- ');
 
@@ -133,8 +133,31 @@ Cobre pontos DIFERENTES dos que já foram usados. Quando afirmar regra jurídica
       (Number(partes) > 1 ? `\nRecorte: ${pacote.subtitulo || ('parte ' + parte + ' de ' + partes)}` : '') +
       (jaTem ? `\n\nJá foram usados (não repita nem reformule):\n- ${jaTem}` : '');
 
-    const bruto = await chamarGemini(sis, pedido, cfg.schema);
+    // Interpretação de texto: cada item precisa do seu texto-base, senão "o texto afirma…" fica sem texto (13/12/2026)
+    const leitura = (tipo === 'questoes' || tipo === 'questoes_me') &&
+      /portugu|l[íi]ngua|reda[çc]/i.test(String(info.disciplina || pacote.disciplina || '')) &&
+      /interpreta|compreens|leitura|g[êe]neros?\s+textua|tipologia|tipos?\s+(de\s+)?texto/i.test(String(info.topico || pacote.topico || ''));
+    let schema = cfg.schema, sisFinal = sis;
+    if (leitura) {
+      schema = JSON.parse(JSON.stringify(cfg.schema));
+      schema.properties.itens.items.properties.texto_base = { type: 'string' };
+      schema.properties.itens.items.required = ['texto_base'].concat(schema.properties.itens.items.required);
+      sisFinal = sis + `
+Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" um texto curto e original, de 80 a 120 palavras (notícia, artigo de opinião, crônica ou trecho técnico), e o "enunciado" julga SOMENTE esse texto. Não numere os textos nem escreva "texto 1", "texto 2": diga apenas "o texto". Varie os gêneros e os temas entre os itens.`;
+    }
+    const bruto = await chamarGemini(sisFinal, pedido, schema);
     let novos = (JSON.parse(bruto).itens || []).filter(Boolean);
+    if (leitura) {
+      const semNum = x => typeof x === 'string' ? x.replace(/\b([Tt]exto)\s+\d+\b(?!\s*(?:º|°|ª|\/))/g, '$1') : x;
+      novos = novos.filter(x => String(x.texto_base || '').split(/\s+/).length >= 40).map(x => {
+        const tb = String(x.texto_base).trim();
+        delete x.texto_base;
+        x.enunciado = 'Texto: ' + tb + '\n\nItem: ' + semNum(x.enunciado);
+        x.comentario = semNum(x.comentario);
+        if (Array.isArray(x.alternativas)) x.alternativas = x.alternativas.map(semNum);
+        return x;
+      });
+    }
     // questões novas passam pela resolução às cegas antes de chegar ao aluno
     if (tipo === 'questoes' || tipo === 'questoes_me') {
       const c = await conferirQuestoes({
