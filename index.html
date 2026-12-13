@@ -8663,9 +8663,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var corpo = $('lBody'); if(!corpo) return;
     var C = CONT || {};
     var titulo = textoPdf(($('leitorTitle') || {}).textContent || C.topico || 'Aula');
-    var blocoLei = corpo.querySelector('.lei-h'); blocoLei = blocoLei && blocoLei.parentNode;
     var paras = [].filter.call(corpo.querySelectorAll('p, h2, h3, h4, li, blockquote'), function(el){
-      if(blocoLei && blocoLei.contains(el)) return false;   // a lei vai numa seção própria
+      if(el.closest('.disp, .lei-nota, .lei-h')) return false;   // a lei vai numa seção própria
+      if(/Nenhuma transcrição bateu/.test(el.textContent)) return false;
       return el.offsetParent !== null || getComputedStyle(el).display !== 'none';
     });
     if(!paras.length){ toast('A aula ainda está carregando. Tente de novo em instantes.'); return; }
