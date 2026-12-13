@@ -8619,14 +8619,19 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
     return out;
   }
+  // mesmas cores do Leitor (tema claro), para o PDF em papel branco
+  var KW_COR_PDF = { conceito:[11,159,116], principio:[109,91,245], prazo:[224,104,31], excecao:[226,85,61], orgao:[30,136,229], pegadinha:[224,69,123] };
   function runsDoParagrafo(p){
     var out = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null);
     while(tw.nextNode()){
       var n = tw.currentNode, pai = n.parentElement;
       if(pai && (pai.closest('button') || getComputedStyle(pai).display === 'none')) continue;
-      var negrito = !!(pai && (pai.closest('[class*="k-"]') || pai.closest('b,strong')));
+      var kEl = pai && pai.closest('[class*="k-"]');
+      var m = kEl && String(kEl.className).match(/\bk-([a-z]+)/);
+      var k = m && KW_COR_PDF[m[1]] ? m[1] : null;
+      var negrito = !!(k || (pai && pai.closest('b,strong')));
       var ult = out[out.length - 1];
-      if(ult && ult.b === negrito) ult.t += n.textContent; else out.push({ t: n.textContent, b: negrito });
+      if(ult && ult.b === negrito && ult.k === k) ult.t += n.textContent; else out.push({ t: n.textContent, b: negrito, k: k });
     }
     return out;
   }
@@ -8684,7 +8689,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
             if(pd === ' '){ atual = null; return; }
             if(!pd) return;
             if(!atual){ atual = []; palavras.push(atual); }
-            atual.push({ t: pd, b: rn.b || o.negrito });
+            atual.push({ t: pd, b: rn.b || o.negrito, k: rn.k || null });
           });
           if(rn.t && /\s$/.test(rn.t)) atual = null;
         });
@@ -8707,7 +8712,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           }
           var cx = x0;
           ln.pal.forEach(function(x){
-            x.p.forEach(function(s){ fonte(s.b, o.italico, tam, cor); doc.text(s.t, cx, y); cx += doc.getTextWidth(s.t); });
+            x.p.forEach(function(s){
+              var cs = s.k ? KW_COR_PDF[s.k] : cor;
+              fonte(s.b, o.italico, tam, cs); doc.text(s.t, cx, y);
+              var sw = doc.getTextWidth(s.t);
+              if(s.k === 'pegadinha'){ doc.setDrawColor.apply(doc, cs); doc.setLineWidth(0.3); doc.line(cx, y + 0.9, cx + sw, y + 0.9); }
+              cx += sw;
+            });
             cx += gap;
           });
           y += lh + 0.6;
@@ -8730,8 +8741,25 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       doc.text((sub ? sub + '  -  ' : '') + new Date().toLocaleDateString('pt-BR'), M, y + 1); y += 6;
       doc.setDrawColor.apply(doc, VERDE); doc.setLineWidth(0.6); doc.line(M, y, M + L, y); y += 8;
 
-      // 1. teoria
+      // 1. teoria (com a legenda das cores do Leitor)
       secao('Teoria');
+      var tiposUsados = Object.keys(KW_COR_PDF).filter(function(t){ return corpo.querySelector('.k-' + t); });
+      if(tiposUsados.length){
+        fonte(false, false, 8.5, [110, 110, 110]);
+        doc.text('Cores das palavras-chave:', M, y);
+        var lx = M + doc.getTextWidth('Cores das palavras-chave:') + 3, ly = y;
+        tiposUsados.forEach(function(t){
+          var rot = textoPdf(ROTULO_KW[t] || t);
+          fonte(true, false, 8.5, KW_COR_PDF[t]);
+          var w = doc.getTextWidth(rot) + 6;
+          if(lx + w > M + L){ lx = M; ly += 5.5; }
+          doc.setFillColor.apply(doc, KW_COR_PDF[t]); doc.circle(lx + 1.2, ly - 1, 1.2, 'F');
+          doc.text(rot, lx + 3.4, ly);
+          if(t === 'pegadinha'){ doc.setDrawColor.apply(doc, KW_COR_PDF[t]); doc.setLineWidth(0.3); doc.line(lx + 3.4, ly + 0.9, lx + w - 2.6, ly + 0.9); }
+          lx += w + 3;
+        });
+        y = ly + 7;
+      }
       paras.forEach(function(el){
         var tag = el.tagName;
         if(/^H/.test(tag)){ y += 1; paragrafo([{ t: el.innerText, b: true }], { tam: 12.5, cor: VERDE, justificar: false, depois: 1.5 }); return; }
