@@ -32,7 +32,7 @@ function escapar(t) {
 }
 
 // Carta simples, na cor da marca, que funciona bem em qualquer aplicativo de e-mail.
-function molde({ titulo, corpo, botao, rodape }) {
+function molde({ titulo, corpo, botao, rodape, whatsapp }) {
   const acao = botao
     ? `<tr><td style="padding:6px 0 22px">
          <a href="${escapar(botao.url)}"
@@ -43,38 +43,55 @@ function molde({ titulo, corpo, botao, rodape }) {
        </td></tr>`
     : '';
 
+  const site = (process.env.SITE_URL || 'https://www.persisteia.com.br').replace(/\/$/, '');
+  // faixa com as cores dos verbos, no topo e no rodapé da carta
+  const cores = ['#0B9F74', '#1E88E5', '#6D5BF5', '#E0681F', '#E0457B', '#0E9AA7', '#C99A06', '#E2553D'];
+  const faixa = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cores.map(c => `<td style="background:${c};height:6px;font-size:0;line-height:0">&nbsp;</td>`).join('')}</tr></table>`;
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:#EFF5F0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#16241D">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EFF5F0;padding:28px 14px">
+<body style="margin:0;background:#E3F3EA;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#16241D">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#E3F3EA;padding:28px 14px">
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-             style="max-width:520px;background:#FFFFFF;border:1px solid #DCE7DF;border-radius:18px;padding:30px 28px">
-        <tr><td style="padding-bottom:18px;font-size:19px;font-weight:800;letter-spacing:-.5px">
-          Persiste<span style="color:#0E8F6E">IA</span>
+             style="max-width:540px;background:#FFFFFF;border:1px solid #CFE6D8;border-radius:18px;overflow:hidden">
+        <tr><td>${faixa}</td></tr>
+        <tr><td align="center" style="padding:24px 28px 8px">
+          <a href="${site}" style="text-decoration:none">
+            <img src="${site}/logo-persisteia-horizontal.png" width="190" height="44" alt="PersisteIA"
+                 style="display:block;border:0;width:190px;height:auto;max-width:190px">
+          </a>
         </td></tr>
-        <tr><td style="font-size:21px;font-weight:700;line-height:1.25;padding-bottom:14px">${escapar(titulo)}</td></tr>
-        <tr><td style="font-size:15px;line-height:1.7;color:#3A4A42;padding-bottom:20px">${corpo}</td></tr>
-        ${acao}
-        <tr><td style="border-top:1px solid #DCE7DF;padding-top:16px;font-size:12.5px;line-height:1.6;color:#5C6E64">
+        <tr><td style="padding:10px 28px 0">
+          <div style="background:#0E8F6E;background-image:linear-gradient(135deg,#0E8F6E,#14C08E);border-radius:14px;padding:18px 20px;
+                      color:#FFFFFF;font-size:21px;font-weight:800;line-height:1.3">${escapar(titulo)}</div>
+        </td></tr>
+        <tr><td style="font-size:15px;line-height:1.7;color:#2F3F37;padding:20px 28px 8px">${corpo}</td></tr>
+        ${acao ? acao.replace('<td style="padding:6px 0 22px">', '<td align="center" style="padding:6px 28px ' + (whatsapp ? 12 : 24) + 'px">').replace('background:#0E8F6E;', 'background:#E0681F;') : ''}
+        ${whatsapp ? `<tr><td align="center" style="padding:0 28px 24px">
+          <a href="https://wa.me/5592991521031?text=${encodeURIComponent('Olá! Sou aluno(a) da PersisteIA e preciso de ajuda.')}"
+             style="display:inline-block;background:#25D366;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 26px;border-radius:999px">
+            💬 Falar com a gente no WhatsApp
+          </a></td></tr>` : ''}
+        <tr><td style="background:#F3FAF6;border-top:1px solid #DCEBE2;padding:16px 28px;font-size:12.5px;line-height:1.6;color:#5C6E64">
           ${rodape || 'Você recebeu este e-mail porque tem conta na PersisteIA.'}
         </td></tr>
+        <tr><td>${faixa}</td></tr>
       </table>
-      <p style="max-width:520px;margin:16px auto 0;font-size:11.5px;color:#5C6E64;text-align:center;line-height:1.6">
-        PersisteIA · persisteia.com.br · feito no Amazonas para concurseiros do Brasil inteiro
+      <p style="max-width:540px;margin:16px auto 0;font-size:11.5px;color:#4E6B5C;text-align:center;line-height:1.6">
+        PersisteIA · <a href="${site}" style="color:#0E8F6E;text-decoration:none;font-weight:700">persisteia.com.br</a> · feito no Amazonas para concurseiros do Brasil inteiro
       </p>
     </td></tr>
   </table>
 </body></html>`;
 }
 
-async function enviarEmail({ para, assunto, titulo, corpo, botao, rodape, texto }) {
+async function enviarEmail({ para, assunto, titulo, corpo, botao, rodape, texto, whatsapp }) {
   const chave = process.env.RESEND_API_KEY;
   if (!chave) return { enviado: false, motivo: 'sem_chave' };
   if (!para) return { enviado: false, motivo: 'sem_destinatario' };
 
-  const corpoHtml = molde({ titulo, corpo, botao, rodape });
+  const corpoHtml = molde({ titulo, corpo, botao, rodape, whatsapp });
   const dados = {
     from: remetente(),
     to: Array.isArray(para) ? para : [para],

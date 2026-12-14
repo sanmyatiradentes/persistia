@@ -223,6 +223,7 @@ module.exports = async (req, res) => {
             titulo: String(assunto).slice(0, 160),
             corpo: corpoHtml,
             botao: { texto: 'Abrir a PersisteIA', url: siteUrl(req) },
+            whatsapp: true,
             rodape: 'Você recebeu este aviso porque tem conta na PersisteIA.'
           });
           if (envio.enviado) enviados++; else falhas++;
