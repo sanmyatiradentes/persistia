@@ -32,7 +32,7 @@ function escapar(t) {
 }
 
 // Carta simples, na cor da marca, que funciona bem em qualquer aplicativo de e-mail.
-function molde({ titulo, corpo, botao, rodape }) {
+function molde({ titulo, corpo, botao, rodape, whatsapp }) {
   const acao = botao
     ? `<tr><td style="padding:6px 0 22px">
          <a href="${escapar(botao.url)}"
@@ -67,7 +67,12 @@ function molde({ titulo, corpo, botao, rodape }) {
                       color:#FFFFFF;font-size:21px;font-weight:800;line-height:1.3">${escapar(titulo)}</div>
         </td></tr>
         <tr><td style="font-size:15px;line-height:1.7;color:#2F3F37;padding:20px 28px 8px">${corpo}</td></tr>
-        ${acao ? acao.replace('<td style="padding:6px 0 22px">', '<td align="center" style="padding:6px 28px 24px">').replace('background:#0E8F6E;', 'background:#E0681F;') : ''}
+        ${acao ? acao.replace('<td style="padding:6px 0 22px">', '<td align="center" style="padding:6px 28px ' + (whatsapp ? 12 : 24) + 'px">').replace('background:#0E8F6E;', 'background:#E0681F;') : ''}
+        ${whatsapp ? `<tr><td align="center" style="padding:0 28px 24px">
+          <a href="https://wa.me/5592991521031?text=${encodeURIComponent('Olá! Sou aluno(a) da PersisteIA e preciso de ajuda.')}"
+             style="display:inline-block;background:#25D366;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 26px;border-radius:999px">
+            💬 Falar com a gente no WhatsApp
+          </a></td></tr>` : ''}
         <tr><td style="background:#F3FAF6;border-top:1px solid #DCEBE2;padding:16px 28px;font-size:12.5px;line-height:1.6;color:#5C6E64">
           ${rodape || 'Você recebeu este e-mail porque tem conta na PersisteIA.'}
         </td></tr>
@@ -81,12 +86,12 @@ function molde({ titulo, corpo, botao, rodape }) {
 </body></html>`;
 }
 
-async function enviarEmail({ para, assunto, titulo, corpo, botao, rodape, texto }) {
+async function enviarEmail({ para, assunto, titulo, corpo, botao, rodape, texto, whatsapp }) {
   const chave = process.env.RESEND_API_KEY;
   if (!chave) return { enviado: false, motivo: 'sem_chave' };
   if (!para) return { enviado: false, motivo: 'sem_destinatario' };
 
-  const corpoHtml = molde({ titulo, corpo, botao, rodape });
+  const corpoHtml = molde({ titulo, corpo, botao, rodape, whatsapp });
   const dados = {
     from: remetente(),
     to: Array.isArray(para) ? para : [para],
