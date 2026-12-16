@@ -69,7 +69,7 @@ function molde({ titulo, corpo, botao, rodape, whatsapp }) {
         <tr><td style="font-size:15px;line-height:1.7;color:#2F3F37;padding:20px 28px 8px">${corpo}</td></tr>
         ${acao ? acao.replace('<td style="padding:6px 0 22px">', '<td align="center" style="padding:6px 28px ' + (whatsapp ? 12 : 24) + 'px">').replace('background:#0E8F6E;', 'background:#E0681F;') : ''}
         ${whatsapp ? `<tr><td align="center" style="padding:0 28px 24px">
-          <a href="https://wa.me/5592991521031?text=${encodeURIComponent('Olá! Sou aluno(a) da PersisteIA e preciso de ajuda.')}"
+          <a href="https://wa.me/5592984076176?text=${encodeURIComponent('Olá! Sou aluno(a) da PersisteIA e preciso de ajuda.')}"
              style="display:inline-block;background:#25D366;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 26px;border-radius:999px">
             💬 Falar com a gente no WhatsApp
           </a></td></tr>` : ''}
