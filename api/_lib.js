@@ -58,6 +58,18 @@ const DDL = [
     texto TEXT NOT NULL, print TEXT, pagina TEXT,
     status TEXT NOT NULL DEFAULT 'nova', resposta TEXT,
     criado_em TEXT NOT NULL, respondido_em TEXT)`,
+  // a sugestão virou conversa: cada resposta (do aluno ou da gestora) é uma linha.
+  // A primeira mensagem continua sendo sugestoes.texto/print; a resposta antiga
+  // (sugestoes.resposta) aparece como a primeira fala da gestora.
+  `CREATE TABLE IF NOT EXISTS sugestao_mensagens (
+    id TEXT PRIMARY KEY, sugestao_id TEXT NOT NULL, autor TEXT NOT NULL,
+    autor_id TEXT, autor_nome TEXT, texto TEXT, print TEXT, criado_em TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_sgmsg_sugestao ON sugestao_mensagens (sugestao_id, criado_em)`,
+  // sininho do app: avisos para o aluno (resposta da gestora) e para a gestora (sugestão nova)
+  `CREATE TABLE IF NOT EXISTS notificacoes (
+    id TEXT PRIMARY KEY, aluno_id TEXT NOT NULL, tipo TEXT, titulo TEXT NOT NULL,
+    texto TEXT, link TEXT, lida INTEGER NOT NULL DEFAULT 0, criado_em TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_notif_aluno ON notificacoes (aluno_id, lida, criado_em)`,
   // um pagamento avulso só pode creditar dias uma vez, por mais avisos que cheguem
   `CREATE TABLE IF NOT EXISTS pagamentos (
     id TEXT PRIMARY KEY, aluno_id TEXT NOT NULL, meses INTEGER, valor REAL,

@@ -1973,6 +1973,40 @@
   .tema-btn{width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--card); color:var(--ink);
             display:grid; place-items:center; cursor:pointer; font-size:.95rem; flex:none}
   .streak{background:var(--warm-soft); color:var(--warm); white-space:nowrap; flex:none}
+  /* ---------- sininho (avisos do app) ---------- */
+  #sino{position:relative}
+  .sino-wrap{display:flex; gap:8px; align-items:center; flex:none}
+  /* no celular os botões do topo da tela Hoje (agora com o sininho) descem para a linha de baixo */
+  @media (max-width:520px){
+    #scr-hoje > .top{flex-wrap:wrap; row-gap:10px}
+    #scr-hoje > .top > div:last-child{margin-left:auto}
+  }
+  #sino b{position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; border-radius:8px; background:#E2553D; color:#fff; font:700 .62rem/16px "Albert Sans",sans-serif; padding:0 4px; text-align:center}
+  #sinoPainel{position:fixed; z-index:120; top:62px; right:max(12px, calc(50vw - 208px)); width:min(340px, calc(100vw - 24px));
+              max-height:min(70vh, 480px); overflow-y:auto; background:var(--card); border:1px solid var(--line); border-radius:18px;
+              box-shadow:0 14px 40px rgba(0,0,0,.18); display:none}
+  #sinoPainel.show{display:block}
+  @media (min-width:900px){ #sinoPainel{right:40px} }
+  .sn-cab{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--card)}
+  .sn-cab b{font-size:.9rem}
+  .sn-item{display:block; width:100%; text-align:left; border:none; background:none; color:var(--ink); padding:11px 14px; border-bottom:1px solid var(--line); cursor:pointer; font:inherit}
+  .sn-item:last-child{border-bottom:none}
+  .sn-item.nova{background:color-mix(in srgb, var(--accent) 8%, var(--card))}
+  .sn-item .t{display:block; font-size:.84rem; font-weight:700; line-height:1.35}
+  .sn-item.nova .t::before{content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--accent); margin-right:6px; vertical-align:middle}
+  .sn-item .x{display:block; font-size:.78rem; color:var(--muted); line-height:1.4; margin-top:2px}
+  .sn-item .q{display:block; font-size:.66rem; color:var(--muted); margin-top:4px}
+  /* ---------- conversa das sugestões ---------- */
+  .sg-fala{margin-top:8px; padding:9px 12px; border-radius:12px; font-size:.85rem; line-height:1.55; max-width:92%}
+  .sg-fala.aluno{background:var(--card); border:1px solid var(--line)}
+  .sg-fala.gestora{background:var(--accent-soft); margin-left:auto}
+  .sg-fala small{display:block; font-size:.64rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin-bottom:2px}
+  .sg-fala.gestora small{color:var(--accent)}
+  .sg-fala .sg-print{margin-top:6px}
+  .sg-rsp{display:flex; gap:8px; align-items:flex-end; margin-top:10px; flex-wrap:wrap}
+  .sg-rsp textarea{flex:1; min-width:180px; min-height:52px; border:1.5px solid var(--line); background:var(--card); color:var(--ink);
+                   border-radius:12px; padding:9px 12px; font:500 .85rem "Albert Sans",sans-serif; resize:vertical}
+  .sg-rsp .acoes{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
 </style>
 
 <div class="app">
@@ -2621,7 +2655,8 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 1s.75 2.5-1 5c-1.5 2.14-3.4 3.4-3.4 6a4.9 4.9 0 009.8 0c0-1.2-.4-2.3-.9-3.2 0 0-.5 1.7-2 2.2.6-1.6 1-4.6-2.5-10zM8 9.5S5.1 11.9 5.1 15a6.9 6.9 0 0013.8 0"/></svg>
           <span class="num" id="streakN">0 dias</span>
         </span>
-        <button class="tema-btn" onclick="abrirLembretes()" aria-label="Lembretes no celular" title="Lembretes no celular">🔔</button>
+        <button class="tema-btn" id="sino" style="display:none" onclick="sinoAbrir(event)" aria-label="Avisos" title="Avisos">🔔<b id="sinoN" style="display:none"></b></button>
+        <button class="tema-btn" onclick="abrirLembretes()" aria-label="Lembretes no celular" title="Lembretes no celular">⏰</button>
         <button class="tema-btn sg-topo" onclick="abrirSugestoes()" aria-label="Sugestões e dúvidas" title="Sugestões e dúvidas">💬<b id="sgNovas" style="display:none"></b></button>
         <button class="tema-btn" id="temaBtn" onclick="alternarTema()" aria-label="Trocar entre claro e escuro" title="Claro ou escuro">☾</button>
         <button class="btn ghost small" onclick="sair()" style="flex:none" title="Sair da conta">Sair</button>
@@ -3779,6 +3814,12 @@
       Painel</button>
   </nav>
 
+  <!-- ================= SININHO: lista de avisos ================= -->
+  <div id="sinoPainel" role="dialog" aria-label="Avisos">
+    <div class="sn-cab"><b>Avisos</b><button class="lg-alt" style="margin:0; padding:0; font-size:.74rem" onclick="sinoLerTodas()">marcar todas como lidas</button></div>
+    <div id="sinoLista"></div>
+  </div>
+
   <!-- ================= LOGIN (modo real) ================= -->
   <div id="login" role="dialog" aria-label="Entrar na sua conta">
     <div class="brand" style="margin-bottom:8px"><img class="mk" src="logo-persisteia.png" alt="" aria-hidden="true"><span>Persiste<span class="ia">IA</span></span></div>
@@ -3950,6 +3991,7 @@
           aplicarAcesso(d.assinatura);
           ADMIN = !!d.admin;
           if(ADMIN && $('tabAdmin')) $('tabAdmin').style.display = '';
+          try { sinoIniciar(); } catch(e){}
           conferirVolta();
           if(d.assinatura && !d.assinatura.liberado) return;
           if(d.n_topicos){ $('stT').textContent = d.n_topicos; }
@@ -4783,6 +4825,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('active', t.dataset.scr === scr); });
     $('scr-'+scr).classList.add('active');
     window.scrollTo(0,0);
+    try { sinoPosicionar(); } catch(e){}
     return scr;
   }
   function telaAtual(){
@@ -9864,31 +9907,92 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       })
       .catch(function(){ btn.disabled = false; btn.textContent = 'Enviar'; toast('Sem conexão'); });
   }
+  // Cada sugestão é uma conversa: as falas do aluno e da Sanmya, e uma caixa para responder.
+  var SG_RESP_PRINT = {};
+  function sgFalas(x, souGestora){
+    return (x.mensagens || [{ id: x.id, autor: 'aluno', texto: x.texto, criado_em: x.criado_em, tem_print: x.tem_print }]).map(function(m){
+      var minha = souGestora ? m.autor === 'gestora' : m.autor === 'aluno';
+      var quem = m.autor === 'gestora' ? (souGestora ? 'Você' : 'Sanmya') : (souGestora ? (x.nome || 'Aluno').split(' ')[0] : 'Você');
+      return '<div class="sg-fala ' + (m.autor === 'gestora' ? 'gestora' : 'aluno') + '" data-m="' + esc(m.id) + '">' +
+        '<small>' + esc(quem) + ' · ' + fmtData(String(m.criado_em).slice(0,10)) + '</small>' +
+        (m.texto ? esc(m.texto).replace(/\n/g, '<br>') : '') +
+        (m.tem_print ? '<div><button class="lg-alt" style="margin:4px 0 0; padding:0; font-size:.72rem" onclick="sgVerPrint(\'' + esc(m.id) + '\', this)">ver print</button></div>' : '') +
+        '</div>';
+    }).join('');
+  }
+  function sgCaixaResposta(id, rotulo, extra){
+    return '<div class="sg-rsp">' +
+      '<textarea id="rsp_' + id + '" placeholder="' + esc(rotulo) + '"></textarea>' +
+      '<div class="acoes">' +
+        '<input type="file" id="rspArq_' + id + '" accept="image/*" style="display:none" onchange="sgPrintResposta(\'' + id + '\', this)">' +
+        '<button class="lg-alt" style="margin:0; padding:0; font-size:.74rem" id="rspPr_' + id + '" onclick="$(\'rspArq_' + id + '\').click()">📎 print</button>' +
+        '<button class="btn small" style="margin:0" onclick="sgResponder(\'' + id + '\', this)">Responder</button>' +
+        (extra || '') +
+      '</div></div>';
+  }
   function sgCarregar(){
     if(!$('sgMinhas')) return;
     apiFetch('/api/sugestao').then(function(r){ return r.json(); }).then(function(d){
       var lista = (d && d.sugestoes) || [];
       if(!lista.length){ $('sgMinhas').innerHTML = ''; return; }
-      $('sgMinhas').innerHTML = '<p class="eyebrow" style="margin-bottom:8px">O que você já mandou</p>' +
+      $('sgMinhas').innerHTML = '<p class="eyebrow" style="margin-bottom:8px">Suas conversas</p>' +
         lista.map(function(x){
-          return '<div class="sg-item">' +
+          return '<div class="sg-item" id="sgc_' + x.id + '">' +
             '<div class="cab"><span class="sg-st ' + esc(x.status) + '">' +
-              (x.status === 'respondida' ? 'respondida' : (x.status === 'arquivada' ? 'arquivada' : 'aguardando')) +
-            '</span><span class="quando">' + fmtData(String(x.criado_em).slice(0,10)) + '</span>' +
-            (x.tem_print ? '<button class="lg-alt" style="margin:0; padding:0; font-size:.72rem" onclick="sgVerPrint(\'' + x.id + '\', this)">ver print</button>' : '') +
-            '</div>' +
-            '<p>' + esc(x.texto).replace(/\n/g, '<br>') + '</p>' +
-            (x.resposta ? '<div class="sg-resp"><b>Resposta da Sanmya</b>' + esc(x.resposta).replace(/\n/g, '<br>') + '</div>' : '') +
+              (x.status === 'respondida' ? 'respondida' : (x.status === 'arquivada' ? 'encerrada' : 'aguardando')) +
+            '</span><span class="quando">' + fmtData(String(x.criado_em).slice(0,10)) + '</span></div>' +
+            sgFalas(x, false) +
+            sgCaixaResposta(x.id, x.status === 'arquivada' ? 'Escreva para reabrir a conversa…' : 'Responder à Sanmya…') +
             '</div>';
         }).join('');
     }).catch(function(){});
   }
+  // o print da resposta passa pela mesma compressão do print da sugestão
+  function sgPrintResposta(id, input){
+    var f = input.files && input.files[0];
+    if(!f) return;
+    if(!/^image\//.test(f.type)){ toast('Anexe uma imagem'); input.value = ''; return; }
+    var leitor = new FileReader();
+    leitor.onload = function(ev){
+      var img = new Image();
+      img.onload = function(){
+        var max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        var q = 0.8, dados = cv.toDataURL('image/jpeg', q);
+        while(dados.length > 2600000 && q > 0.35){ q -= 0.12; dados = cv.toDataURL('image/jpeg', q); }
+        if(dados.length > 2600000){ toast('Essa imagem é grande demais — tente um recorte'); return; }
+        SG_RESP_PRINT[id] = dados;
+        var b = $('rspPr_' + id); if(b) b.textContent = '📎 print anexado ✓';
+      };
+      img.onerror = function(){ toast('Não consegui abrir essa imagem — tente um PNG ou JPG'); };
+      img.src = ev.target.result;
+    };
+    leitor.readAsDataURL(f);
+    input.value = '';
+  }
+  function sgResponder(id, btn){
+    var txt = ($('rsp_' + id) && $('rsp_' + id).value || '').trim();
+    var pr = SG_RESP_PRINT[id] || null;
+    if(!txt && !pr){ toast('Escreva a mensagem'); return; }
+    btn.disabled = true; var t0 = btn.textContent; btn.textContent = 'Enviando…';
+    apiFetch('/api/sugestao', { mensagem: id, texto: txt, print: pr }).then(function(r){ return r.json(); }).then(function(d){
+      btn.disabled = false; btn.textContent = t0;
+      if(d && d.ok){
+        delete SG_RESP_PRINT[id];
+        toast(ADMIN && $('admSugestoes') && $('scr-admin').classList.contains('active') ? 'Respondida — o aluno vê na tela dele e recebe por e-mail' : 'Enviado! A Sanmya recebe na hora.');
+        if($('scr-admin') && $('scr-admin').classList.contains('active')) admSgCarregar(); else sgCarregar();
+      } else toast((d && d.erro) || 'Não consegui enviar');
+    }).catch(function(){ btn.disabled = false; btn.textContent = t0; toast('Sem conexão'); });
+  }
   function sgVerPrint(id, btn){
-    if(btn.dataset.aberto){ var im = btn.closest('.sg-item').querySelector('.sg-print'); if(im) im.remove(); btn.dataset.aberto = ''; btn.textContent = 'ver print'; return; }
+    var caixa = btn.closest('.sg-fala') || btn.closest('.sg-item');
+    if(btn.dataset.aberto){ var im = caixa.querySelector('.sg-print'); if(im) im.remove(); btn.dataset.aberto = ''; btn.textContent = 'ver print'; return; }
     apiFetch('/api/sugestao?print=' + encodeURIComponent(id)).then(function(r){ return r.json(); }).then(function(d){
       if(!d || !d.print){ toast('Print indisponível'); return; }
       var im = document.createElement('img'); im.className = 'sg-print'; im.src = d.print; im.alt = 'Print enviado';
-      btn.closest('.sg-item').appendChild(im);
+      caixa.appendChild(im);
       btn.dataset.aberto = '1'; btn.textContent = 'ocultar print';
     }).catch(function(){ toast('Sem conexão'); });
   }
@@ -9920,31 +10024,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('admSugestoes').innerHTML = lista.map(function(x){
       return '<div class="sg-item" id="sg_' + x.id + '">' +
         '<div class="cab"><span class="sg-st ' + esc(x.status) + '">' +
-          (x.status === 'respondida' ? 'respondida' : (x.status === 'arquivada' ? 'arquivada' : 'nova')) + '</span>' +
+          (x.status === 'respondida' ? 'respondida' : (x.status === 'arquivada' ? 'encerrada' : 'a responder')) + '</span>' +
           '<b style="font-size:.84rem">' + esc(x.nome || 'Aluno') + '</b>' +
           '<span class="sg-quem">' + esc(x.email || '') + ' · ' + fmtData(String(x.criado_em).slice(0,10)) +
           (x.pagina ? ' · ' + esc(x.pagina) : '') + '</span>' +
-          (x.tem_print ? '<button class="lg-alt" style="margin:0; padding:0; font-size:.72rem" onclick="sgVerPrint(\'' + x.id + '\', this)">ver print</button>' : '') +
         '</div>' +
-        '<p>' + esc(x.texto).replace(/\n/g, '<br>') + '</p>' +
-        (x.resposta ? '<div class="sg-resp"><b>Sua resposta</b>' + esc(x.resposta).replace(/\n/g, '<br>') + '</div>' : '') +
-        '<div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">' +
-          '<textarea id="rsp_' + x.id + '" placeholder="Escreva a resposta para ' + esc((x.nome || 'o aluno').split(" ")[0]) + '…" ' +
-            'style="flex:1; min-width:200px; min-height:60px; border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:12px; padding:9px 12px; font:500 .85rem \'Albert Sans\',sans-serif"></textarea>' +
-          '<div style="display:flex; flex-direction:column; gap:6px">' +
-            '<button class="btn small" style="margin:0" onclick="admResponder(\'' + x.id + '\')">Responder</button>' +
-            '<button class="lg-alt" style="margin:0; padding:0; font-size:.74rem" onclick="admArquivar(\'' + x.id + '\')">arquivar</button>' +
-          '</div>' +
-        '</div></div>';
+        sgFalas(x, true) +
+        sgCaixaResposta(x.id, 'Escreva a resposta para ' + (x.nome || 'o aluno').split(' ')[0] + '…',
+          x.status !== 'arquivada' ? '<button class="lg-alt" style="margin:0; padding:0; font-size:.74rem" onclick="admArquivar(\'' + x.id + '\')">encerrar</button>' : '') +
+        '</div>';
     }).join('');
-  }
-  function admResponder(id){
-    var txt = ($('rsp_' + id) && $('rsp_' + id).value || '').trim();
-    if(!txt){ toast('Escreva a resposta'); return; }
-    apiFetch('/api/sugestao', { responder: id, resposta: txt }).then(function(r){ return r.json(); }).then(function(d){
-      if(d && d.ok){ toast('Respondida — o aluno já vê na tela dele'); admSgCarregar(); }
-      else toast((d && d.erro) || 'Não consegui responder');
-    }).catch(function(){ toast('Sem conexão'); });
   }
   function admArquivar(id){
     apiFetch('/api/sugestao', { arquivar: id }).then(function(){ admSgCarregar(); }).catch(function(){});
@@ -9984,6 +10073,98 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var b = $('sgNovas'); if(b){ b.textContent = n; b.style.display = n ? '' : 'none'; }
     }).catch(function(){});
   }
+  /* ================= SININHO: avisos do app ================= */
+  // Resposta da Sanmya (para o aluno) e sugestão nova ou resposta de aluno (para a gestora).
+  // Confere a cada 60 s enquanto o app está na frente.
+  var SINO = { itens: [], timer: null };
+  function sinoPosicionar(){
+    var s = $('sino'); if(!s) return;
+    var top = document.querySelector('.screen.active .top'); if(!top) return;
+    var sairB = top.querySelector('button[onclick^="sair"]'); if(!sairB) return;
+    var pai = sairB.parentNode;
+    if(pai === top){
+      pai = document.createElement('div'); pai.className = 'sino-wrap';
+      top.insertBefore(pai, sairB); pai.appendChild(sairB);
+    }
+    var ref = pai.querySelector('.tema-btn:not(#sino)') || sairB;
+    if(s.parentNode !== pai || s.nextSibling !== ref) pai.insertBefore(s, ref);
+  }
+  function sinoIniciar(){
+    if(!API || !TOKEN || !$('sino')) return;
+    $('sino').style.display = '';
+    sinoPosicionar();
+    sinoBuscar();
+    if(SINO.timer) return;
+    SINO.timer = setInterval(function(){ if(!document.hidden) sinoBuscar(); }, 60000);
+    document.addEventListener('visibilitychange', function(){ if(!document.hidden) sinoBuscar(); });
+  }
+  function sinoBuscar(){
+    if(!API || !TOKEN) return;
+    apiFetch('/api/notificacoes').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if(!d) return;
+      SINO.itens = d.itens || [];
+      var n = Number(d.nao_lidas) || 0, b = $('sinoN');
+      if(b){ b.textContent = n > 9 ? '9+' : n; b.style.display = n ? '' : 'none'; }
+      if($('sino')) $('sino').setAttribute('aria-label', n ? 'Avisos: ' + n + ' novos' : 'Avisos');
+      if($('sinoPainel').classList.contains('show')) sinoDesenhar();
+    }).catch(function(){});
+  }
+  function sinoQuando(iso){
+    var t = Date.parse(iso); if(!t) return '';
+    var min = Math.round((Date.now() - t) / 60000);
+    if(min < 1) return 'agora';
+    if(min < 60) return 'há ' + min + ' min';
+    if(min < 1440) return 'há ' + Math.round(min / 60) + ' h';
+    return fmtData(String(iso).slice(0, 10));
+  }
+  function sinoDesenhar(){
+    var l = $('sinoLista'); if(!l) return;
+    if(!SINO.itens.length){ l.innerHTML = '<p class="muted" style="font-size:.82rem; padding:16px 14px">Nenhum aviso por enquanto.</p>'; return; }
+    l.innerHTML = SINO.itens.map(function(n, i){
+      return '<button class="sn-item' + (Number(n.lida) ? '' : ' nova') + '" onclick="sinoClicar(' + i + ')">' +
+        '<span class="t">' + esc(n.titulo) + '</span>' +
+        (n.texto ? '<span class="x">' + esc(n.texto) + '</span>' : '') +
+        '<span class="q">' + sinoQuando(n.criado_em) + '</span></button>';
+    }).join('');
+  }
+  function sinoAbrir(ev){
+    if(ev) ev.stopPropagation();
+    var p = $('sinoPainel');
+    if(p.classList.contains('show')){ p.classList.remove('show'); return; }
+    var r = $('sino').getBoundingClientRect();
+    p.style.top = Math.round(r.bottom + 8) + 'px';
+    sinoDesenhar(); p.classList.add('show');
+    sinoBuscar();
+  }
+  function sinoFechar(){ var p = $('sinoPainel'); if(p) p.classList.remove('show'); }
+  document.addEventListener('click', function(ev){
+    var p = $('sinoPainel');
+    if(p && p.classList.contains('show') && !p.contains(ev.target) && ev.target !== $('sino')) sinoFechar();
+  });
+  function sinoMarcar(corpo){
+    return apiFetch('/api/notificacoes', corpo).then(function(){ sinoBuscar(); }).catch(function(){});
+  }
+  function sinoLerTodas(){
+    SINO.itens.forEach(function(n){ n.lida = 1; });
+    sinoDesenhar();
+    var b = $('sinoN'); if(b) b.style.display = 'none';
+    sinoMarcar({ todas: true });
+  }
+  function sinoClicar(i){
+    var n = SINO.itens[i]; if(!n) return;
+    if(!Number(n.lida)){ n.lida = 1; sinoMarcar({ lida: n.id }); }
+    sinoFechar();
+    var link = String(n.link || '');
+    if(link === '#painel-sugestoes' && ADMIN){
+      nav('admin', $('tabAdmin'));
+      setTimeout(function(){ var c = $('admSugestoes'); if(c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 400);
+    } else if(link === '#sugestoes'){
+      abrirSugestoes();
+    } else if(/^#[a-z]+$/.test(link)){
+      nav(link.slice(1), document.querySelector('.tab[data-scr="' + link.slice(1) + '"]'));
+    }
+  }
+
   function abrirComoConferir(){
     var aba = document.querySelector('.tab[data-scr="metodo"]');
     if(typeof nav === 'function') nav('metodo', aba);

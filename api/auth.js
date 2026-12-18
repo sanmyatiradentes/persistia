@@ -150,7 +150,7 @@ module.exports = async (req, res) => {
     const r = await db.execute({ sql: 'SELECT id, nome, senha_hash, sal FROM alunos WHERE email = ?', args: [mail] });
     const a = r.rows[0];
     if (!a || hashSenha(senha, a.sal) !== a.senha_hash) {
-      if (a) await registrar({ cliente_id: a.id, email: mail, tipo: 'login_falhou', detalhe: { motivo: 'senha' }, req });
+      await registrar({ cliente_id: a ? a.id : mail, email: mail, tipo: 'login_falhou', detalhe: { motivo: a ? 'senha' : 'sem_conta' }, req });
       return res.status(401).json({ erro: 'E-mail ou senha incorretos' });
     }
     const tk = await novaSessao(db, a.id);
