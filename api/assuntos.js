@@ -176,6 +176,7 @@ details.q[open] summary .ver{display:none}
 .idx a:hover{border-color:var(--accent)}
 .rel{list-style:none;padding:0;margin:0}.rel li{margin:.4em 0}
 footer{max-width:820px;margin:0 auto;padding:24px 16px 40px;color:var(--muted);font-size:.85rem;border-top:1px solid var(--line)}
+footer .legal{font-size:.75rem;line-height:1.55;opacity:.85;margin-top:14px;overflow-wrap:anywhere}
 #admBar{display:none;position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:.9rem;box-shadow:var(--shadow);gap:10px;align-items:center;justify-content:space-between}
 #admBar button{background:var(--crit);color:#fff;border:0;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}
 </style>
@@ -191,6 +192,8 @@ ${corpo}
 <footer>
   <p>Material de estudo gerado por inteligência artificial e organizado pela PersisteIA, com a lei seca conferida por uma segunda leitura independente e link para o texto oficial. Não substitui a leitura da lei, da jurisprudência atualizada e do edital do seu concurso. Encontrou um erro? Escreva para <a href="mailto:persisteiamentoria@outlook.com">persisteiamentoria@outlook.com</a>.</p>
   <p><a href="/">PersisteIA</a> · <a href="/assuntos">Todos os assuntos</a> · Instagram <a href="https://instagram.com/persisteia" rel="noopener">@persisteia</a></p>
+  <p class="legal">PersisteIA é uma marca operada por H N LEITE TECNOLOGIA LTDA · CNPJ 69.897.154/0001-24 ·
+  Rua Pérola Negra, 100, Conj. Res. Manauense, Loja 36, Nossa Senhora das Graças, Manaus/AM, CEP 69053-741.</p>
 </footer>
 </body>
 </html>`;
