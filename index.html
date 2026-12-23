@@ -692,9 +692,11 @@
      o primeiro assunto, e a maioria nunca chegava a vê-los) */
   .so-primeiro{display:none}
   #scr-hoje.primeiro .so-primeiro{display:block}
-  #scr-hoje.primeiro .sess{display:flex; flex-direction:column}
-  #scr-hoje.primeiro #guiaPrimeiro{order:-2}
-  #scr-hoje.primeiro #t-simples{order:-1}
+  #scr-hoje.primeiro .anel-dia, #scr-hoje.primeiro .rv-linha1, #scr-hoje.primeiro > .recentes{display:none !important}
+  .cm-guia{margin:4px 0 8px 2px; font-size:.95rem; font-weight:700}
+  #guiaPrimeiro{margin:0 0 16px; padding:16px}
+  #guiaPrimeiro h2{font-size:1.2rem; line-height:1.3; margin:4px 0 8px}
+  .guia-btn{width:100%; margin:12px 0 0; font-size:1.02rem; padding:15px 18px}
   .guia{border:2px solid var(--accent)}
   .guia-passos{list-style:none; margin:0; padding:0; counter-reset:gp}
   .guia-passos li{counter-increment:gp; display:flex; gap:10px; align-items:baseline; padding:7px 0; border-top:1px solid var(--line)}
@@ -922,7 +924,7 @@
   .ac-barra{height:7px; border-radius:999px; background:var(--line); overflow:hidden}
   .ac-barra i{display:block; height:100%}
   /* norma local: sem o texto oficial, a aula não aparece */
-  #scr-hoje.norma-local .sess > .task, #scr-hoje.norma-local #guiaPrimeiro, #scr-hoje.norma-local .nextcard{display:none}
+  #scr-hoje.norma-local .sess > .task, #scr-hoje.norma-local > #guiaPrimeiro, #scr-hoje.norma-local .nextcard{display:none}
   .nl-card{border:2px solid var(--warm); margin:0 0 14px}
   .nl-card textarea{width:100%; min-height:110px; margin:8px 0; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); font:inherit; font-size:.85rem; box-sizing:border-box}
   .nl-acoes{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
@@ -1177,6 +1179,9 @@
   #cargoLista .optchip{text-align:left; padding:12px 16px; font-size:.86rem; line-height:1.35}
   /* Biblioteca de Editais */
   .bed-box{margin:14px 0 4px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--card, #fff); text-align:left}
+  .sem-areas{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  .sem-areas button{padding:13px 8px; border:1.5px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius:12px; background:var(--accent-soft); color:var(--ink); font:700 .86rem "Albert Sans",sans-serif; cursor:pointer}
+  .sem-areas button:disabled{opacity:.5}
   .bed-box input[type=search]{flex:1; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:.86rem; background:transparent; color:inherit}
   #bedFiltros{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px}
   #bedFiltros select{width:100%; min-width:0; padding:8px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:.78rem; background:transparent; color:inherit}
@@ -1775,8 +1780,8 @@
   .replano-linha summary{cursor:pointer; padding:2px}
   .replano-linha details[open]{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; color:var(--ink)}
   .foco-volta{display:none}
-  #scr-hoje:not(.primeiro) .sess > .card.task, #scr-hoje:not(.primeiro) .sess > #cardFecho,
-  #scr-hoje:not(.primeiro) .sess > #cardRefazer, #scr-hoje:not(.primeiro) .sess > #cardMinhaVoz{display:none}
+  #scr-hoje .sess > .card.task, #scr-hoje .sess > #cardFecho,
+  #scr-hoje .sess > #cardRefazer, #scr-hoje .sess > #cardMinhaVoz{display:none}
   #vjan{position:fixed; inset:0; z-index:70; background:var(--bg); display:none; flex-direction:column; max-width:440px; margin:0 auto}
   #vjan.open{display:flex}
   @media(min-width:520px){#vjan{top:24px; bottom:24px; border-radius:28px; overflow:hidden; border:1px solid var(--line)}}
@@ -1970,6 +1975,9 @@
     #scr-hoje:not(.primeiro) > .ringwrap{grid-row:2 / span 4}
     #scr-hoje:not(.primeiro) > .hn-dia, #scr-hoje:not(.primeiro) > .hoje-nav, #scr-hoje:not(.primeiro) > #avisoReplano{grid-column:1}
     #scr-hoje:not(.primeiro) > .recentes{grid-column:1; grid-row:5; margin-top:12px}
+    #scr-hoje.primeiro{grid-template-rows:auto auto auto auto auto 1fr}
+    #scr-hoje.primeiro > .ringwrap{grid-row:2 / span 5}
+    #scr-hoje.primeiro > #guiaPrimeiro, #scr-hoje.primeiro > .hn-dia, #scr-hoje.primeiro > .hoje-nav, #scr-hoje.primeiro > #avisoReplano{grid-column:1}
   }
   /* 22/12/2026: com mouse não há como arrastar com o dedo — o que rolava para o lado quebra em linhas e aparece inteiro */
   @media (hover:hover) and (pointer:fine){
@@ -2539,6 +2547,13 @@
         <p class="eyebrow">Passo 1 de 2</p>
         <h2 class="ob-titulo" style="font-size:1.5rem">Envie o edital do seu concurso</h2>
         <p class="muted" style="font-size:.85rem">Mande o PDF inteiro que a IA lê para você — ou cole só a parte do conteúdo programático. Em seguida eu monto seu plano.</p>
+        <button class="btn ghost small" id="semEdBtn" style="width:100%; margin:12px 0 0" aria-expanded="false" onclick="semEditalAbrir()">Ainda não tenho edital</button>
+        <div class="bed-box" id="semEdBox" style="display:none">
+          <p class="optlbl" style="margin:0 0 4px">Para qual área você quer estudar?</p>
+          <p class="muted" style="font-size:.78rem; margin:0 0 8px">Eu monto um plano com as matérias básicas da área. Quando sair o seu edital, você envia e o plano passa a seguir ele.</p>
+          <div class="sem-areas" id="semEdAreas"></div>
+          <p class="muted" id="semEdStatus" role="status" style="font-size:.8rem; margin:8px 0 0"></p>
+        </div>
         <div id="realEdital">
           <!-- BIBLIOTECA DE EDITAIS: o motor diário lê as páginas oficiais das bancas (api/_catalogo.js) -->
           <div id="bedCadastro"><div class="bed-box" id="bedBox">
@@ -2604,7 +2619,7 @@
         <button class="btn ghost small" onclick="sair()" style="flex:none">Sair</button>
       </div>
       <div class="ob-hero">
-        <p class="eyebrow">Edital mapeado</p>
+        <p class="eyebrow" id="edEyebrow">Edital mapeado</p>
         <h2 class="ob-titulo"><span id="edTitulo">Seu edital</span><br><span class="muted" id="edSub" style="font-size:1.1rem; font-weight:600">mapeado com sucesso</span></h2>
         <div class="ob-stats">
           <div class="ob-stat"><b class="num" id="stD">—</b><span>disciplinas</span></div>
@@ -2683,6 +2698,18 @@
       </div>
     </div>
 
+    <!-- PRIMEIRO ASSUNTO: a primeira coisa da tela, com um botão só (23/12/2026) -->
+    <div class="card guia so-primeiro" id="guiaPrimeiro">
+      <p class="eyebrow">Comece aqui</p>
+      <h2 id="guiaTit">Sua primeira aula</h2>
+      <ol class="guia-passos">
+        <li id="gp1"><b>Leia a aula</b><span>a explicação simples e a teoria</span></li>
+        <li id="gp2"><b>Responda às questões</b><span>no estilo da banca, com comentário</span></li>
+        <li id="gp3"><b>Siga para a próxima</b><span>esta aula volta sozinha na revisão</span></li>
+      </ol>
+      <button class="btn guia-btn" id="guiaBtn" onclick="guiaSeguir()">Começar pela leitura</button>
+    </div>
+
     <div class="hn-dia hn-fora so-depois"><span class="d" id="hnData">—</span><span class="tag" id="hnTag" style="display:none"></span></div>
     <div class="aulas-dia" id="aulasDia" style="display:none"></div>
     <div class="hoje-nav">
@@ -2710,6 +2737,7 @@
     </div>
 
     <div class="ringwrap caminho so-depois">
+      <p class="cm-guia so-primeiro">Mais jeitos de estudar esta mesma aula</p>
       <div class="ringlbl">
         <p class="cm-tit"><b>0 de 8 verbos hoje</b> · toque para abrir</p>
         <button class="assunto-feito" id="assuntoFeito" style="display:none" onclick="reabrirAssunto()">✓ Assunto concluído <span>· toque para desfazer</span></button>
@@ -2790,18 +2818,6 @@
     </div>
 
     <div class="sess">
-
-      <!-- PRIMEIRO ASSUNTO: um caminho só, sem os 8 verbos de uma vez -->
-      <div class="card guia so-primeiro" id="guiaPrimeiro">
-        <p class="eyebrow" style="margin-bottom:4px">Seu primeiro assunto</p>
-        <h2 style="font-size:1.05rem; margin-bottom:10px">Três passos e você fecha o primeiro assunto</h2>
-        <ol class="guia-passos">
-          <li id="gp1"><b>Entenda</b><span>a explicação simples, logo abaixo · 5 min</span></li>
-          <li id="gp2"><b>Aprofunde</b><span>a teoria completa no Leitor</span></li>
-          <li id="gp3"><b>Teste</b><span>as questões no estilo da banca, depois conclua o assunto</span></li>
-        </ol>
-        <p class="muted" style="font-size:.74rem; margin:10px 0 0">Podcast, música, flashcards, mapa mental e os outros verbos já estão logo abaixo — use os que quiser. Quando você terminar a teoria e as questões, eu marco o assunto como concluído sozinha.</p>
-      </div>
 
       <!-- LER -->
       <div class="card task open" id="t-ler" style="border-color:var(--accent)">
@@ -4310,6 +4326,7 @@
     }).then(function(d){
       if(d === 'parar' || !d) return;
       edPasso(4);
+      $('edEyebrow').textContent = 'Edital mapeado';
       $('edTitulo').textContent = d.titulo;
       $('cargoBox').style.display = 'none';
       $('edSub').textContent = d.data_prova
@@ -4348,6 +4365,44 @@
           ? 'Já tentei algumas vezes por você. Seu edital continua aqui — toque em "Analisar meu edital" daqui a alguns minutos.'
           : 'Seu material continua aqui — toque em "Analisar meu edital" para tentar de novo, ou envie só o anexo do conteúdo programático.') +
         (x.d && x.d.detalhe && !congest ? '<br><span style="font-size:.68rem; opacity:.7">' + esc(x.d.detalhe) + '</span>' : ''));
+    });
+  }
+
+  /* ---------- sem edital: plano básico por área (js/programas.js) ----------
+     Quem chegava sem edital parava aqui: a tela só aceitava PDF, texto ou Biblioteca. */
+  function semEditalAbrir(){
+    var box = $('semEdBox'), abrir = box.style.display === 'none', P = window.PERSIS_PROGRAMAS || {};
+    box.style.display = abrir ? '' : 'none';
+    $('semEdBtn').setAttribute('aria-expanded', String(abrir));
+    if(abrir) $('semEdAreas').innerHTML = Object.keys(P).map(function(k){
+      return '<button onclick="semEditalComecar(\'' + k + '\')">' + P[k].icone + ' ' + esc(P[k].nome) + '</button>';
+    }).join('');
+  }
+  function semEditalComecar(k){
+    var P = (window.PERSIS_PROGRAMAS || {})[k]; if(!P) return;
+    if(!TOKEN){ $('login').classList.add('show'); return; }
+    var bts = document.querySelectorAll('#semEdAreas button');
+    var travar = function(t){ bts.forEach(function(b){ b.disabled = t; }); };
+    travar(true); $('semEdStatus').textContent = 'Montando o programa de ' + P.nome + '…';
+    apiFetch('/api/edital', { etapa: 'salvar', titulo: 'Programa básico', cargo: P.nome, completo: true,
+      disciplinas: P.materias.map(function(m){
+        return { nome: m[0], topicos: m[1].map(function(t){ return { nome: t[0], horas: t[1], incidencia: t[2] }; }) };
+      }) }).then(function(r){ return r.json(); }).then(function(d){
+      travar(false);
+      if(!d || !d.ok) throw new Error((d && d.erro) || 'Não consegui montar agora');
+      $('semEdStatus').textContent = '';
+      $('edEyebrow').textContent = 'Programa pronto';
+      $('edTitulo').textContent = P.nome;
+      $('edSub').textContent = 'matérias básicas, até sair o seu edital';
+      $('stD').textContent = d.n_disciplinas; $('stT').textContent = d.n_topicos;
+      PROVA_ISO = null; $('dtInput').value = ''; setData(false);
+      evento('edital_pronto', null, { disciplinas: d.n_disciplinas, topicos: d.n_topicos, origem: 'sem edital: ' + k });
+      rastrear('programa_basico', { area: k });
+      obGo(3);
+    }).catch(function(e){
+      travar(false);
+      $('semEdStatus').textContent = 'Não consegui montar agora. Toque na área para tentar de novo.';
+      evento('edital_falhou', null, { erro: String(e && e.message || 'Falha').slice(0, 200), passo: 'programa básico', origem: 'sem edital: ' + k });
     });
   }
   var PDF64 = null, PDFNOME = '', PAGINAS = null;
@@ -4649,7 +4704,7 @@
       box.innerHTML = '<p class="muted" style="font-size:.8rem; padding:8px 0">Nenhum concurso com esses filtros. Tente outra palavra, ou envie o PDF do seu edital abaixo.</p>';
       return;
     }
-    var hojeBed = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
+    var hojeBed = hojeDia();
     box.innerHTML = BED.itens.map(function(it, i){
       // inscrição com prazo vencido não aparece como aberta (o catálogo só é relido de tempos em tempos)
       if(it.situacao === 'inscricoes_abertas' && it.inscricoes_ate && it.inscricoes_ate < hojeBed) it = Object.assign({}, it, { situacao: 'em_andamento' });
@@ -5759,7 +5814,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     assunto_concluido_auto: 'concluiu um assunto', flashcards_concluidos: 'treinou os cartões do assunto',
     revisao_aberta: 'abriu a revisão do dia', revisao_concluida: 'terminou a revisão do dia',
     questao_revisao: 'respondeu questão na revisão',
-    cadastro_passo: 'parou no cadastro do edital', edital_iniciou: 'começou a analisar o edital',
+    guia_passo: 'tocou no botão Comece aqui', cadastro_passo: 'parou no cadastro do edital', edital_iniciou: 'começou a analisar o edital',
     edital_falhou: '⚠ a análise do edital falhou', edital_pronto: 'terminou a análise do edital', verbo_desfeito: 'desfez um verbo'
   };
   function admFiltrar(){
@@ -7426,38 +7481,43 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   /* ---------- expanders ---------- */
   function tg(id, abrir){ var el = $(id); if(!el) return;
-    if(abrir && /^t-/.test(id) && !MODO_PRIMEIRO && !(VJAN && $('vjanBody').contains(el))){
+    if(abrir && /^t-/.test(id) && !(VJAN && $('vjanBody').contains(el))){
       var vb = Object.keys(FOCO_CARTOES).filter(function(k){ return FOCO_CARTOES[k].indexOf(id) >= 0; })[0];
       if(vb){ focoVerbo(vb); return; }
     }
- if(abrir) el.classList.add('open'); else el.classList.toggle('open'); if(id === 't-simples' && !abrir) passoGuia(1); }
+ if(abrir) el.classList.add('open'); else el.classList.toggle('open'); }
 
   /* ---------- primeiro assunto guiado ----------
-     Quem chega vê 8 verbos, 2 bônus, revisões e gravações de uma vez — e metade
-     parava antes de terminar o primeiro assunto. Até concluir o primeiro, a tela
-     Hoje mostra um caminho só: explicação simples → teoria → questões. */
-  var MODO_PRIMEIRO = false;
+     Quem chega via 8 verbos, a roda e só lá embaixo o caminho; aluna com a aula
+     pronta saía sem abrir nada (21/12/2026). Até concluir o primeiro assunto, a
+     tela Hoje começa por um botão só: ler → questões → próxima aula. */
+  var MODO_PRIMEIRO = false, GUIA_FALHOU = false;
   function aplicarModoPrimeiro(d){
-    var visto = false;
-    try { visto = localStorage.getItem('persisteia_8verbos') === '1'; } catch(e){}
     var concluidos = d && d.resumo ? Number(d.resumo.concluidos) || 0 : 1;
-    MODO_PRIMEIRO = concluidos === 0 && !visto;
+    MODO_PRIMEIRO = concluidos === 0;
     $('scr-hoje').classList.toggle('primeiro', MODO_PRIMEIRO);
-    if(MODO_PRIMEIRO){
-      tg('t-simples', true);
-      if(FEITOS.ler) passoGuia(2);
-      if(FEITOS.raciocinar) passoGuia(3);
-    }
+    pintarGuia();
   }
-  function passoGuia(n){
-    var li = $('gp' + n); if(li) li.classList.add('feito');
-    if(n > 1) passoGuia(n - 1);
+  function guiaPasso(){ return !FEITOS.ler ? 1 : (!FEITOS.raciocinar ? 2 : 3); }
+  function pintarGuia(){
+    var b = $('guiaBtn'); if(!b) return;
+    var it = itemAtivo(), n = guiaPasso(), pronta = !!(CONT && CONT.resumo);
+    if(it) $('guiaTit').textContent = it.topico;
+    $('gp1').classList.toggle('feito', !!FEITOS.ler);
+    $('gp2').classList.toggle('feito', !!FEITOS.raciocinar);
+    [1, 2, 3].forEach(function(k){ $('gp' + k).classList.toggle('agora', k === n); });
+    b.disabled = !pronta && !GUIA_FALHOU;
+    b.textContent = GUIA_FALHOU ? 'Tentar abrir a aula de novo'
+      : (!pronta ? 'Preparando a sua aula…'
+      : (n === 1 ? 'Começar pela leitura' : (n === 2 ? 'Responder às questões' : 'Ir para a próxima aula')));
   }
-  function mostrarTodosVerbos(){
-    try { localStorage.setItem('persisteia_8verbos', '1'); } catch(e){}
-    MODO_PRIMEIRO = false;
-    $('scr-hoje').classList.remove('primeiro');
-    evento('viu_8_verbos');
+  function guiaSeguir(){
+    if(GUIA_FALHOU){ GUIA_FALHOU = false; pintarGuia(); enterLoading(); carregarReal(); return; }
+    var n = guiaPasso();
+    evento('guia_passo', null, { passo: n }, 'em_andamento');
+    if(n === 1) focoVerbo('ler');
+    else if(n === 2) focoVerbo('raciocinar');
+    else concluirOuSeguir();
   }
 
   /* ---------- LIMPE ---------- */
@@ -8384,7 +8444,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var set = {}; (diasAtivos || []).forEach(function(d){ set[d] = 1; });
     var html = '', hoje = new Date();
     for(var i = 59; i >= 0; i--){
-      var d = new Date(hoje.getTime() - i*86400000).toISOString().slice(0,10);
+      var d = hojeDia(hoje.getTime() - i*86400000);
       html += '<i class="' + (set[d] ? 'l3' : '') + '" title="' + d + '"></i>';
     }
     $('heat').innerHTML = html;
@@ -10219,7 +10279,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var itens = (PLANO_ITENS && PLANO_ITENS.length) ? PLANO_ITENS : ((REAL && REAL.itens) || []);
 
     var DIA = ['dom','seg','ter','qua','qui','sex','sáb'];
-    var hojeISO = new Date().toISOString().slice(0,10);
+    var hojeISO = hojeDia();
 
     $('diaLeg').innerHTML = VERBOS_ORDEM.map(function(v){
       return '<span><i style="background:' + COR_VERBO[v] + '"></i>' + v + '</span>';
@@ -10623,7 +10683,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var i = dias.indexOf(it.data);
     if(i < 0){
       // o assunto ativo não está num dia do cronograma: parte do dia de hoje
-      var hoje = new Date().toISOString().slice(0,10);
+      var hoje = hojeDia();
       i = dias.findIndex(function(d){ return d >= hoje; });
       if(i < 0) i = dias.length - 1;
     }
@@ -10739,6 +10799,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function desmarcarVerbo(v){
     if(!v || !FEITOS[v]) return;
     delete FEITOS[v];
+    pintarGuia();
     document.querySelectorAll('.ringlbl .chip').forEach(function(c){ if(norm(c.dataset.v || c.textContent) === norm(v)) c.classList.remove('done'); });
     var sb = $('sb' + v.charAt(0).toUpperCase() + v.slice(1));
     if(sb){ sb.className = 'stbadge wait num'; sb.textContent = 'a fazer'; }
@@ -10830,7 +10891,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function registrarAberta(it){
     if(!it || !it.cron_id || !TOKEN) return;
-    var k = 'persis_aberta_' + it.cron_id, hoje = new Date().toISOString().slice(0, 10);
+    var k = 'persis_aberta_' + it.cron_id, hoje = hojeDia();
     try { if(localStorage.getItem(k) === hoje) return; localStorage.setItem(k, hoje); } catch(e){}
     evento('abriu_aula', null, { cron_id: it.cron_id }, 'em_andamento');
   }
@@ -11131,8 +11192,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     'Você está construindo uma vida inteira dentro de um dia comum.',
     'Persistir é uma escolha diária — e você já fez a de hoje ao abrir isto aqui.'
   ];
+  // O dia do estudo vira à meia-noite de Manaus, igual ao servidor (hojeLocal em api/_lib.js).
+  // Em UTC, às 20h o plano já pulava para amanhã.
+  function hojeDia(ms){ return new Date((ms || Date.now()) - 4 * 3600000).toISOString().slice(0, 10); }
   function fraseDoDia(iso){
-    var base = String(iso || new Date().toISOString().slice(0,10));
+    var base = String(iso || hojeDia());
     var soma = 0;
     for(var i = 0; i < base.length; i++) soma = (soma * 33 + base.charCodeAt(i)) % 1000003;
     return FRASES[soma % FRASES.length];
@@ -11183,7 +11247,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           if(!c) return;
           if(c.precisa_texto){ mostrarNormaLocal(it); REFAZER = false; return; }
           if(c && c.resumo){
-            CONT = c; CONT_DONO = cracha;
+            CONT = c; CONT_DONO = cracha; GUIA_FALHOU = false; pintarGuia();
             aplicarConteudoReal(c);
             mostrarAlertasAula(c);
             notaDaNorma(c);
@@ -11192,11 +11256,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
             if(refazendo){ if(c.parcial){ buscarRestante(it); teoriaChegou(cracha, false); } }   // sem isso o "refazer" nunca juntava os blocos nem conferia
             else teoriaChegou(cracha, !c.parcial);
           }
-          else { $('lerIntro').textContent = 'Não consegui gerar o conteúdo agora. Recarregue a página em alguns instantes.'; }
+          else { GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Não consegui gerar o conteúdo agora. Recarregue a página em alguns instantes.'; }
         })
         .catch(function(){
           if(minha !== CARGA) return;
-          REFAZER = false; $('lerIntro').textContent = 'Falha ao gerar o conteúdo — tente recarregar.';
+          REFAZER = false; GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Falha ao gerar o conteúdo — tente recarregar.';
         });
     }).catch(function(){});
     apiFetch(evoUrl()).then(function(r){ return r.json(); })
@@ -11994,7 +12058,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!it || it.status === 'concluido' || (it.cron_id in SEGUIR)) return;
     SEGUIR[it.cron_id] = null;     // trava: um pedido só
     concluirNoServidor(it).then(function(prox){
-      passoGuia(3);
       evento('assunto_concluido_auto', null, { nota: notaSessao() });
       var nt = notaSessao();
       if(nt != null && nt < 0.7){
@@ -12013,8 +12076,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     chips.forEach(function(c){
       if(norm(c.dataset.v || c.textContent) === norm(v)) { c.classList.remove('now'); c.classList.add('done'); }
     });
-    if(v === 'ler') passoGuia(2);
-    if(v === 'raciocinar') passoGuia(3);
+    pintarGuia();
     autoConcluir();
     var sb = $('sb' + v.charAt(0).toUpperCase() + v.slice(1));
     if(sb){ sb.className = 'stbadge auto num'; sb.textContent = '✓ concluído'; }
@@ -12092,7 +12154,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if($('hnFrase')) $('hnFrase').textContent = fraseDoDia(it.data);
 
     // barra do dia: data por extenso, situação e setas de navegação
-    var hojeISO = new Date().toISOString().slice(0,10);
+    var hojeISO = hojeDia();
     var MESX = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
     var DIAX = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
     if(it.data && $('hnData')){
@@ -12571,7 +12633,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function aplicarPlanoReal(d){
     var itens = d.itens || [];
-    var hojeISO = new Date().toISOString().slice(0,10);
+    var hojeISO = hojeDia();
     var dd = diasAte(d.data_prova);
     $('planoTit').textContent = d.edital || 'Seu plano';
     $('planoCount').textContent = (dd === null) ? 'estudo contínuo' : (dd < 0 ? 'data da prova passou' : 'prova em ' + dd + ' dias');
@@ -12697,7 +12759,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function htmlPorDia(itens){
     var DIAS = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
-    var hojeISO = new Date().toISOString().slice(0,10);
+    var hojeISO = hojeDia();
     var porDia = {}, ordem = [];
     itens.slice().sort(function(a,b){ return String(a.data).localeCompare(String(b.data)); })
       .forEach(function(x){
@@ -12763,7 +12825,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function mudarSemana(passo, irHoje){
     SEM_OFF = irHoje ? 0 : SEM_OFF + passo;
     renderSemana();
-    if(irHoje) verDia(new Date().toISOString().slice(0,10));
+    if(irHoje) verDia(hojeDia());
   }
   function offsetSemana(iso){
     var a = segundaDe(new Date()), b = segundaDe(new Date(iso + 'T12:00:00'));
@@ -12771,7 +12833,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function renderSemana(semEscolher){
     var itens = PLANO_ITENS || [];
-    var hojeISO = new Date().toISOString().slice(0,10);
+    var hojeISO = hojeDia();
     var seg = segundaDe(new Date());
     seg = new Date(seg.getTime() + SEM_OFF * 7 * 86400000);
     var DIA = ['seg','ter','qua','qui','sex','sáb','dom'];
@@ -13009,6 +13071,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   });
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=8" defer></script>
+<script src="/js/programas.js?v=1" defer></script>
+<script src="/js/cartoes.js?v=9" defer></script>
 <script src="/js/leitura.js?v=6" defer></script>
 <script src="/rastreio.js?v=1" defer></script>

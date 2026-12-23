@@ -10,7 +10,7 @@ const INTERVALOS = [1, 7, 30, 60];
 const META = 0.7;          // questões da aula (6 a 14): 70%
 const META_REVISAO = 0.65; // revisão (3 por assunto): 2 de 3 já é firme
 
-function hojeISO() { return new Date().toISOString().slice(0, 10); }
+const hojeISO = require('./_lib').hojeLocal;
 function maisDias(n) {
   const d = new Date(hojeISO() + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);

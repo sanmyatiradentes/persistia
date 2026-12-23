@@ -358,7 +358,7 @@
       }
       // Revisão antes do assunto novo só na 1ª abertura do dia; no "Continuar" a aluna
       // cai direto na aula e a revisão fica no fim (menos toques, 13/12/2026).
-      var diaHoje = new Date().toISOString().slice(0, 10);
+      var diaHoje = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);   // meia-noite de Manaus
       var rv = cardRevisao(), revDepois = false;
       if (rv && ler('persis_rev_dia', '') === diaHoje) revDepois = true;
       else if (rv) { cards.push(rv); gravar('persis_rev_dia', diaHoje); }

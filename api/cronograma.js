@@ -2,20 +2,20 @@
 // POST {gerar:true}        → (re)gera o cronograma a partir do último edital + config
 // POST {concluir: id}      → marca um item como concluído
 // GET                      → {hoje, proximos, resumo}
-const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo } = require('./_lib');
+const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, hojeLocal } = require('./_lib');
 const { agendarRevisao } = require('./_revisao');
 
-function hojeISO() { return new Date().toISOString().slice(0, 10); }
+const hojeISO = hojeLocal;
 
 function proximasDatas(qtd, diasSemana) {
   // diasSemana: 5 (seg–sex), 6 (seg–sáb), 7 (todos)
   const datas = [];
-  const d = new Date();
+  const d = new Date(hojeISO() + 'T12:00:00Z');
   while (datas.length < qtd) {
-    const dow = d.getDay(); // 0 = domingo, 6 = sábado
+    const dow = d.getUTCDay(); // 0 = domingo, 6 = sábado
     const ok = diasSemana >= 7 || (diasSemana === 6 && dow !== 0) || (diasSemana <= 5 && dow !== 0 && dow !== 6);
     if (ok) datas.push(d.toISOString().slice(0, 10));
-    d.setDate(d.getDate() + 1);
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   return datas;
 }

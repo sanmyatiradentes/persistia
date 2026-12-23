@@ -236,6 +236,10 @@ async function marcarEditalAtivo(db, alunoId, editalId) {
 }
 
 function agora() { return new Date().toISOString(); }
+// O dia do estudo (AAAA-MM-DD) vira à meia-noite de Manaus. Em UTC virava às 20h:
+// quem estudava à noite via o plano de amanhã como "hoje".
+function diaLocal(quando) { return new Date(new Date(quando).getTime() - 4 * 3600000).toISOString().slice(0, 10); }
+function hojeLocal() { return diaLocal(Date.now()); }
 function emDias(n, base) {
   const d = base ? new Date(base) : new Date();
   d.setDate(d.getDate() + n);
@@ -673,4 +677,4 @@ async function chamarGemini(systemText, userText, jsonSchema, modelo, op) {
   return geminiComPaciencia(systemText, [{ text: userText }], jsonSchema, modelo, op);
 }
 
-module.exports = { getDb, ensureSchema, agora, emDias, id, hashSenha, alunoDoToken, cors, chamarGemini, chamarGeminiPartes, falhaIA, MODELO_PADRAO, MODELO_LEVE, acessoDoAluno, iniciarTeste, fimTesteLimite, ehAdmin, avisarGestora, TRIAL_DIAS, PRECO, pacotesAvulsos, pacotePorMeses, creditarAcesso, emailDeCompra, confirmarPendentes, dataBr, editalAtivo, marcarEditalAtivo };
+module.exports = { getDb, ensureSchema, agora, emDias, id, hashSenha, alunoDoToken, cors, chamarGemini, chamarGeminiPartes, falhaIA, MODELO_PADRAO, MODELO_LEVE, acessoDoAluno, iniciarTeste, fimTesteLimite, ehAdmin, avisarGestora, TRIAL_DIAS, PRECO, pacotesAvulsos, pacotePorMeses, creditarAcesso, emailDeCompra, confirmarPendentes, dataBr, editalAtivo, marcarEditalAtivo, hojeLocal, diaLocal };

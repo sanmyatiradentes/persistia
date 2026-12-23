@@ -9,7 +9,7 @@
 // POST {ativar: id}       → passa a estudar aquele edital (e adota a data de prova dele)
 // POST {apagar: id}       → remove o edital e tudo que é dele (pede confirmação no app)
 // POST {renomear: id, titulo}
-const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, marcarEditalAtivo } = require('./_lib');
+const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, marcarEditalAtivo, hojeLocal } = require('./_lib');
 
 function pct(feito, total) {
   return total > 0 ? Math.round((feito / total) * 100) : 0;
@@ -157,7 +157,7 @@ module.exports = async (req, res) => {
       };
     }
 
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeLocal();
     const lista = eds.rows.map(e => {
       const c = porId[e.id] || { discs: 0, tops: 0, horas: 0 };
       const p = planoPorId[e.id] || { sessoes: 0, feitas: 0, horas_plano: 0, horas_feitas: 0, dias: 0, termina_em: null };

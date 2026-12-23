@@ -8,7 +8,7 @@
 // Evento novo já vem com edital_id (api/evento.js). Evento antigo, sem marca, é atribuído
 // pelo assunto (o tópico pertence a um edital) e, se não der, pela data: vale o edital
 // cadastrado mais recentemente antes daquele evento.
-const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo } = require('./_lib');
+const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, hojeLocal, diaLocal } = require('./_lib');
 
 const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '').trim().toLowerCase();
 
@@ -82,7 +82,7 @@ module.exports = async (req, res) => {
 
     // ----- cumprimento do plano: previsto até hoje × concluído (13/12/2026) -----
     // por disciplina, por mês e por verbo (do edital mostrado) e por edital (todos)
-    const hojeISO = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);   // Manaus
+    const hojeISO = hojeLocal();
     const cr2 = await db.execute({
       sql: `SELECT c.status, c.data, c.parte, c.partes, d.nome AS disciplina, d.edital_id, t.nome AS topico FROM cronograma c
             JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
@@ -132,7 +132,7 @@ module.exports = async (req, res) => {
     });
     const eventos = [], diasGeral = [];
     for (const r of evs.rows) {
-      const diaG = String(r.criado_em).slice(0, 10);
+      const diaG = diaLocal(r.criado_em);
       if (!diasGeral.includes(diaG)) diasGeral.push(diaG);
       let d = {}; try { d = JSON.parse(r.detalhe || '{}') || {}; } catch (_) {}
       const a = String(r.assunto || ''), corte = a.lastIndexOf(' — ');
@@ -180,14 +180,14 @@ module.exports = async (req, res) => {
 
     // ----- constância (dias com estudo neste edital) -----
     const diasSet = [];
-    for (const e of eventos) { const dia = e.criado_em.slice(0, 10); if (diasSet[diasSet.length - 1] !== dia && !diasSet.includes(dia)) diasSet.push(dia); }
+    for (const e of eventos) { const dia = diaLocal(e.criado_em); if (diasSet[diasSet.length - 1] !== dia && !diasSet.includes(dia)) diasSet.push(dia); }
     const diasAtivos = diasSet.sort().reverse().slice(0, 60);
     const seguidos = lista => {
       let n = 0;
       const hoje = new Date();
       for (let i = 0; i < lista.length; i++) {
-        const esperado = new Date(hoje.getTime() - n * 86400000).toISOString().slice(0, 10);
-        const anterior = new Date(hoje.getTime() - (n + 1) * 86400000).toISOString().slice(0, 10);
+        const esperado = diaLocal(hoje.getTime() - n * 86400000);
+        const anterior = diaLocal(hoje.getTime() - (n + 1) * 86400000);
         if (lista[i] === esperado || (n === 0 && lista[i] === anterior)) n++;
         else break;
       }
@@ -221,7 +221,7 @@ module.exports = async (req, res) => {
     const mapaDia = {};
     for (const e of eventos) {
       if (e.criado_em < desde) continue;
-      const dia = e.criado_em.slice(0, 10);
+      const dia = diaLocal(e.criado_em);
       const d = mapaDia[dia] || (mapaDia[dia] = { dia, eventos: 0, verbos: {}, questoes: 0, certas: 0, sessoes: 0 });
       d.eventos++;
       if (e.verbo) d.verbos[e.verbo] = (d.verbos[e.verbo] || 0) + 1;
@@ -230,7 +230,7 @@ module.exports = async (req, res) => {
     }
     const porDia = [];
     for (let i = 29; i >= 0; i--) {
-      const iso = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      const iso = diaLocal(Date.now() - i * 86400000);
       const d = mapaDia[iso];
       porDia.push({
         dia: iso,
