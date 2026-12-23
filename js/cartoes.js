@@ -234,8 +234,10 @@
     var id = b.dataset.pcTarefa, acao = b.dataset.pcAcao;
     // a Leitura troca os cartões na mesma janela (fechar e reabrir faria o "voltar" fechar a nova)
     if (acao === 'leitura' && g('abrirLeituraCartoes')) { abrirLeituraCartoes(); return; }
-    fechar();
-    setTimeout(function () {
+    // O "voltar" dos cartões chega depois, em tempo que varia: se a tela nova abrisse antes, ele a fechava.
+    var volta = !!(history.state && history.state.cartoes), foi = false;
+    var abrirTela = function () {
+      if (foi) return; foi = true;
       if (id) { if (g('tg')) tg(id, true); var el = $(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       else if (acao === 'leitor' && g('openLeitor')) openLeitor();
       else if (acao === 'cine' && g('abrirCine')) abrirCine();
@@ -243,7 +245,10 @@
       else if (acao === 'cartoes' && g('irRevisar')) irRevisar();
       else if (acao === 'caderno' && g('abrirCaderno')) abrirCaderno();
       else if (acao === 'lembretes') abrirLembretes();
-    }, 60);
+    };
+    if (volta) window.addEventListener('popstate', function () { setTimeout(abrirTela, 30); }, { once: true });
+    fechar();
+    setTimeout(abrirTela, volta ? 700 : 60);
   });
 
   function cardRevisao() {

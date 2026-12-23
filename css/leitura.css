@@ -132,3 +132,11 @@
 .ld-pontos span{width:9px; height:9px; border-radius:99px; background:color-mix(in srgb, var(--pc) 35%, var(--card)); cursor:pointer; transition:width .2s}
 .ld-pontos span.on{width:26px; background:var(--pc)}
 .ld-pontos small{font-size:.72rem; color:var(--muted); margin-left:6px}
+
+/* 22/12/2026: no computador os três cartões cabem lado a lado, inteiros; arrastar fica só no celular e no tablet */
+@media(min-width:900px){
+  .ld-grade.ld-carrossel{display:grid !important; grid-template-columns:none !important; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:start; overflow:visible}
+  .ld-carrossel > .ld-card{min-width:0; overflow-wrap:break-word}
+  .ld-carrossel .ld-botoes{flex-wrap:wrap}
+  .ld-carrossel + .ld-pontos{display:none}
+}

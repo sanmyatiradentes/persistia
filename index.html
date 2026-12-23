@@ -134,7 +134,7 @@
 </head>
 <body>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap">
-<link rel="stylesheet" href="/css/leitura.css?v=6">
+<link rel="stylesheet" href="/css/leitura.css?v=7">
 <link rel="stylesheet" href="/css/cartoes.css?v=4">
 <style>
   :root{
@@ -1913,9 +1913,10 @@
   #sgEnviar{flex-basis:100%; margin:8px 0 0 !important; padding:11px}
   .sg-topo{position:relative}
   .sg-topo b{position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; border-radius:8px; background:#E2553D; color:#fff; font:700 .62rem/16px "Albert Sans",sans-serif; padding:0 4px}
-  .anel-dia{display:flex; align-items:center; gap:16px; margin:14px 0 4px; padding:12px 14px; border-radius:16px; background:color-mix(in srgb, var(--accent) 6%, var(--card)); border:1px solid var(--line)}
+  .anel-dia{display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:14px 16px; margin:14px 0 4px; padding:12px 14px; border-radius:16px; background:color-mix(in srgb, var(--accent) 6%, var(--card)); border:1px solid var(--line)}
   .anel-svg{flex:none}
-  .anel-leg{display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:.8rem; color:var(--muted); flex:1}
+  /* sem largura para os 8 nomes ao lado do anel, a legenda desce inteira para baixo dele */
+  .anel-leg{display:grid; grid-template-columns:repeat(2,auto); justify-content:space-evenly; gap:8px 14px; font-size:.8rem; color:var(--muted); flex:1 1 210px; min-width:0}
   .anel-leg span{display:flex; align-items:center; gap:6px}
   .anel-leg i{width:10px; height:10px; border-radius:50%; flex:none; border:2px solid var(--lc); background:transparent}
   .anel-leg span.f{color:var(--ink); font-weight:700}
@@ -1963,6 +1964,20 @@
   .recentes .rl::-webkit-scrollbar{display:none}
   .recentes button{flex:none; max-width:230px; text-align:left; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:9px 12px; font:inherit; font-size:.8rem; line-height:1.3; cursor:pointer}
   .recentes button small{display:block; color:var(--muted); font-size:.7rem; margin-top:2px}
+  /* no computador o título da aula fica no alto e "Voltar a uma aula" logo abaixo dele, ao lado dos verbos */
+  @media(min-width:900px){
+    #scr-hoje:not(.primeiro){grid-template-rows:auto auto auto auto 1fr}
+    #scr-hoje:not(.primeiro) > .ringwrap{grid-row:2 / span 4}
+    #scr-hoje:not(.primeiro) > .hn-dia, #scr-hoje:not(.primeiro) > .hoje-nav, #scr-hoje:not(.primeiro) > #avisoReplano{grid-column:1}
+    #scr-hoje:not(.primeiro) > .recentes{grid-column:1; grid-row:5; margin-top:12px}
+  }
+  /* 22/12/2026: com mouse não há como arrastar com o dedo — o que rolava para o lado quebra em linhas e aparece inteiro */
+  @media (hover:hover) and (pointer:fine){
+    .recentes .rl{display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); overflow:visible}
+    .recentes button:not(.achar){max-width:none; min-width:0; overflow-wrap:anywhere}
+    .revchips, .c-sug, .bib-chips, .ad-abas{flex-wrap:wrap; overflow-x:visible}
+  }
+  @media (hover:hover) and (pointer:fine) and (max-width:1179px){ .st-telas{flex-wrap:wrap; justify-content:center; overflow-x:visible} }
   .atalhos{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 14px}
   .atalho{display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; background:var(--card); color:var(--ink);
           border:1px solid var(--line); border-radius:18px; padding:12px; box-shadow:var(--shadow); cursor:pointer; font:inherit}
@@ -6311,7 +6326,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   function pararFala(){
-    try { window.speechSynthesis.cancel(); } catch(e){}
+    // cancelar sem nada tocando faz alguns aparelhos engolirem a fala seguinte
+    try { var ss = window.speechSynthesis; if(ss.speaking || ss.pending || ss.paused) ss.cancel(); } catch(e){}
     if(typeof limparKaraoke === 'function') limparKaraoke();
     FALA.tipo = null;
     ['btnOuvirSimples','btnOuvirTx'].forEach(function(b){
@@ -7001,12 +7017,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var sl = CINE.slides[CINE.i++];
     CINE.atual = sl;
     pintarSlide(sl);
-    var dur = Math.max(2600, Math.min(9000, String(sl.fala || '').length * 62)) / VEL;
+    var dur = Math.max(3200, Math.min(16000, String(sl.fala || '').length * 62)) / VEL;
     // A narração do vídeo é a voz do aparelho, escrita para os slides — nada a
     // ver com o podcast, que é uma conversa e ficava fora de sincronia.
-    var narrou = false, idx = CINE.i;
+    var narrou = false, idx = CINE.i, vez = CINE.vez = (CINE.vez || 0) + 1, t0 = Date.now();
     // avança uma vez só por slide (fala que termina + relógio de segurança)
     var seguir = function(ms){
+      if(vez !== CINE.vez) return;   // aviso atrasado da fala de um slide anterior
       clearTimeout(CINE.timer);
       CINE.timer = setTimeout(function(){ if(CINE.tocando && CINE.i === idx) proximoSlide(); }, ms);
     };
@@ -7015,8 +7032,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         var u = new SpeechSynthesisUtterance(sl.fala);
         u.lang = 'pt-BR'; u.rate = 1.03 * VEL;
         var vs = vozesPt(); if(vs[0]) u.voice = vs[0];
-        u.onend = function(){ seguir(150); };
-        u.onerror = function(){ seguir(800); };
+        // Há aparelho que diz "terminei" na hora, sem ter falado: o vídeo inteiro passava em
+        // 2 segundos (22/12/2026). Sem voz, o slide fica na tela o tempo de ser lido.
+        var fimDaFala = function(){
+          var passou = Date.now() - t0;
+          if(passou >= dur * 0.35){ seguir(150); return; }
+          if(vez === CINE.vez && CINE.tocando) $('cineMsg').textContent = 'A voz deste aparelho não respondeu. O vídeo segue no tempo de leitura; confira se o volume está ligado.';
+          seguir(dur - passou);
+        };
+        u.onend = fimDaFala;
+        u.onerror = fimDaFala;
+        CINE.fala = u;   // sem esta referência o Chrome descarta a fala no meio
         window.speechSynthesis.speak(u);
         narrou = true;
         // o iPhone às vezes não avisa que a fala terminou: o vídeo não pode parar no slide
@@ -12983,6 +13009,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   });
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=7" defer></script>
+<script src="/js/cartoes.js?v=8" defer></script>
 <script src="/js/leitura.js?v=6" defer></script>
 <script src="/rastreio.js?v=1" defer></script>
