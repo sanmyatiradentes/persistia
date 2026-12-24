@@ -563,7 +563,9 @@
       if (alvo) abrirDestino(alvo);
       // pelo ícone do app (nunca no site pelo navegador): abre o estudo uma vez por dia
       else if (modoApp && ler('persis_estudo_aberto', '') !== hojeChave()) {
-        quandoPronto(function () { gravar('persis_estudo_aberto', hojeChave()); if (!document.querySelector('.modal.open, #leitor.open, #chat.open')) abrirEstudoCartoes('tudo'); });
+        quandoPronto(function () {
+          if ($('scr-hoje').classList.contains('primeiro')) return;   // primeira aula: quem conduz é o "Comece aqui"
+          gravar('persis_estudo_aberto', hojeChave()); if (!document.querySelector('.modal.open, #leitor.open, #chat.open')) abrirEstudoCartoes('tudo'); });
       }
     });
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (ev) { if (ev.data && ev.data.abrir) abrirDestino(ev.data.abrir); });
