@@ -50,8 +50,13 @@ function titulo(t) {
 
 // Índice leve do catálogo: só os metadados, sem carregar os pacotes inteiros.
 // Quando o mesmo assunto existe em vários editais, fica a versão mais completa.
-async function catalogo() {
-  const db = getDb();
+// A lista fica 30 min na memória do servidor: os robôs de busca abrem uma página
+// atrás da outra e cada uma relia o catálogo todo. O que a gestora tira do ar é
+// conferido sempre.
+const VALIDADE_LISTA = 30 * 60000;
+let lista = null, listaEm = 0;
+async function linhasDoCatalogo(db) {
+  if (lista && Date.now() - listaEm < VALIDADE_LISTA) return lista;
   const r = await db.execute(`
     SELECT c.topico_id, c.criado_em, e.titulo AS edital, n.modo AS modo_norma,
            COALESCE(json_extract(c.json, '$.topico'), t.nome) AS topico,
@@ -68,10 +73,17 @@ async function catalogo() {
       LEFT JOIN editais e ON e.id = d.edital_id
       LEFT JOIN normas_locais n ON n.topico_id = t.id
      WHERE c.topico_id NOT LIKE '%::%'`);
+  lista = r.rows; listaEm = Date.now();
+  return lista;
+}
+
+async function catalogo() {
+  const db = getDb();
+  const linhas = await linhasDoCatalogo(db);
   const ocultas = new Set((await db.execute('SELECT slug FROM paginas_ocultas')).rows.map(x => x.slug));
 
   const porSlug = new Map();
-  for (const x of r.rows) {
+  for (const x of linhas) {
     if (!x.topico || Number(x.incompleto) === 1 || (Number(x.tam) || 0) < MIN_RESUMO) continue;
     // norma local nunca vai para página pública: pode ter sido escrita de memória
     if (normaLocal({ topico: x.topico, disciplina: x.disciplina, edital: x.edital })) continue;

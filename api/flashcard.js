@@ -29,7 +29,7 @@ module.exports = async (req, res) => {
         const r = await db.execute({
           sql: `SELECT f.id, f.frente, f.verso, f.origem, f.proxima_revisao, t.nome AS topico, d.nome AS disciplina
                 FROM flashcards f
-                LEFT JOIN topicos t ON ('topico:' || t.id) = f.origem
+                LEFT JOIN topicos t ON t.id = CASE WHEN f.origem LIKE 'topico:%' THEN substr(f.origem, 8) END
                 LEFT JOIN disciplinas d ON d.id = t.disciplina_id
                 WHERE f.aluno_id = ? ORDER BY f.proxima_revisao LIMIT 500`,
           args: [aluno.id]

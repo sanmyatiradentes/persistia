@@ -184,12 +184,21 @@ const MIGRACOES = [
   'ALTER TABLE topicos ADD COLUMN incidencia REAL',
   'ALTER TABLE disciplinas ADD COLUMN questoes INTEGER',
   // 'prioridade' (o que mais cai primeiro) ou 'edital' (na ordem do documento)
-  'ALTER TABLE config ADD COLUMN ordem_estudo TEXT',
-  // cronogramas antigos ficam ligados ao edital deles (roda uma vez só, na prática)
-  `UPDATE cronograma SET edital_id = (
-     SELECT d.edital_id FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id
-     WHERE t.id = cronograma.topico_id
-   ) WHERE edital_id IS NULL`
+  'ALTER TABLE config ADD COLUMN ordem_estudo TEXT'
+  // A ligação dos cronogramas antigos ao edital saiu daqui em 24/12/2026: já não havia
+  // nenhum sem edital, e ela lia o cronograma inteiro toda vez que o servidor acordava.
+];
+
+// Sem índice, cada consulta por aluno lê a tabela inteira, e o Turso conta cada linha
+// lida (só o Painel lia 3,5 milhões por abertura). O limite é dividido com os outros sites.
+const INDICES = [
+  'CREATE INDEX IF NOT EXISTS idx_eventos_aluno_tipo ON eventos (aluno_id, tipo, criado_em)',
+  'CREATE INDEX IF NOT EXISTS idx_eventos_aluno_data ON eventos (aluno_id, criado_em)',
+  'CREATE INDEX IF NOT EXISTS idx_cronograma_aluno ON cronograma (aluno_id, edital_id, ordem)',
+  'CREATE INDEX IF NOT EXISTS idx_topicos_disciplina ON topicos (disciplina_id)',
+  'CREATE INDEX IF NOT EXISTS idx_disciplinas_edital ON disciplinas (edital_id)',
+  'CREATE INDEX IF NOT EXISTS idx_editais_aluno ON editais (aluno_id, criado_em)',
+  'CREATE INDEX IF NOT EXISTS idx_flashcards_aluno ON flashcards (aluno_id, proxima_revisao)'
 ];
 
 async function ensureSchema() {
@@ -197,6 +206,8 @@ async function ensureSchema() {
   const d = getDb();
   for (const sql of DDL) await d.execute(sql);
   for (const sql of MIGRACOES) { try { await d.execute(sql); } catch (_) { /* já existe */ } }
+  // índice só acelera: se falhar, o site segue funcionando
+  try { await d.batch(INDICES, 'write'); } catch (e) { console.warn('índices', String(e).slice(0, 200)); }
   schemaOk = true;
 }
 
