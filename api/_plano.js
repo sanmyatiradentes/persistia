@@ -127,8 +127,8 @@ function cobertura(itens, { dataProva, hoje, horasDia, diasSemana }) {
   const nFora = total - dentro;
   return {
     tem_prova: true, sessoes: total, dentro, fora: nFora, assuntos_fora: fora.length,
-    // arredonda para baixo: "100%" só quando tudo cabe
-    percentual: total ? Math.floor((dentro / total) * 100) : 0,
+    // em horas, como a frase da tela; arredonda para baixo: "100%" só quando tudo cabe
+    percentual: !nFora ? (total ? 100 : 0) : Math.min(99, Math.floor((horasDentro / (horasTotais || 1)) * 100)),
     horas_dentro: h1(horasDentro), horas_totais: horasTotais, horas_fora: h1(Math.max(0, horasTotais - horasDentro)),
     horas_dia: horasDia,
     horas_dia_que_cabe: nFora ? horasQueCabem(pend, { hoje, dataProva, diasSemana, horasDia, ocupado }) : null,
