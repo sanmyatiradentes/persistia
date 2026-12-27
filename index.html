@@ -383,6 +383,10 @@
   .mm-comparar summary{cursor:pointer; font-weight:700; color:var(--accent); font-size:.88rem; padding:8px 0}
   .q-enun{white-space:pre-line; font-size:.9rem; background:var(--card2); border-radius:12px; padding:12px; margin-bottom:12px}
   .espera{border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin:0 0 14px; font-size:.84rem; line-height:1.5}
+  .espera.pronta{border-color:var(--accent)}
+  /* a mesma espera, à vista quando a pessoa rolou a tela, abriu o Leitor ou foi para outra aba */
+  .espera-pil{position:fixed; left:50%; transform:translateX(-50%); bottom:176px; z-index:95; pointer-events:none; white-space:nowrap;
+    background:var(--ink); color:var(--bg); border-radius:99px; padding:8px 14px; font-size:.78rem; font-weight:700; box-shadow:0 4px 18px rgba(0,0,0,.25)}
   .espera-b{height:8px; border-radius:99px; background:var(--line); overflow:hidden; margin:8px 0}
   .espera-b i{display:block; height:100%; background:var(--accent); transition:width .4s}
   .q-selo{display:inline-block; font-size:.68rem; font-weight:600; letter-spacing:0; text-transform:none; padding:2px 8px; border-radius:99px; background:var(--accent-soft, #e6f2ec); color:var(--accent); margin-left:6px; white-space:nowrap}
@@ -3559,6 +3563,7 @@
   </div>
 
   <!-- ================= LEITOR ================= -->
+  <div class="espera-pil" id="esperaPil" aria-hidden="true" style="display:none"></div>
   <div id="leitor" role="dialog" aria-label="Leitor de teoria">
     <div class="l-top">
       <button class="iconbtn" onclick="closeLeitor()" aria-label="Fechar leitor">←</button>
@@ -11313,14 +11318,36 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function esperaFim(){
     if(ESPERA_AULA) clearInterval(ESPERA_AULA.relogio);
     ESPERA_AULA = null;
-    if($('esperaAula')) $('esperaAula').style.display = 'none';
+    if($('esperaAula')){ $('esperaAula').style.display = 'none'; $('esperaAula').classList.remove('pronta'); }
+    if($('esperaPil')) $('esperaPil').style.display = 'none';
+  }
+  // Terminou: diz que ficou pronto (antes a barra só sumia, sem aviso). Some sozinho depois.
+  function esperaPronta(x, box){
+    if(!x.mostrou) return esperaFim();          // já estava pronto: abriu na hora, não há o que avisar
+    clearInterval(x.relogio);
+    var falhou = !CONT.conferido_em;
+    box.classList.add('pronta'); box.style.display = 'block';
+    box.innerHTML = falhou
+      ? '<b>Aula pronta · 80%</b><div class="muted" style="margin-top:4px">A conferência das questões não terminou. Você pode ler a aula agora e tentar a conferência de novo na parte das questões.</div>'
+      : '<b>✓ Assunto pronto · 100%</b><div class="espera-b"><i style="width:100%"></i></div><div class="muted">Aula, questões e cartões conferidos. Da próxima vez, abre na hora.</div>';
+    esperaPilula(box, falhou ? 'Aula pronta · questões sem conferência' : '✓ Assunto pronto · 100%');
+    x.relogio = setInterval(function(){ if(ESPERA_AULA === x) esperaFim(); else clearInterval(x.relogio); }, 12000);
+  }
+  function esperaPilula(box, texto){
+    var p = $('esperaPil'); if(!p) return;
+    var r = box.getBoundingClientRect();
+    var coberta = document.body.classList.contains('vjan-aberta') || $('leitor').classList.contains('open');
+    var vendo = !coberta && r.height > 0 && r.bottom > 20 && r.top < innerHeight - 90;
+    p.textContent = texto; p.style.display = vendo ? 'none' : 'block';
   }
   function esperaPintar(){
     var x = ESPERA_AULA, box = $('esperaAula'); if(!x || !box) return;
     var aula = !!CONT && CONT_DONO === x.cracha;
-    if((aula && (CONT.conferido_em || CONFERENCIA_FALHOU)) || (CONT_TOKEN && CONT_TOKEN !== x.cracha)) return esperaFim();
+    if(CONT_TOKEN && CONT_TOKEN !== x.cracha) return esperaFim();
+    if(aula && (CONT.conferido_em || CONFERENCIA_FALHOU)) return esperaPronta(x, box);
     var seg = Math.round((Date.now() - x.desde) / 1000);
-    if(seg < 3) return;                       // assunto que já estava pronto abre antes disso
+    if(seg < 2) return;                       // assunto que já estava pronto abre antes disso
+    x.mostrou = true;
     var p = (ESPERA && ESPERA.cracha === x.cracha) ? (ESPERA.completo ? { apoio: 1, midia: 1, pratica: 1 } : ESPERA.prontas) : {};
     var partes = [['Aula', aula], ['Macete e mapa', p.apoio], ['Podcast e música', p.midia], ['Questões e cartões', p.pratica], ['Conferência', false]];
     var pct = partes.filter(function(k){ return k[1]; }).length * 20;
@@ -11330,6 +11357,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       partes.map(function(k){ return (k[1] ? '✓ ' : '… ') + k[0]; }).join(' · ') +
       '<div class="muted" style="margin-top:4px">' + Math.floor(seg / 60) + ':' + ('0' + (seg % 60)).slice(-2) + ' · ' +
       (seg < 240 ? 'costuma levar de 1 a 4 minutos. Depois disso, abre na hora.' : 'está demorando mais que o normal. Você pode estudar outro assunto e voltar a este depois.') + '</div>';
+    esperaPilula(box, (aula ? 'Aula pronta, faltam partes' : 'Preparando o assunto') + ' · ' + pct + '%');
   }
 
   // Chamado quando a teoria chega. completo = o assunto veio inteiro do banco.

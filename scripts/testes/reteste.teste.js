@@ -62,5 +62,11 @@ const pacote = d => JSON.stringify({ conferido_em: '2026-12-20T00:00:00Z', gabar
     // os scripts da página continuam válidos
     for (const m of h.matchAll(/<script>([\s\S]*?)<\/script>/g)) new (require('vm').Script)(m[1]);
   });
+  await teste('tela: a espera da aula termina dizendo que ficou pronto, e aparece com o Leitor aberto', () => {
+    const h = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
+    assert.ok(/CONT\.conferido_em \|\| CONFERENCIA_FALHOU\)\) return esperaPronta\(/.test(h));
+    assert.ok(h.includes('Assunto pronto · 100%') && h.includes('A conferência das questões não terminou'));
+    assert.ok(/id="esperaPil"/.test(h) && /classList\.contains\('vjan-aberta'\) \|\| \$\('leitor'\)/.test(h));
+  });
   fim();
 })();
