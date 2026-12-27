@@ -11,7 +11,7 @@
 // POST {renomear: id, titulo}
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, marcarEditalAtivo, definirDataProva, dataValida, diasAte } = require('./_lib');
 const { semRepetidas } = require('./_plano');
-const { repetidos } = require('./_repetidos');
+const { repetidos, datasEmConflito } = require('./_repetidos');
 
 function pct(feito, total) {
   return total > 0 ? Math.round((feito / total) * 100) : 0;
@@ -151,6 +151,7 @@ module.exports = async (req, res) => {
     Object.values(planoPorId).forEach(p => { p.dias = p.datas.size; });
     // o mesmo edital cadastrado duas vezes: a cópia aparece marcada e não entra na soma
     const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null);
+    const outrasDatas = eds.rows.length > 1 ? await datasEmConflito(db, aluno.id) : {};
 
     const lista = eds.rows.map(e => {
       const c = porId[e.id] || { discs: 0, tops: 0, horas: 0 };
@@ -158,7 +159,7 @@ module.exports = async (req, res) => {
       return {
         id: e.id, titulo: e.titulo, banca: e.banca || null, cargo: e.cargo || null,
         data_prova: dataValida(e.data_prova), dias_para_prova: diasAte(e.data_prova),
-        repetido: !!copias[e.id],
+        repetido: !!copias[e.id], outras_datas: outrasDatas[e.id] || [],
         criado_em: e.criado_em,
         ativo: !!(ativo && ativo.id === e.id),
         n_disciplinas: c.discs, n_topicos: c.tops,

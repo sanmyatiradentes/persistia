@@ -1,6 +1,7 @@
 // GET: perfil + config do aluno logado (401 sem token — sinaliza que a API existe).
 // POST: salva config {data_prova, horas_dia, dias_semana}. Só muda o campo que vier no pedido.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, editalAtivo, definirDataProva, dataValida, diasAte } = require('./_lib');
+const { CARTAO_ESTUDADO } = require('./_revisao');
 const { limitarHoras, limitarDias, replanejar } = require('./_plano');
 
 module.exports = async (req, res) => {
@@ -15,7 +16,7 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       const ev = await db.execute({ sql: 'SELECT COUNT(*) AS n FROM eventos WHERE aluno_id = ?', args: [aluno.id] });
       const fc = await db.execute({
-        sql: "SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ?",
+        sql: `SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO}`,
         args: [aluno.id, agora()]
       });
       // o edital em estudo é o ATIVO, não simplesmente o último cadastrado:

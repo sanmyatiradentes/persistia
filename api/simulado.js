@@ -1,4 +1,5 @@
-// Simulado: prova cronometrada com as questões das aulas já escritas para o edital,
+// Simulado: prova cronometrada com as questões dos assuntos que a pessoa já CONCLUIU neste edital
+// (aula só preparada em segundo plano não entra),
 // proporcional ao peso de cada disciplina. As questões são inéditas, escritas pela IA.
 // GET ?info=1                      → quantas questões há disponíveis e os últimos simulados
 // GET ?n=20&formato=ce|me|misto    → monta a prova
@@ -28,7 +29,7 @@ async function acervo(db, alunoId, editalId, formato) {
           JOIN conteudos k ON k.topico_id IN (
             CASE WHEN COALESCE(c.partes, 1) > 1 THEN c.topico_id || ':' || c.parte || '/' || c.partes ELSE c.topico_id END,
             CASE WHEN COALESCE(c.partes, 1) > 1 THEN c.topico_id || ':' || c.parte || '/' || c.partes ELSE c.topico_id END || '::pratica')
-          WHERE c.aluno_id = ? AND c.edital_id = ?`,
+          WHERE c.aluno_id = ? AND c.edital_id = ? AND c.status = 'concluido'`,
     args: [alunoId, editalId]
   });
   const porDisc = {}, vistas = new Set();
@@ -43,7 +44,7 @@ async function acervo(db, alunoId, editalId, formato) {
         if (tipo === 'me' && !Array.isArray(q.alternativas)) continue;
         vistas.add(q.enunciado);
         const o = porDisc[x.disciplina] = porDisc[x.disciplina] || { peso: Number(x.peso) || 1, itens: [] };
-        o.itens.push({ tipo, enunciado: q.enunciado, alternativas: q.alternativas, correta: q.correta, gabarito: q.gabarito,
+        o.itens.push({ conferida: true, tipo, enunciado: q.enunciado, alternativas: q.alternativas, correta: q.correta, gabarito: q.gabarito,
           comentario: q.comentario, topico_id: x.topico_id, parte: x.parte || 1, partes: x.partes || 1, topico: x.topico, disciplina: x.disciplina });
       }
     };

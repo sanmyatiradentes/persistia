@@ -382,6 +382,10 @@
   .mm-passos li{margin-bottom:6px}
   .mm-comparar summary{cursor:pointer; font-weight:700; color:var(--accent); font-size:.88rem; padding:8px 0}
   .q-enun{white-space:pre-line; font-size:.9rem; background:var(--card2); border-radius:12px; padding:12px; margin-bottom:12px}
+  .espera{border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin:0 0 14px; font-size:.84rem; line-height:1.5}
+  .espera-b{height:8px; border-radius:99px; background:var(--line); overflow:hidden; margin:8px 0}
+  .espera-b i{display:block; height:100%; background:var(--accent); transition:width .4s}
+  .q-selo{display:inline-block; font-size:.68rem; font-weight:600; letter-spacing:0; text-transform:none; padding:2px 8px; border-radius:99px; background:var(--accent-soft, #e6f2ec); color:var(--accent); margin-left:6px; white-space:nowrap}
   .q-src{font-size:.7rem; color:var(--muted); letter-spacing:.05em; text-transform:uppercase; margin-bottom:6px}
   .q-btns{display:flex; gap:10px}
   .q-btns .btn{flex:1}
@@ -1197,6 +1201,7 @@
   .bed-it:first-child{border-top:0}
   .bed-it b{display:block; font-size:.86rem; line-height:1.35}
   .bed-meta{font-size:.72rem; color:var(--muted); margin-top:2px}
+  .bed-grupo{font-size:.76rem; font-weight:700; color:var(--ink); margin:14px 0 4px}
   .bed-sit{display:inline-block; font-size:.66rem; font-weight:600; padding:2px 7px; border-radius:99px; background:var(--accent-soft, #e6f2ec); color:var(--accent); margin-right:4px}
   .bed-sit.prev{background:var(--warm-soft); color:var(--warm)}
   .bed-sit.and{background:var(--line); color:var(--muted)}
@@ -2731,6 +2736,7 @@
       </div>
     </div>
 
+    <div class="espera" id="esperaAula" role="status" style="display:none"></div>
     <!-- PRIMEIRO ASSUNTO: a primeira coisa da tela, com um botão só (23/12/2026) -->
     <div class="card guia so-primeiro" id="guiaPrimeiro">
       <p class="eyebrow">Comece aqui</p>
@@ -3596,17 +3602,20 @@
     <div class="recap" id="recap">
       <div style="display:flex; align-items:flex-start; gap:12px">
         <div style="flex:1">
-          <h3>Antes de sair: 30 segundos de memória</h3>
-          <p class="muted" style="font-size:.8rem">Recuperar agora o que você acabou de ler multiplica a retenção.</p>
+          <h3 id="recapTit">Antes de sair: 30 segundos de memória</h3>
+          <p id="recapSub" class="muted" style="font-size:.8rem">Recuperar agora o que você acabou de ler multiplica a retenção.</p>
         </div>
         <button class="iconbtn" onclick="reallyClose()" aria-label="Fechar sem responder">✕</button>
       </div>
       <div id="recapQs"></div>
       <div class="recap-fim" id="recapFim">
         <b>Sessão registrada ✓</b> Suas <b class="num" id="rMarks">0</b> marcações viraram flashcards e entraram no <b>Meu Resumo</b> do assunto. Amanhã eu retomo exatamente de onde você parou.
-        <div style="margin-top:12px"><button class="btn small" onclick="reallyClose()">Concluir leitura</button></div>
+        <div style="margin-top:12px"><button class="btn small" onclick="reallyClose(true)">Concluir leitura</button></div>
       </div>
-      <button class="lg-alt" style="align-self:flex-start" onclick="reallyClose()">Sair sem responder</button>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px">
+        <button class="btn small" style="margin:0" onclick="reallyClose(true)">✓ Terminei a leitura</button>
+        <button class="lg-alt" onclick="reallyClose()">Ainda não terminei, só fechar</button>
+      </div>
     </div>
     <div class="l-bar">
       <div class="lmode" role="tablist" aria-label="Modo de leitura">
@@ -4821,6 +4830,7 @@
       return;
     }
     var hojeBed = hojeDia();
+    var grupoAntes = '';
     box.innerHTML = BED.itens.map(function(it, i){
       // inscrição com prazo vencido não aparece como aberta (o catálogo só é relido de tempos em tempos)
       if(it.situacao === 'inscricoes_abertas' && it.inscricoes_ate && it.inscricoes_ate < hojeBed) it = Object.assign({}, it, { situacao: 'em_andamento' });
@@ -4829,12 +4839,16 @@
       var meta = [it.banca, it.uf, it.vagas ? it.vagas + ' vagas' : '', (it.escolaridade || []).map(function(e){ return { fundamental: 'fundamental', medio: 'médio', tecnico: 'técnico', superior: 'superior' }[e] || e; }).join(', ')]
         .filter(Boolean).join(' · ');
       var cargos = (it.cargos || []).slice(0, 4).join(' · ') + ((it.cargos || []).length > 4 ? ' · +' + (it.cargos.length - 4) : '');
-      return '<div class="bed-it"><b>' + esc(it.orgao || it.titulo) + '</b>' +
+      // inscrição encerrada não se mistura com a que ainda dá tempo
+      var encerrada = it.situacao === 'em_andamento';
+      var grupo = encerrada ? 'Inscrições encerradas · servem para treinar' : it.situacao ? 'Ainda dá para se inscrever' : 'Confira a inscrição no site oficial';
+      var titGrupo = grupo !== grupoAntes ? '<p class="bed-grupo">' + grupo + '</p>' : ''; grupoAntes = grupo;
+      return titGrupo + '<div class="bed-it"><b>' + esc(it.orgao || it.titulo) + '</b>' +
         (it.orgao && it.titulo && it.orgao !== it.titulo ? '<div class="bed-meta">' + esc(it.titulo) + '</div>' : '') +
         '<div class="bed-meta">' + sit + esc(meta) + '</div>' +
         (cargos ? '<div class="bed-meta">' + esc(cargos) + '</div>' : '') +
         '<div class="bed-acoes">' +
-          (it.tem_pdf ? '<button class="btn small" style="margin:0" onclick="bedEstudar(' + i + ')">Estudar com este edital' + (it.prontos ? ' · pronto na hora' : '') + '</button>' : '') +
+          (it.tem_pdf ? '<button class="btn small" style="margin:0" onclick="bedEstudar(' + i + ')">' + (encerrada ? 'Treinar' : 'Estudar') + ' com este edital' + (it.prontos ? ' · pronto na hora' : '') + '</button>' : '') +
           '<a class="linkbtn" style="font-size:.76rem" href="' + esc(it.url) + '" target="_blank" rel="noopener">Ver no site oficial ↗</a>' +
           (!it.tem_pdf ? '<span class="muted" style="font-size:.7rem">baixe o edital lá e envie abaixo</span>' : '') +
         '</div></div>';
@@ -4942,7 +4956,7 @@
     $('fab').classList.add('show');
     $('scr-hoje').classList.add('active');
     drawRing(); drawWave(); vozCarregar();
-    $('lerIntro').textContent = 'A IA está escrevendo a aula deste assunto agora. Na primeira vez leva alguns segundos — depois ele abre na hora.';
+    $('lerIntro').textContent = 'A IA está escrevendo a aula deste assunto agora. Na primeira vez costuma levar de 1 a 4 minutos; depois, abre na hora.';
     evento('abriu_hoje');
 
     $('leiBox').innerHTML = '<span class="muted">Carregando o trecho para você completar de memória…</span>';
@@ -5614,6 +5628,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           '<div class="ed-meta">' + esc(prova) + (e.banca ? ' · ' + esc(e.banca) : '') + '</div>' +
           '<div class="ed-meta">' + esc(linha2) + '</div>' +
           (e.repetido ? '<div class="ed-meta">É o mesmo edital cadastrado de novo: não entra na soma das suas horas. Se não precisar dele, pode apagar.</div>' : '') +
+          ((e.outras_datas || []).length ? '<div class="ed-meta" style="color:var(--warm)">⚠ Este concurso parece estar cadastrado também com prova em ' + e.outras_datas.map(fmtData).join(' e ') + '. Confira a data no edital oficial e apague o cadastro com a data errada.</div>' : '') +
           '<div class="ed-barra"><i style="width:' + e.percentual + '%"></i></div>' +
           '<div class="ed-meta"><b>' + e.percentual + '%</b> · ' + esc(evolucao) + '</div>' +
           '<div class="ed-acoes">' +
@@ -9078,7 +9093,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('leitor').classList.add('open');
     setTimeout(function(){ dimensionarCanvas(); redesenhar(); }, 120);
     empilhar({ tela: telaAtual(), leitor: true }, '#leitor');
-    toast('Modo foco ligado — role para ler; eu marco seu avanço');
+    toast('Modo foco ligado — role para ler; ao fechar, você diz se terminou');
   }
   // PDF da aula aberta no Leitor (13/12/2026): texto de verdade (pesquisável), no celular abre o "Compartilhar/Salvar".
   function carregarJsPDF(){
@@ -9442,7 +9457,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function closeLeitor(){
     stopTp(); stopEco();
     var qs = (CONT && CONT.questoes) ? CONT.questoes.slice(0, 3) : [];
-    if(!recapShown && qs.length){
+    if(!recapShown && (qs.length || !FEITOS.ler)){
+      $('recapTit').textContent = qs.length ? 'Antes de sair: 30 segundos de memória' : 'Terminou a leitura?';
+      $('recapSub').style.display = qs.length ? '' : 'none';
       recapShown = true; rqDone = 0;
       $('rMarks').textContent = marks;
       $('recapFim').classList.remove('show');
@@ -9459,8 +9476,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
     reallyClose();
   }
-  function reallyClose(){
-    evento('leitura_teoria', 'ler', { marcacoes: marks }, 'concluido');
+  // Abrir e rolar não é ter lido: “Ler” só fica feito quando a pessoa diz que terminou.
+  function reallyClose(terminou){
+    evento('leitura_teoria', 'ler', { marcacoes: marks }, terminou === true ? 'concluido' : 'em_andamento');
     pararFala();
     if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto';
     stopTp(); stopEco();
@@ -11045,7 +11063,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function refazerConteudo(){
     REFAZER = true;
     CONT = null;
-    toast('Gerando este assunto de novo — leva alguns segundos…');
+    toast('Gerando este assunto de novo. Costuma levar de 1 a 4 minutos.');
     enterLoading();
     carregarReal();
   }
@@ -11094,7 +11112,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     RESP = {};
     CONT_TOKEN = '';      // blocos do assunto anterior param de valer
     Q_INICIO = 0;
-    $('lerIntro').textContent = 'A IA está escrevendo a aula deste assunto agora. Na primeira vez leva alguns segundos — depois ele abre na hora.';
+    $('lerIntro').textContent = 'A IA está escrevendo a aula deste assunto agora. Na primeira vez costuma levar de 1 a 4 minutos; depois, abre na hora.';
     if($('mnemBox')) $('mnemBox').innerHTML = '<p class="muted" style="font-size:.85rem">Montando o macete…</p>';
     if($('cineBox')) $('cineBox').innerHTML = '<p class="muted" style="font-size:.85rem">Desenhando as cenas do assunto…</p>';
     if($('simplesBox')) $('simplesBox').innerHTML = '<h3>Explicando como se você tivesse 12 anos</h3><p class="muted">Escrevendo a explicação simples…</p>';
@@ -11135,13 +11153,14 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     // errado. Com o crachá, a resposta fora de hora é descartada em silêncio.
     var cracha = String(it.cron_id || (it.topico_id + ':' + (it.parte || 1)));
     CONT_TOKEN = cracha;
-    var e = ESPERA = { cracha: cracha, it: it, guardados: {}, faltam: blocos.length + 1, completo: false };
+    var e = ESPERA = { cracha: cracha, it: it, guardados: {}, prontas: {}, faltam: blocos.length + 1, completo: false };
     blocos.forEach(function(b){
       apiFetch(urlConteudo(it, b))
         .then(function(r){ return r.json(); })
         .then(function(d){
           if(CONT_TOKEN !== cracha || e.completo) return;   // outro assunto, ou já veio tudo pronto
           if(!d || d.erro || d.precisa_texto) return;
+          e.prontas[b] = 1;
           if(CONT && CONT_DONO === cracha) juntarBloco(b, d);
           else e.guardados[b] = d;                          // a teoria ainda não chegou
         })
@@ -11178,6 +11197,35 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(k !== 'bloco' && k !== 'parcial') CONT[k] = d[k];
     });
     aplicarBloco(b, CONT);
+  }
+
+  /* ---------- espera da aula, com o que já ficou pronto ----------
+     A porcentagem é das partes prontas de verdade (cinco), não uma estimativa. */
+  var ESPERA_AULA = null;
+  function esperaIniciar(cracha){
+    esperaFim();
+    ESPERA_AULA = { cracha: cracha, desde: Date.now(), relogio: setInterval(esperaPintar, 1000) };
+  }
+  function esperaFim(){
+    if(ESPERA_AULA) clearInterval(ESPERA_AULA.relogio);
+    ESPERA_AULA = null;
+    if($('esperaAula')) $('esperaAula').style.display = 'none';
+  }
+  function esperaPintar(){
+    var x = ESPERA_AULA, box = $('esperaAula'); if(!x || !box) return;
+    var aula = !!CONT && CONT_DONO === x.cracha;
+    if((aula && (CONT.conferido_em || CONFERENCIA_FALHOU)) || (CONT_TOKEN && CONT_TOKEN !== x.cracha)) return esperaFim();
+    var seg = Math.round((Date.now() - x.desde) / 1000);
+    if(seg < 3) return;                       // assunto que já estava pronto abre antes disso
+    var p = (ESPERA && ESPERA.cracha === x.cracha) ? (ESPERA.completo ? { apoio: 1, midia: 1, pratica: 1 } : ESPERA.prontas) : {};
+    var partes = [['Aula', aula], ['Macete e mapa', p.apoio], ['Podcast e música', p.midia], ['Questões e cartões', p.pratica], ['Conferência', false]];
+    var pct = partes.filter(function(k){ return k[1]; }).length * 20;
+    box.style.display = 'block';
+    box.innerHTML = '<b>' + (aula ? 'A aula já pode ser lida. O resto está ficando pronto' : 'Preparando este assunto pela primeira vez') + ' · ' + pct + '%</b>' +
+      '<div class="espera-b"><i style="width:' + Math.max(pct, 4) + '%"></i></div>' +
+      partes.map(function(k){ return (k[1] ? '✓ ' : '… ') + k[0]; }).join(' · ') +
+      '<div class="muted" style="margin-top:4px">' + Math.floor(seg / 60) + ':' + ('0' + (seg % 60)).slice(-2) + ' · ' +
+      (seg < 240 ? 'costuma levar de 1 a 4 minutos. Depois disso, abre na hora.' : 'está demorando mais que o normal. Você pode estudar outro assunto e voltar a este depois.') + '</div>';
   }
 
   // Chamado quando a teoria chega. completo = o assunto veio inteiro do banco.
@@ -11377,14 +11425,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       ESPERA_DESDE = t0; SAIDA_AVISADA = false;
       var cracha = String(it.cron_id || (it.topico_id + ':' + (it.parte || 1)));
       ESPERA = null;
+      esperaIniciar(cracha);
       if(!refazendo) buscarRestante(it);
       apiFetch(urlConteudo(it, 'texto') + (REFAZER ? '&refazer=1' : ''))
         .then(function(r){ return r.json().then(function(c){ if(r.status === 402){ checar402({ s: 402, d: c }); return null; } return c; }); })
         .then(function(c){
           if(minha !== CARGA) return;           // a aluna já está em outro assunto
           REFAZER = false;
-          if(!c) return;
-          if(c.precisa_texto){ mostrarNormaLocal(it); REFAZER = false; return; }
+          if(!c){ esperaFim(); return; }
+          if(c.precisa_texto){ esperaFim(); mostrarNormaLocal(it); REFAZER = false; return; }
           if(c && c.resumo){
             CONT = c; CONT_DONO = cracha; GUIA_FALHOU = false; pintarGuia();
             aplicarConteudoReal(c);
@@ -11395,11 +11444,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
             if(refazendo){ if(c.parcial){ buscarRestante(it); teoriaChegou(cracha, false); } }   // sem isso o "refazer" nunca juntava os blocos nem conferia
             else teoriaChegou(cracha, !c.parcial);
           }
-          else { GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Não consegui gerar o conteúdo agora. Recarregue a página em alguns instantes.'; }
+          else { esperaFim(); GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Não consegui gerar o conteúdo agora. Recarregue a página em alguns instantes.'; }
         })
         .catch(function(){
           if(minha !== CARGA) return;
-          REFAZER = false; GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Falha ao gerar o conteúdo — tente recarregar.';
+          esperaFim(); REFAZER = false; GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Falha ao gerar o conteúdo — tente recarregar.';
         });
     }).catch(function(){});
     apiFetch(evoUrl()).then(function(r){ return r.json(); })
@@ -11883,6 +11932,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       REV = d; desenharRevisao();
     }).catch(function(){});
   }
+  // Só chega à tela questão que passou pela conferência; o selo diz isso a quem estuda.
+  var SELO_Q = '<span class="q-selo" title="Resolvida de novo sem ver o gabarito e, quando envolve lei, comparada com o texto oficial">✓ questão conferida</span>';
   function desenharRevisao(){
     var box = $('revHoje'); if(!box || !REV) return;
     var nq = (REV.questoes || []).length, fc = REV.fc_vencidos || 0, cad = (REV.caderno || {}).ativos || 0;
@@ -11932,7 +11983,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var h = '<div class="rv-prog"><i style="width:' + Math.round(RV.i / n * 100) + '%"></i></div>' +
       '<span class="rv-tag' + (q.origem === 'erro' ? ' erro' : '') + '">' + (q.origem === 'erro' ? 'do seu caderno de erros · ' : '') +
       esc(q.disciplina || '') + '</span>' +
-      '<p class="q-src" style="margin:0 0 6px">' + esc(q.topico || '') + (Number(q.partes) > 1 ? ' · parte ' + q.parte : '') + '</p>' +
+      '<p class="q-src" style="margin:0 0 6px">' + esc(q.topico || '') + (Number(q.partes) > 1 ? ' · parte ' + q.parte : '') + (q.conferida ? SELO_Q : '') + '</p>' +
       '<p class="q-enun">' + esc(q.enunciado) + '</p>';
     if(q.tipo === 'me'){
       h += '<div class="q-btns" style="flex-direction:column; gap:8px">' + (q.alternativas || []).map(function(alt, k){
@@ -12055,7 +12106,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(!d || d.erro) return;
       var n = d.disponiveis || 0;
       if(n < (d.minimo || 5)){
-        $('simBotoes').innerHTML = '<p class="muted" style="font-size:.8rem">O simulado usa as questões das aulas já abertas. Estude mais um assunto para liberar.</p>';
+        $('simBotoes').innerHTML = '<p class="muted" style="font-size:.8rem">O simulado só cobra assunto que você já concluiu, com questão conferida. ' + (n ? 'Por enquanto há ' + n + (n === 1 ? ' questão. ' : ' questões. ') : '') + 'Conclua mais um assunto para liberar.</p>';
       } else {
         $('simBotoes').innerHTML = [10, 20, 40].filter(function(k, i, l){ return k <= n || (i && l[i - 1] < n); }).map(function(k, i){
           var q = Math.min(k, n);
@@ -12094,7 +12145,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         var v = k === 0;
         return '<button class="sim-op' + (r === v ? ' sel' : '') + '" onclick="simResponder(' + v + ')">' + t + '</button>';
       }).join('');
-    $('simBody').innerHTML = '<span class="rv-tag">' + esc(q.disciplina || '') + '</span>' +
+    $('simBody').innerHTML = '<span class="rv-tag">' + esc(q.disciplina || '') + '</span>' + (q.conferida ? SELO_Q : '') +
       '<p class="q-enun">' + esc(q.enunciado) + '</p>' + ops +
       '<div class="sim-nav">' +
         '<button class="btn ghost small" ' + (SIM.i ? '' : 'disabled') + ' onclick="simIr(' + (SIM.i - 1) + ')">← Anterior</button>' +
@@ -12634,7 +12685,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       for(var q = 0; q < me.length; q++){
         if(q < Q_INICIO) continue;
         html += '<div class="rq" id="rq_' + q + '">' +
-          '<p class="q-src">Questão ' + (q + 1) + ' · múltipla escolha</p>' +
+          '<p class="q-src">Questão ' + (q + 1) + ' · múltipla escolha' + (CONT.conferido_em ? SELO_Q : '') + '</p>' +
           '<p class="q-enun">' + esc(me[q].enunciado) + '</p><div class="q-btns" style="flex-direction:column; gap:8px">';
         (me[q].alternativas || []).forEach(function(alt, k){
           html += '<button class="btn ghost small" style="text-align:left; justify-content:flex-start" onclick="ansME(' + q + ',' + k + ')">' +
@@ -12649,7 +12700,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       for(var i = 0; i < qz.length; i++){
         if(i < Q_INICIO) continue;
         html += '<div class="rq" id="rq_' + i + '">' +
-          '<p class="q-src">Questão ' + (i + 1) + ' · certo/errado</p>' +
+          '<p class="q-src">Questão ' + (i + 1) + ' · certo/errado' + (CONT.conferido_em ? SELO_Q : '') + '</p>' +
           '<p class="q-enun">' + esc(qz[i].enunciado) + '</p>' +
           '<div class="q-btns">' +
             '<button class="btn ghost small" onclick="ansReal(' + i + ',true)">Certo</button>' +

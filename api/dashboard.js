@@ -9,6 +9,7 @@
 // pelo assunto (o tópico pertence a um edital) e, se não der, pela data: vale o edital
 // cadastrado mais recentemente antes daquele evento.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, hojeLocal, diaLocal } = require('./_lib');
+const { CARTAO_ESTUDADO } = require('./_revisao');
 const { semRepetidas } = require('./_plano');
 const { repetidos } = require('./_repetidos');
 
@@ -198,7 +199,7 @@ module.exports = async (req, res) => {
     const streakGeral = seguidos(diasGeral.sort().reverse());
 
     const fc = await db.execute({
-      sql: 'SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ?',
+      sql: `SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO}`,
       args: [aluno.id, agora()]
     });
 
@@ -252,7 +253,7 @@ module.exports = async (req, res) => {
 
     const devidos = await db.execute({
       sql: `SELECT frente, origem, proxima_revisao FROM flashcards
-            WHERE aluno_id = ? AND proxima_revisao <= ? ORDER BY proxima_revisao LIMIT 6`,
+            WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO} ORDER BY proxima_revisao LIMIT 6`,
       args: [aluno.id, agora()]
     });
 

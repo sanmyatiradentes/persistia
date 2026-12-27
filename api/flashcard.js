@@ -3,6 +3,7 @@
 // GET                                       → lista os devidos (até 20)
 // POST {revisar: id, nota: 0|1|2}           → 0 errei · 1 quase · 2 fácil
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors } = require('./_lib');
+const { CARTAO_ESTUDADO } = require('./_revisao');
 const { topicosSuspensos } = require('./_normas');
 
 function proxima(intervaloAtual, nota) {
@@ -27,7 +28,7 @@ module.exports = async (req, res) => {
       // com o nome do tópico de origem e a marca de quem já está vencido.
       if (url.searchParams.get('tudo')) {
         const r = await db.execute({
-          sql: `SELECT f.id, f.frente, f.verso, f.origem, f.proxima_revisao, t.nome AS topico, d.nome AS disciplina
+          sql: `SELECT f.id, f.frente, f.verso, f.origem, f.proxima_revisao, ${CARTAO_ESTUDADO.replace(/flashcards\./g, 'f.')} AS estudado, t.nome AS topico, d.nome AS disciplina
                 FROM flashcards f
                 LEFT JOIN topicos t ON t.id = CASE WHEN f.origem LIKE 'topico:%' THEN substr(f.origem, 8) END
                 LEFT JOIN disciplinas d ON d.id = t.disciplina_id
@@ -37,12 +38,12 @@ module.exports = async (req, res) => {
         const hoje = agora();
         const suspensos = await topicosSuspensos(db, aluno.id);
         const todos = r.rows.filter(x => !suspensos.has(String(x.origem || '').replace('topico:', '')))
-          .map(x => Object.assign({}, x, { devido: String(x.proxima_revisao) <= hoje }));
+          .map(x => Object.assign({}, x, { estudado: !!Number(x.estudado), devido: !!Number(x.estudado) && String(x.proxima_revisao) <= hoje }));
         return res.status(200).json({ todos, devidos: todos.filter(x => x.devido) });
       }
       const r = await db.execute({
         sql: `SELECT id, frente, verso, origem, proxima_revisao FROM flashcards
-              WHERE aluno_id = ? AND proxima_revisao <= ? ORDER BY proxima_revisao LIMIT 20`,
+              WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO} ORDER BY proxima_revisao LIMIT 20`,
         args: [aluno.id, agora()]
       });
       const suspensos = await topicosSuspensos(db, aluno.id);

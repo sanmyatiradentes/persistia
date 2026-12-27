@@ -131,7 +131,10 @@ module.exports = async (req, res) => {
   const palavras = sem(String(q.q || '').trim().slice(0, 80)).split(/\s+/).filter(p => p.length >= 2).slice(0, 5);
   if (q.uf) { where.push('uf = ?'); args.push(String(q.uf).toUpperCase().slice(0, 2)); }
   if (q.banca) { where.push('banca = ?'); args.push(String(q.banca).slice(0, 40)); }
-  if (q.situacao) { where.push('situacao = ?'); args.push(String(q.situacao).slice(0, 30)); }
+  // inscrição com o prazo vencido conta como encerrada, mesmo antes de o catálogo ser relido
+  const hojeAm = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
+  const SIT = `CASE WHEN situacao = 'inscricoes_abertas' AND inscricoes_ate < '${hojeAm}' THEN 'em_andamento' ELSE situacao END`;
+  if (q.situacao) { where.push(SIT + ' = ?'); args.push(String(q.situacao).slice(0, 30)); }
   if (q.area) { where.push('area = ?'); args.push(String(q.area).slice(0, 30)); }
   if (q.escolaridade) { where.push('escolaridade LIKE ?'); args.push('%"' + String(q.escolaridade).slice(0, 20) + '"%'); }
   const pagina = Math.max(0, Number(q.pagina) || 0);
@@ -141,7 +144,7 @@ module.exports = async (req, res) => {
             c.cargos, c.url_edital IS NOT NULL AS tem_pdf,
             (SELECT COUNT(*) FROM catalogo_estruturas e WHERE e.catalogo_id = c.id) AS prontos
           FROM catalogo_editais c WHERE ${where.join(' AND ')}
-          ORDER BY CASE c.situacao WHEN 'inscricoes_abertas' THEN 0 WHEN 'previsto' THEN 1 WHEN 'em_andamento' THEN 2 ELSE 3 END,
+          ORDER BY CASE ${SIT} WHEN 'inscricoes_abertas' THEN 0 WHEN 'previsto' THEN 1 WHEN 'em_andamento' THEN 2 ELSE 3 END,
             COALESCE(c.inscricoes_ate, '9999'), c.criado_em DESC
           ${palavras.length ? 'LIMIT 2000' : `LIMIT ${POR_PAGINA + 1} OFFSET ${pagina * POR_PAGINA}`}`,
     args

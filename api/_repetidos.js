@@ -25,6 +25,24 @@ function mesmoEdital(a, b) {
   return ta && ta === tb ? s >= 0.4 : s >= 0.9;
 }
 
+// O mesmo concurso com datas de prova diferentes: pode ser data lida errado ou prova
+// remarcada. Não dá para saber qual vale, então só se avisa; nada sai da soma.
+function mesmoConcursoOutraData(a, b) {
+  if (!a.data_prova || !b.data_prova || a.data_prova === b.data_prova) return false;
+  const ca = norma(a.cargo), cb = norma(b.cargo);
+  if (ca && cb && ca !== cb) return false;
+  return semelhanca(a.topicos, b.topicos) >= (norma(a.titulo) && norma(a.titulo) === norma(b.titulo) ? 0.4 : 0.9);
+}
+// { id do edital → [outras datas de prova do que parece ser o mesmo concurso] }
+async function datasEmConflito(db, alunoId) {
+  const eds = await editaisComTopicos(db, alunoId), mapa = {};
+  for (const e of eds) {
+    const outras = eds.filter(x => x !== e && mesmoConcursoOutraData(x, e)).map(x => x.data_prova);
+    if (outras.length) mapa[e.id] = [...new Set(outras)].sort();
+  }
+  return mapa;
+}
+
 const conjunto = disciplinas => new Set((disciplinas || []).flatMap(d => ((d && d.topicos) || [])
   .map(t => norma(typeof t === 'string' ? t : t && t.nome))).filter(Boolean));
 
@@ -72,4 +90,4 @@ async function repetidos(db, alunoId, ativoId) {
   return mapa;
 }
 
-module.exports = { norma, mesmoEdital, conjunto, idDoEdital, editaisComTopicos, repetidos };
+module.exports = { norma, mesmoEdital, datasEmConflito, conjunto, idDoEdital, editaisComTopicos, repetidos };

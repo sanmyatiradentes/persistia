@@ -141,7 +141,7 @@ module.exports = async (req, res) => {
       });
       for (const q of escolha) {
         questoes.push({
-          origem: 'revisao', topico_id: v.topico_id, parte: v.parte, partes: v.partes, topico: v.topico, disciplina: v.disciplina,
+          origem: 'revisao', conferida: true, topico_id: v.topico_id, parte: v.parte, partes: v.partes, topico: v.topico, disciplina: v.disciplina,
           tipo: Array.isArray(q.alternativas) ? 'me' : 'ce', enunciado: q.enunciado, alternativas: q.alternativas,
           correta: q.correta, gabarito: q.gabarito, comentario: q.comentario
         });
@@ -155,7 +155,7 @@ module.exports = async (req, res) => {
     }
 
     const fc = await db.execute({
-      sql: 'SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ?',
+      sql: `SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ? AND ${R.CARTAO_ESTUDADO}`,
       args: [aluno.id, new Date().toISOString()]
     });
     const cad = await db.execute({

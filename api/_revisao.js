@@ -90,4 +90,11 @@ async function registrarErro(db, alunoId, erroId, acertou) {
   });
 }
 
-module.exports = { INTERVALOS, META, hojeISO, maisDias, agendarRevisao, registrarRevisao, anotarErro, registrarErro, chaveDaQuestao };
+// Cartão entra na fila quando o assunto dele foi concluído, quando a pessoa já revisou
+// aquele cartão ou quando ela mesma o criou. Abrir a aula grava os cartões dela, e sem
+// este filtro a fila cobrava centenas de cartões de assunto ainda não estudado.
+const CARTAO_ESTUDADO = `(COALESCE(flashcards.origem, '') NOT LIKE 'topico:%' OR flashcards.intervalo_dias > 0 OR EXISTS (
+  SELECT 1 FROM cronograma ce WHERE ce.aluno_id = flashcards.aluno_id AND ce.topico_id = substr(flashcards.origem, 8) AND ce.status = 'concluido'))`;
+
+module.exports = {
+  CARTAO_ESTUDADO, INTERVALOS, META, hojeISO, maisDias, agendarRevisao, registrarRevisao, anotarErro, registrarErro, chaveDaQuestao };
