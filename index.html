@@ -3230,6 +3230,7 @@
           <button id="ordEdital" class="sel" onclick="ordenarPlano('edital')">Por disciplina</button>
         </div>
       </div>
+      <button class="btn small" style="margin-top:12px" onclick="cronogramaPDF(this)">⬇ Baixar em PDF para marcar</button>
       <div id="planoLista" style="margin-top:12px"></div>
       <p class="muted" style="font-size:.7rem; margin-top:10px" id="planoDica"></p>
     </div>
@@ -5957,7 +5958,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     assunto_concluido_auto: 'concluiu um assunto', flashcards_concluidos: 'treinou os cartões do assunto',
     revisao_aberta: 'abriu a revisão do dia', revisao_concluida: 'terminou a revisão do dia',
     questao_revisao: 'respondeu questão na revisão',
-    guia_passo: 'tocou no botão Comece aqui', cadastro_passo: 'parou no cadastro do edital', edital_iniciou: 'começou a analisar o edital',
+    pdf_cronograma: 'baixou o cronograma em PDF', guia_passo: 'tocou no botão Comece aqui', cadastro_passo: 'parou no cadastro do edital', edital_iniciou: 'começou a analisar o edital',
     edital_falhou: '⚠ a análise do edital falhou', edital_pronto: 'terminou a análise do edital', verbo_desfeito: 'desfez um verbo'
   };
   function admFiltrar(){
@@ -9211,6 +9212,119 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
   }
 
+  // celular: abre o "Compartilhar/Salvar"; computador (ou celular que recusar): baixa
+  function entregarPdf(doc, nome, titulo){
+    var blob = doc.output('blob');
+    function baixar(){
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
+    }
+    try {
+      var arq = new File([blob], nome, { type: 'application/pdf' });
+      if(navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)){
+        navigator.share({ files: [arq], title: titulo }).catch(function(e){ if(!e || e.name !== 'AbortError') baixar(); });
+        return;
+      }
+    } catch(e){}
+    baixar();
+  }
+
+  /* ---------- cronograma em PDF, com quadrinhos para marcar (27/12/2026) ----------
+     Serve impresso (caneta) e no aparelho (campo clicável). O que já foi concluído
+     no app sai marcado. */
+  function desenharCronogramaPdf(lib, logo, d, itens){
+    var doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
+    var M = 16, L = 210 - 2 * M, FIM = 297 - 18, y = M;
+    var VERDE = [31, 138, 104], TINTA = [28, 38, 34], CINZA = [105, 115, 110];
+    var DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+    function letra(tam, negrito, cor){ doc.setFont('helvetica', negrito ? 'bold' : 'normal'); doc.setFontSize(tam); doc.setTextColor(cor[0], cor[1], cor[2]); }
+
+    var porDia = {}, feitas = 0;
+    itens.forEach(function(x){
+      if(!x.data) return;
+      (porDia[x.data] = porDia[x.data] || []).push(x);
+      if(x.status === 'concluido') feitas++;
+    });
+    var dias = Object.keys(porDia).sort();
+    var total = dias.reduce(function(n, k){ return n + porDia[k].length; }, 0);
+    var horas = itens.reduce(function(n, x){ return n + (Number(x.horas) || 0); }, 0);
+
+    if(logo) doc.addImage(logo, 'PNG', M, y, 39.2, 9);
+    letra(8.5, false, CINZA); doc.text('Gerado em ' + fmtData(hojeDia()), 210 - M, y + 6, { align: 'right' });
+    y += 19;
+    letra(17, true, TINTA); doc.text('Meu cronograma de estudos', M, y); y += 6.5;
+    letra(10.5, false, CINZA);
+    doc.splitTextToSize(textoPdf(d.edital || ''), L).slice(0, 3).forEach(function(l){ doc.text(l, M, y); y += 4.8; });
+    letra(10, true, VERDE);
+    doc.text(textoPdf(total + (total === 1 ? ' aula' : ' aulas') + (horas ? ' · ' + fmtHoras(horas) + ' de estudo' : '') + ' · ' + feitas + (feitas === 1 ? ' concluída' : ' concluídas') +
+      (d.data_prova ? ' · prova em ' + fmtData(d.data_prova) : '')), M, y + 1);
+    y += 7;
+    letra(8.5, false, CINZA);
+    doc.splitTextToSize('Marque cada aula ao terminar, no papel ou tocando no quadrinho. A marcação daqui não muda o aplicativo. Se o seu plano for reorganizado, baixe o cronograma de novo.', L)
+      .forEach(function(l){ doc.text(l, M, y); y += 4; });
+    y += 3;
+
+    var campo = 0;
+    function cabecaDia(iso, continua){
+      var lista = porDia[iso], dt = new Date(iso + 'T12:00:00');
+      var h = lista.reduce(function(n, x){ return n + (Number(x.horas) || 0); }, 0);
+      doc.setFillColor(228, 243, 236); doc.roundedRect(M, y, L, 7, 1.5, 1.5, 'F');
+      letra(10, true, VERDE); doc.text(DIAS[dt.getDay()] + ', ' + fmtData(iso) + (continua ? ' (continuação)' : ''), M + 3, y + 4.8);
+      if(h) doc.text(fmtHoras(h), 210 - M - 3, y + 4.8, { align: 'right' });
+      y += 9;
+    }
+    dias.forEach(function(iso){
+      var primeiro = true;
+      porDia[iso].forEach(function(x){
+        var feito = x.status === 'concluido';
+        letra(10.5, true, TINTA);
+        var linhas = doc.splitTextToSize(textoPdf(x.topico + (Number(x.partes) > 1 ? ' (parte ' + x.parte + ' de ' + x.partes + ')' : '')), L - 14);
+        var alt = linhas.length * 4.6 + 6.4;
+        if(y + alt + (primeiro ? 9 : 0) > FIM){ doc.addPage(); y = M; cabecaDia(iso, !primeiro); }
+        else if(primeiro) cabecaDia(iso, false);
+        primeiro = false;
+        // quadrinho desenhado (vale impresso) e, se está em aberto, campo clicável por cima
+        doc.setDrawColor(VERDE[0], VERDE[1], VERDE[2]); doc.setLineWidth(0.4);
+        if(feito){
+          doc.setFillColor(VERDE[0], VERDE[1], VERDE[2]); doc.roundedRect(M + 3, y, 5, 5, 0.8, 0.8, 'FD');
+          doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.7);
+          doc.line(M + 4.1, y + 2.6, M + 5.1, y + 3.7); doc.line(M + 5.1, y + 3.7, M + 7, y + 1.4);
+        } else {
+          doc.roundedRect(M + 3, y, 5, 5, 0.8, 0.8, 'S');
+          var c = new doc.AcroFormCheckBox();
+          c.fieldName = 'aula_' + (++campo); c.Rect = [M + 3.3, y + 0.3, 4.4, 4.4];
+          c.value = 'Off'; c.appearanceState = 'Off';
+          doc.addField(c);
+        }
+        letra(10.5, true, feito ? CINZA : TINTA);
+        linhas.forEach(function(l, k){ doc.text(l, M + 12, y + 3.8 + k * 4.6); });
+        letra(8.5, false, CINZA);
+        doc.text(doc.splitTextToSize(textoPdf(x.disciplina + (x.horas ? ' · ' + fmtHoras(x.horas) : '') + (feito ? ' · concluída' : '')), L - 14)[0] || '', M + 12, y + 3.6 + linhas.length * 4.6);
+        y += alt;
+      });
+      y += 2.5;
+    });
+    var tot = doc.getNumberOfPages();
+    for(var i = 1; i <= tot; i++){
+      doc.setPage(i); letra(8, false, CINZA);
+      doc.text('persisteia.com.br', M, 297 - 9);
+      doc.text(i + ' / ' + tot, 210 - M, 297 - 9, { align: 'right' });
+    }
+    return doc;
+  }
+  function cronogramaPDF(b){
+    var itens = (PLANO_ITENS && PLANO_ITENS.length) ? PLANO_ITENS : ((REAL && REAL.itens) || []);
+    if(!itens.length){ toast('O seu cronograma ainda não carregou. Tente de novo em instantes.'); return; }
+    b.disabled = true; toast('Montando o PDF do cronograma…');
+    Promise.all([carregarJsPDF(), logoPdf()]).then(function(r){
+      var doc = desenharCronogramaPdf(r[0], r[1], REAL || {}, itens);
+      evento('pdf_cronograma', null, { aulas: itens.length, paginas: doc.getNumberOfPages() }, 'em_andamento');
+      entregarPdf(doc, 'cronograma-persisteia-' + hojeDia() + '.pdf', 'Meu cronograma de estudos');
+    }).catch(function(){ toast('Não consegui gerar o PDF agora. Verifique a internet e tente de novo.'); })
+      .then(function(){ b.disabled = false; });
+  }
+
   function leitorPDF(){
     var corpo = $('lBody'); if(!corpo) return;
     var C = CONT || {};
@@ -9439,18 +9553,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         doc.text(i + ' / ' + tot, 210 - M, 297 - 10, { align: 'right' });
       }
       var nome = 'apostila-' + titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).toLowerCase() + '.pdf';
-      var blob = doc.output('blob');
       evento('pdf_aula', 'ler', { titulo: titulo.slice(0, 80), paginas: tot });
-      try {
-        var arq = new File([blob], nome, { type: 'application/pdf' });
-        if(navigator.canShare && navigator.canShare({ files: [arq] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)){
-          navigator.share({ files: [arq], title: titulo }).catch(function(){});
-          return;
-        }
-      } catch(e){}
-      var url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
+      entregarPdf(doc, nome, titulo);
     }).catch(function(){ toast('Não consegui gerar a apostila agora. Verifique a internet e tente de novo.'); });
   }
 
