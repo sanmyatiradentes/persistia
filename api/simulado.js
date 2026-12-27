@@ -5,7 +5,7 @@
 // POST {resultado: {itens, segundos, formato}} → grava a nota; o que errou vai para o caderno
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, acessoDoAluno } = require('./_lib');
 const { topicosSuspensos } = require('./_normas');
-const { denunciadas, chaveDaQuestao } = require('./_questoes');
+const { denunciadas, chaveDaQuestao, soConferidas } = require('./_questoes');
 const R = require('./_revisao');
 
 const MIN_QUESTOES = 5;
@@ -21,7 +21,8 @@ async function acervo(db, alunoId, editalId, formato) {
   const fora = await denunciadas(db);
   const r = await db.execute({
     sql: `SELECT c.topico_id, c.parte, c.partes, t.nome AS topico, d.nome AS disciplina, d.questoes AS peso,
-                 json_extract(k.json, '$.questoes') AS ce, json_extract(k.json, '$.questoes_me') AS me
+                 json_extract(k.json, '$.questoes') AS ce, json_extract(k.json, '$.questoes_me') AS me,
+                 json_extract(k.json, '$.conferido_em') AS conferido_em, json_extract(k.json, '$.gabarito_v') AS gabarito_v
           FROM cronograma c
           JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
           JOIN conteudos k ON k.topico_id IN (
@@ -35,6 +36,8 @@ async function acervo(db, alunoId, editalId, formato) {
     if (suspensos.has(x.topico_id)) continue;
     const entra = (lista, tipo) => {
       let qs = []; try { qs = JSON.parse(lista || '[]'); } catch (_) {}
+      // só entra na prova questão com o gabarito já conferido
+      qs = soConferidas({ questoes: qs, conferido_em: x.conferido_em, gabarito_v: x.gabarito_v }, x.disciplina + '\n' + x.topico).questoes;
       for (const q of qs) {
         if (!q || !q.enunciado || vistas.has(q.enunciado) || fora.has(chaveDaQuestao(q))) continue;
         if (tipo === 'me' && !Array.isArray(q.alternativas)) continue;

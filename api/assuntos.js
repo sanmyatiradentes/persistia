@@ -15,6 +15,7 @@
 // Nada do aluno aparece aqui: nem nome, nem edital, nem cargo. Só o conteúdo
 // do assunto, que é o mesmo para qualquer pessoa que o estude.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, ehAdmin } = require('./_lib');
+const { soConferidas } = require('./_questoes');
 const { normaLocal } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
 const { fonteOficial } = require('./_fontes');
@@ -288,7 +289,7 @@ ${leis.map(d => {
   }
 
   // até 5 itens Certo/Errado com gabarito; o resto fica para o app
-  const qs = (Array.isArray(p.questoes) ? p.questoes : []).filter(q => q && q.enunciado).slice(0, 5);
+  const qs = soConferidas(p, (p.disciplina || '') + '\n' + assunto).questoes.slice(0, 5);   // só gabarito já conferido
   if (qs.length) {
     sec.push(`<section class="card"><span class="rotulo">Treine</span>
 <h2>Questões de Certo ou Errado${banca ? ' no estilo ' + esc(banca) : ''}</h2>

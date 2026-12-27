@@ -7,7 +7,7 @@
 const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo } = require('./_lib');
 const R = require('./_revisao');
 const { topicosSuspensos } = require('./_normas');
-const { denunciadas, semDenunciadas, chaveDaQuestao } = require('./_questoes');
+const { denunciadas, semDenunciadas, chaveDaQuestao, soConferidas } = require('./_questoes');
 
 const MAX_ASSUNTOS = 4;      // assuntos por revisão (os outros ficam para amanhã)
 const POR_ASSUNTO = 3;       // questões de cada assunto
@@ -122,8 +122,9 @@ module.exports = async (req, res) => {
     for (const v of venc.rows) {
       if (assuntos.length >= MAX_ASSUNTOS) break;
       if (suspensos.has(v.topico_id)) continue;
-      const p = semDenunciadas(await pacoteDe(db, v.topico_id, v.parte, v.partes), fora);
-      if (!p) continue;
+      const guardado = semDenunciadas(await pacoteDe(db, v.topico_id, v.parte, v.partes), fora);
+      if (!guardado) continue;
+      const p = soConferidas(guardado, v.disciplina + '\n' + v.topico);   // só gabarito já conferido
       const ce = embaralhar((p.questoes || []).filter(q => q && q.enunciado && !usadas.has(R.chaveDaQuestao(q))));
       const me = embaralhar((p.questoes_me || []).filter(q => q && q.enunciado && Array.isArray(q.alternativas) && !usadas.has(R.chaveDaQuestao(q))));
       // de preferência 2 de Certo/Errado e 1 de múltipla escolha

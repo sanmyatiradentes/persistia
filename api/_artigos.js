@@ -8,7 +8,7 @@ const { fonteOficial } = require('./_fontes');
 const { textoOficial } = require('./_leis');
 
 const MAX_ARTIGOS = 14;
-const MAX_POR_ARTIGO = 2200;
+const MAX_POR_ARTIGO = 3600;   // o 158-B do CPP (as dez etapas da cadeia de custódia) tem 2,7 mil letras e vinha cortado
 const MAX_TOTAL = 18000;
 
 // palavras que vêm antes de "art" quando é só uma remissão ("nos termos do art. 5º")
@@ -57,6 +57,12 @@ function recortarArtigo(chave, numero) {
   return resto.slice(0, Math.min(fim, MAX_POR_ARTIGO)).trim();
 }
 
+// Assunto que é um pedaço certo de uma lei: o texto oficial vai junto mesmo quando
+// ninguém citou o artigo. Entrou por causa de um gabarito errado em cadeia de custódia.
+const ASSUNTO_ARTIGOS = [
+  [/cadeia\s+de\s+cust[óo]dia/i, 'dl3689', ['158-A', '158-B', '158-C', '158-D', '158-E', '158-F']]
+];
+
 const NOMES = { cf: 'Constituição Federal', dl2848: 'Código Penal', dl3689: 'Código de Processo Penal', dl5452: 'CLT',
   dl4657: 'LINDB', dl201: 'Decreto-Lei 201/1967', 13105: 'Código de Processo Civil', 10406: 'Código Civil', 101: 'LC 101/2000 (LRF)' };
 const nomeDaLei = ch => NOMES[ch] || ('Lei ' + ch);
@@ -103,12 +109,17 @@ function anexoDasLeis(p, contexto) {
   const assunto = String(contexto || '');
   const fa = fonteOficial(assunto);
   const leiDoAssunto = fa && fa.tipo === 'direto' ? fa.chave : null;
+  const daQuestao = q => q && [q.enunciado].concat(q.alternativas || [], q.comentario || '').join('\n');
   const textos = [assunto, p.resumo, p.trecho_chave, p.explicacao_simples,
     ...(p.pegadinhas || []), ...((p.numeros || []).map(x => x && `${x.rotulo} ${x.valor}`)),
     ...((p.dispositivos || []).map(d => d && `${d.rotulo || ''} ${d.texto || ''}`)),
     ...((p.flashcards || []).map(f => f && `${f.frente} ${f.verso}`)),
-    ...((p.questoes || []).map(q => q && q.enunciado)), ...((p.questoes_me || []).map(q => q && q.enunciado))];
-  const lista = artigosCitados(textos, leiDoAssunto);
+    ...((p.questoes || []).map(daQuestao)), ...((p.questoes_me || []).map(daQuestao))];
+  const lista = [], jaTem = new Set();
+  const por = a => { const k = a.chave + '|' + numeroNormalizado(a.numero); if (!jaTem.has(k)) { jaTem.add(k); lista.push(a); } };
+  const tudo = textos.filter(Boolean).join('\n');
+  for (const [re, chave, nums] of ASSUNTO_ARTIGOS) if (re.test(tudo)) nums.forEach(numero => por({ chave, numero }));
+  artigosCitados(textos, leiDoAssunto).forEach(por);
   const partes = [], existem = [];
   let total = 0;
   for (const a of lista) {

@@ -38,6 +38,10 @@
       "schedule": "30 9 * * *"
     },
     {
+      "path": "/api/conteudo?reconferir=1",
+      "schedule": "20 * * * *"
+    },
+    {
       "path": "/api/push?disparar=1",
       "schedule": "*/5 * * * *"
     }

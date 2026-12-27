@@ -4,7 +4,8 @@
 // POST {topico_id, parte, partes, tipo:'questoes'|'questoes_me'|'flashcards'}
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA } = require('./_lib');
 const { normaLocal, registroDaNorma, regrasDaNorma } = require('./_normas');
-const { conferirQuestoes } = require('./_questoes');
+const { conferirLote, conferirPacote } = require('./_questoes');
+const { anexoDasLeis } = require('./_artigos');
 
 const LOTES = {
   questoes: {
@@ -99,7 +100,7 @@ module.exports = async (req, res) => {
       if (!c.rows.length) return res.status(404).json({ erro: 'Gere o conteúdo deste assunto primeiro' });
       alvo = chavePratica;
     }
-    const pacote = JSON.parse(c.rows[0].json);
+    let pacote = JSON.parse(c.rows[0].json);
 
     // Disciplina, tópico e banca vêm do banco, não do pacote: o bloco de
     // prática não carrega esses campos, e a banca pode ter mudado desde que o
@@ -129,7 +130,10 @@ Gere ${cfg.n} ${cfg.regra}, sobre o tópico indicado.
 ${banca ? 'A banca do concurso é ' + banca + '; siga o estilo dela.' : 'Estilo clássico de concurso, sem imitar banca específica.'}
 Cobre pontos DIFERENTES dos que já foram usados. Quando afirmar regra jurídica, cite o dispositivo; se não tiver certeza da fonte, omita a citação.`;
 
-    const pedido = (regraNorma ? regraNorma.anexo : '') + `Disciplina: ${info.disciplina || pacote.disciplina || ''}\nTópico: ${info.topico || pacote.topico || ''}` +
+    const contexto = `Disciplina: ${info.disciplina || ''}\nTópico: ${info.topico || ''}\n`;
+    // a lei oficial do assunto entra como fonte já na escrita, não só na conferência
+    const leis = regraNorma ? '' : anexoDasLeis(pacote, contexto).anexo;
+    const pedido = (regraNorma ? regraNorma.anexo : leis) + `Disciplina: ${info.disciplina || pacote.disciplina || ''}\nTópico: ${info.topico || pacote.topico || ''}` +
       (Number(partes) > 1 ? `\nRecorte: ${pacote.subtitulo || ('parte ' + parte + ' de ' + partes)}` : '') +
       (jaTem ? `\n\nJá foram usados (não repita nem reformule):\n- ${jaTem}` : '');
 
@@ -168,20 +172,27 @@ Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" u
           return x;
         });
       }
-      // questões novas passam pela resolução às cegas antes de chegar ao aluno
+      // nada novo chega ao aluno sem as duas checagens (ver _questoes.js); cartões também são julgados
       if (tipo === 'questoes' || tipo === 'questoes_me') {
-        const c = await conferirQuestoes({
+        const c = await conferirLote({
           ce: tipo === 'questoes' ? lote : [], me: tipo === 'questoes_me' ? lote : [],
-          contexto: `Disciplina: ${info.disciplina || ''}\nTópico: ${info.topico || ''}\n`, anexo: regraNorma ? regraNorma.anexo : ''
+          contexto, anexo: regraNorma ? regraNorma.anexo : ''
         });
         lote = tipo === 'questoes' ? c.ce : c.me;
+      } else {
+        lote = (await conferirPacote({ flashcards: lote }, { contexto, anexo: regraNorma ? regraNorma.anexo : '' })).flashcards || [];
       }
       novos = novos.concat(lote);
       if (tipo === 'flashcards') break;
     }
     novos = novos.slice(0, Math.max(META, cfg.n));
-    if (!novos.length) return res.status(422).json({ erro: 'As questões novas não passaram na conferência. Tente de novo.' });
+    if (!novos.length) return res.status(422).json({ erro: (tipo === 'flashcards' ? 'Os cartões novos' : 'As questões novas') + ' não passaram na conferência, então não vou mostrar. Tente de novo.' });
 
+    // lê de novo antes de gravar: a conferência do assunto pode ter terminado nesse meio-tempo
+    for (const k of [chave, chavePratica]) {
+      const r = await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [k] });
+      if (r.rows.length) { alvo = k; pacote = JSON.parse(r.rows[0].json); break; }
+    }
     pacote[tipo] = (pacote[tipo] || []).concat(novos);
     await db.execute({
       sql: 'INSERT OR REPLACE INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)',
