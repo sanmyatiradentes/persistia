@@ -168,7 +168,13 @@ async function replanejar(db, alunoId, edital, op = {}) {
   // quem terminou o de hoje e ainda tem horas livres hoje puxa a fila; plano recém-montado, não
   const folgaHoje = ehDiaDeEstudo(hoje, diasSemana) && hoje !== dataProva && linhas.some(r => r.status === 'concluido') &&
     fila.every(r => r.data > hoje) && ((ocupado[hoje] || {}).horas || 0) + (Number(fila[0].horas) || 1) <= horasDia + EPS;
-  if (!op.forcar && !atrasadas && !acima && !noDiaDaProva && !folgaHoje) return null;
+  // aula marcada para depois da prova (mudou a data ou as horas): se há vaga antes, ela volta.
+  // Se não há, nada muda, para o plano não se mexer a cada abertura.
+  const depois = provaVale(dataProva, hoje) ? fila.filter(r => r.data > dataProva).length : 0;
+  if (!op.forcar && !atrasadas && !acima && !noDiaDaProva && !folgaHoje) {
+    if (!depois) return null;
+    op = Object.assign({}, op, { soSeMelhorar: depois });
+  }
 
   if (op.puxar) {
     const seg = fila.find(r => r.id === op.puxar.id);

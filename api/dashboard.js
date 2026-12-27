@@ -9,7 +9,7 @@
 // pelo assunto (o tópico pertence a um edital) e, se não der, pela data: vale o edital
 // cadastrado mais recentemente antes daquele evento.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, hojeLocal, diaLocal } = require('./_lib');
-const { CARTAO_ESTUDADO } = require('./_revisao');
+const { filaDeCartoes } = require('./_revisao');
 const { semRepetidas } = require('./_plano');
 const { repetidos } = require('./_repetidos');
 
@@ -198,10 +198,8 @@ module.exports = async (req, res) => {
     // a sequência de dias da tela Hoje é da pessoa: conta qualquer edital
     const streakGeral = seguidos(diasGeral.sort().reverse());
 
-    const fc = await db.execute({
-      sql: `SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO}`,
-      args: [aluno.id, agora()]
-    });
+    // a mesma fila da tela Hoje e do baralho
+    const fila = (await filaDeCartoes(db, aluno.id, ativo ? ativo.id : null)).devidos;
 
     // série semanal de acerto (8 semanas)
     const semanas = [];
@@ -251,12 +249,6 @@ module.exports = async (req, res) => {
     const inicio = primeiro.rows[0].d || agora();
     const diaJornada = Math.max(1, Math.floor((Date.now() - Date.parse(inicio)) / 86400000) + 1);
 
-    const devidos = await db.execute({
-      sql: `SELECT frente, origem, proxima_revisao FROM flashcards
-            WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO} ORDER BY proxima_revisao LIMIT 6`,
-      args: [aluno.id, agora()]
-    });
-
     return res.status(200).json({
       editais: eds.rows.map(e => ({ id: e.id, titulo: e.titulo, ativo: !!(ativo && ativo.id === e.id) })).reverse(),
       edital_mostrado: todos ? 'todos' : alvo,
@@ -272,12 +264,12 @@ module.exports = async (req, res) => {
       temas_fracos: Object.values(acertoTema).filter(t => t.total >= 3).map(comPct).filter(t => t.pct < 70).sort((a, b) => a.pct - b.pct).slice(0, 5),
       constancia_dias: streak,
       constancia_geral: streakGeral,
-      flashcards_devidos: Number(fc.rows[0].n),
+      flashcards_devidos: fila.length,
       dias_ativos: diasAtivos,
       por_dia: porDia,
       semanas,
       dia_jornada: diaJornada,
-      revisoes: devidos.rows.map(r => ({ frente: r.frente, origem: r.origem }))
+      revisoes: fila.slice(0, 6).map(r => ({ frente: r.frente, origem: r.origem }))
     });
   } catch (e) {
     return res.status(500).json({ erro: 'Erro interno', detalhe: String(e).slice(0, 200) });

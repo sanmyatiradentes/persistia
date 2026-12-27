@@ -53,8 +53,8 @@
   function pintarAtalhos() {
     var el = $('atRev'); if (!el || !window.REV) return;
     var nq = (REV.questoes || []).length, fc = REV.fc_vencidos || 0;
-    fc = Math.min(fc, 20);   // dose do dia
-    el.textContent = nq ? nq + (nq === 1 ? ' questão' : ' questões') + (fc ? ' · ' + fc + ' cartões' : '') : (fc ? fc + ' cartões para hoje' : 'em dia ✓');
+    fc = fc ? qtdCartoes(fc) : '';   // a dose do dia e o total, como nas outras telas
+    el.textContent = nq ? nq + (nq === 1 ? ' questão' : ' questões') + (fc ? ' · ' + fc : '') : (fc ? fc + ' para hoje' : 'em dia ✓');
   }
 
   // ---------- 🎧 voz ----------
@@ -264,7 +264,7 @@
         (lista ? '<ul class="pc-lista">' + lista + '</ul>' : '') +
         '<div class="pc-acoes">' +
         (nq ? '<button class="pc-btn p" data-pc-acao="revisao">Começar a revisão (' + nq + ')</button>' : '') +
-        (fc ? '<button class="pc-btn" data-pc-acao="cartoes">Cartões de hoje (' + Math.min(fc, 20) + ')</button>' : '') +
+        (fc ? '<button class="pc-btn" data-pc-acao="cartoes">Revisar ' + qtdCartoes(fc) + '</button>' : '') +
         (cad ? '<button class="pc-btn" data-pc-acao="caderno">Caderno de erros (' + cad + ')</button>' : '') + '</div>'
     };
   }
@@ -276,7 +276,7 @@
     var fmt = (window.Q_FMT === 'me' && (C.questoes_me || []).length) ? 'me' : 'ce';
     var lista = fmt === 'me' ? (C.questoes_me || []) : (C.questoes || []);
     if (!lista.length && !conferindo) return null;
-    QZ = { fmt: fmt, lista: lista, i: 0, certas: 0, feitas: 0 };
+    QZ = { fmt: fmt, lista: lista, conferida: !!C.conferido_em, i: 0, certas: 0, feitas: 0 };
     return {
       classe: 'pc-c-quiz',
       html: '<span class="pc-tag" style="--tg:var(--d5)">✍️ Treinar · questões no estilo da banca</span>' +
@@ -298,7 +298,7 @@
     var alts = QZ.fmt === 'me'
       ? (q.alternativas || []).map(function (a, k) { return '<button class="pc-alt" data-pc-resp="' + k + '">' + String.fromCharCode(65 + k) + ') ' + e(a) + '</button>'; }).join('')
       : '<button class="pc-alt" data-pc-resp="1">Certo</button><button class="pc-alt" data-pc-resp="0">Errado</button>';
-    box.innerHTML = '<p class="pc-sub">Questão ' + (QZ.i + 1) + ' de ' + QZ.lista.length + ' · ' + (QZ.fmt === 'me' ? 'múltipla escolha' : 'certo ou errado') + '</p>' +
+    box.innerHTML = '<p class="pc-sub">Questão ' + (QZ.i + 1) + ' de ' + QZ.lista.length + ' · ' + (QZ.fmt === 'me' ? 'múltipla escolha' : 'certo ou errado') + (QZ.conferida && window.SELO_Q ? SELO_Q : '') + '</p>' +
       '<h3 class="pc-enun">' + e(q.enunciado) + '</h3><div class="pc-alts' + (QZ.fmt === 'ce' ? ' ce' : '') + '">' + alts + '</div><div id="pcFb"></div>';
   }
   document.addEventListener('click', function (ev) {
@@ -343,7 +343,7 @@
   window.abrirEstudoCartoes = function (modo) {
     modo = modo || 'tudo';
     var C = window.CONT, it = g('itemAtivo') ? itemAtivo() : null;
-    if (modo !== 'revisao' && !C) { aviso('A aula ainda está carregando. Tente de novo em instantes.'); return; }
+    if (modo !== 'revisao' && !C) { aviso('A aula ainda está sendo preparada' + (window.ESPERA_AULA && ESPERA_AULA.mostrou ? ' · ' + ESPERA_AULA.pct + '%' : '') + '. Tente de novo em instantes.'); return; }
     var cards = [], topico = (C && C.topico) || (it && it.topico) || 'Assunto do dia';
     var parte = C && Number(C.partes) > 1 ? ' · parte ' + C.parte + ' de ' + C.partes : '';
     if (modo === 'revisao') {

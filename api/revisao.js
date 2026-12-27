@@ -27,6 +27,30 @@ async function pacoteDe(db, topicoId, parte, partes) {
   return null;
 }
 
+// Quais questões do caderno passaram pela conferência: a guardada no caderno não leva a
+// marca, então o selo sumia nela. Olha a aula de onde ela veio.
+async function comSelo(db, erros) {
+  const chaveAula = e => Number(e.partes) > 1 ? e.topico_id + ':' + e.parte + '/' + e.partes : e.topico_id;
+  const aulas = {};
+  for (const e of erros) if (e.topico_id) aulas[chaveAula(e)] = e;
+  const ks = Object.keys(aulas), ok = new Set();
+  for (let i = 0; i < ks.length; i += 40) {
+    const lote = ks.slice(i, i + 40);
+    const r = await db.execute({
+      sql: `SELECT topico_id, json_extract(json, '$.questoes') AS ce, json_extract(json, '$.questoes_me') AS me,
+                   json_extract(json, '$.conferido_em') AS conferido_em, json_extract(json, '$.gabarito_v') AS gabarito_v
+            FROM conteudos WHERE topico_id IN (${lote.map(() => '?').join(',')})`, args: lote
+    });
+    for (const x of r.rows) {
+      const a = aulas[x.topico_id]; let p;
+      try { p = { questoes: JSON.parse(x.ce || '[]'), questoes_me: JSON.parse(x.me || '[]'), conferido_em: x.conferido_em, gabarito_v: x.gabarito_v }; } catch (_) { continue; }
+      p = soConferidas(p, a.disciplina + '\n' + a.topico);
+      for (const q of (p.questoes || []).concat(p.questoes_me || [])) if (q && q.enunciado) ok.add(chaveDaQuestao(q));
+    }
+  }
+  return ok;
+}
+
 module.exports = async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -81,10 +105,11 @@ module.exports = async (req, res) => {
               ORDER BY e.dominado, e.atualizado_em DESC LIMIT 400`,
         args: [aluno.id, editalId, editalId]
       });
+      const selo = await comSelo(db, r.rows);
       return res.status(200).json({
         erros: r.rows.filter(x => !suspensos.has(x.topico_id) && !fora.has(chaveDaQuestao(JSON.parse(x.questao)))).map(x => ({
           id: x.id, questao: JSON.parse(x.questao), topico: x.topico, disciplina: x.disciplina,
-          parte: x.parte, partes: x.partes, vezes_errada: x.vezes_errada,
+          parte: x.parte, partes: x.partes, vezes_errada: x.vezes_errada, conferida: selo.has(chaveDaQuestao(JSON.parse(x.questao))),
           dominado: !!x.dominado, acertos_seguidos: x.acertos_seguidos, devido: !x.dominado && x.proxima <= hoje
         }))
       });
@@ -110,7 +135,7 @@ module.exports = async (req, res) => {
       args: [aluno.id, hoje, editalId, editalId]
     });
     const errosVenc = await db.execute({
-      sql: `SELECT e.id, e.questao, e.topico_id, e.parte, e.chave, t.nome AS topico, d.nome AS disciplina
+      sql: `SELECT e.id, e.questao, e.topico_id, e.parte, e.partes, e.chave, t.nome AS topico, d.nome AS disciplina
             FROM erros e LEFT JOIN topicos t ON t.id = e.topico_id LEFT JOIN disciplinas d ON d.id = t.disciplina_id
             WHERE e.aluno_id = ? AND e.dominado = 0 AND e.proxima <= ? AND (e.edital_id = ? OR e.edital_id IS NULL OR ? IS NULL)
             ORDER BY e.proxima LIMIT ?`,
@@ -147,34 +172,36 @@ module.exports = async (req, res) => {
         });
       }
     }
+    const selo = await comSelo(db, errosVenc.rows);
+    let errosNaRevisao = 0;
     for (const e of errosVenc.rows) {
       if (suspensos.has(e.topico_id) || fora.has(e.chave)) continue;
       let q; try { q = JSON.parse(e.questao); } catch (_) { continue; }
-      questoes.push(Object.assign({ origem: 'erro', erro_id: e.id, topico_id: e.topico_id, parte: e.parte,
-        topico: e.topico, disciplina: e.disciplina }, q));
+      errosNaRevisao++;
+      questoes.push(Object.assign({}, q, { origem: 'erro', erro_id: e.id, conferida: selo.has(chaveDaQuestao(q)), topico_id: e.topico_id, parte: e.parte,
+        partes: e.partes, topico: e.topico, disciplina: e.disciplina }));
     }
 
-    const fc = await db.execute({
-      sql: `SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ? AND ${R.CARTAO_ESTUDADO}`,
-      args: [aluno.id, new Date().toISOString()]
-    });
-    const cad = await db.execute({
-      sql: 'SELECT COUNT(*) AS total, SUM(CASE WHEN dominado = 0 THEN 1 ELSE 0 END) AS ativos FROM erros WHERE aluno_id = ?',
-      args: [aluno.id]
-    });
+    const nfc = (await R.filaDeCartoes(db, aluno.id, editalId)).devidos.length, dose = Math.min(R.DOSE_CARTOES, nfc);
+    // o mesmo recorte da lista do caderno (?caderno=1), senão o botão dizia um número e a lista outro
+    const cad = (await db.execute({
+      sql: `SELECT topico_id, chave, dominado FROM erros WHERE aluno_id = ? AND (edital_id = ? OR edital_id IS NULL OR ? IS NULL)
+            ORDER BY dominado, atualizado_em DESC LIMIT 400`,
+      args: [aluno.id, editalId, editalId]
+    })).rows.filter(x => !suspensos.has(x.topico_id) && !fora.has(x.chave));
 
     return res.status(200).json({
       assuntos,
       assuntos_vencidos: venc.rows.length,
       // intercaladas: disciplinas misturadas, como na prova
       questoes: embaralhar(questoes),
-      erros_vencidos: errosVenc.rows.length,
-      fc_vencidos: Number((fc.rows[0] || {}).n) || 0,
-      caderno: { total: Number((cad.rows[0] || {}).total) || 0, ativos: Number((cad.rows[0] || {}).ativos) || 0 },
+      erros_vencidos: errosNaRevisao,
+      fc_vencidos: nfc,
+      caderno: { total: cad.length, ativos: cad.filter(x => !Number(x.dominado)).length },
       // dose do dia: o app traz no máximo 20 cartões por vez. Mostrar "284 cartões, 76 min"
       // assustava e travava a entrada na aula (13/12/2026).
-      fc_hoje: Math.min(20, Number((fc.rows[0] || {}).n) || 0),
-      minutos: Math.max(1, Math.round(questoes.length * 1.2 + Math.min(20, Number((fc.rows[0] || {}).n) || 0) * 0.25))
+      fc_hoje: dose,
+      minutos: Math.max(1, Math.round(questoes.length * 1.2 + dose * 0.25))
     });
   } catch (e) {
     return res.status(500).json({ erro: 'Erro interno', detalhe: String(e).slice(0, 200) });

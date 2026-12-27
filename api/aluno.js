@@ -1,7 +1,7 @@
 // GET: perfil + config do aluno logado (401 sem token — sinaliza que a API existe).
 // POST: salva config {data_prova, horas_dia, dias_semana}. Só muda o campo que vier no pedido.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, editalAtivo, definirDataProva, dataValida, diasAte } = require('./_lib');
-const { CARTAO_ESTUDADO } = require('./_revisao');
+const { filaDeCartoes } = require('./_revisao');
 const { limitarHoras, limitarDias, replanejar } = require('./_plano');
 
 module.exports = async (req, res) => {
@@ -15,13 +15,10 @@ module.exports = async (req, res) => {
   try {
     if (req.method === 'GET') {
       const ev = await db.execute({ sql: 'SELECT COUNT(*) AS n FROM eventos WHERE aluno_id = ?', args: [aluno.id] });
-      const fc = await db.execute({
-        sql: `SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO}`,
-        args: [aluno.id, agora()]
-      });
       // o edital em estudo é o ATIVO, não simplesmente o último cadastrado:
       // a conta pode guardar vários e o aluno escolhe qual está seguindo
       const editalAtual = await editalAtivo(db, aluno.id);
+      const fila = await filaDeCartoes(db, aluno.id, editalAtual ? editalAtual.id : null);
       // lida depois do edital ativo, que acerta a data da prova quando ela estava em dois lugares
       const c = await db.execute({ sql: 'SELECT data_prova, horas_dia, dias_semana FROM config WHERE aluno_id = ?', args: [aluno.id] });
       let nTopicos = 0, horasEdital = 0, editalData = null, editalTitulo = null;
@@ -48,7 +45,7 @@ module.exports = async (req, res) => {
         dias_para_prova: diasAte(editalAtual ? editalData : (c.rows[0] || {}).data_prova),
         n_topicos: nTopicos, horas_edital: horasEdital,
         eventos: Number(ev.rows[0].n),
-        flashcards_devidos: Number(fc.rows[0].n)
+        flashcards_devidos: fila.devidos.length
       });
     }
 

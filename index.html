@@ -385,8 +385,9 @@
   .espera{border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin:0 0 14px; font-size:.84rem; line-height:1.5}
   .espera.pronta{border-color:var(--accent)}
   /* a mesma espera, à vista quando a pessoa rolou a tela, abriu o Leitor ou foi para outra aba */
-  .espera-pil{position:fixed; left:50%; transform:translateX(-50%); bottom:176px; z-index:95; pointer-events:none; white-space:nowrap;
+  .espera-pil{position:fixed; left:50%; transform:translateX(-50%); bottom:176px; z-index:310; pointer-events:none; white-space:nowrap;
     background:var(--ink); color:var(--bg); border-radius:99px; padding:8px 14px; font-size:.78rem; font-weight:700; box-shadow:0 4px 18px rgba(0,0,0,.25)}
+  body.pc-aberto .espera-pil{bottom:84px}
   .espera-b{height:8px; border-radius:99px; background:var(--line); overflow:hidden; margin:8px 0}
   .espera-b i{display:block; height:100%; background:var(--accent); transition:width .4s}
   .q-selo{display:inline-block; font-size:.68rem; font-weight:600; letter-spacing:0; text-transform:none; padding:2px 8px; border-radius:99px; background:var(--accent-soft, #e6f2ec); color:var(--accent); margin-left:6px; white-space:nowrap}
@@ -403,19 +404,22 @@
 
   /* flashcards */
   .fc{perspective:900px; height:170px; cursor:pointer; margin-bottom:12px}
-  .fc-in{position:relative; width:100%; height:100%; transition:transform .5s; transform-style:preserve-3d}
-  .fc.flip .fc-in{transform:rotateY(180deg)}
+  .fc-in{position:relative; width:100%; height:100%; -webkit-transition:-webkit-transform .5s; transition:transform .5s; -webkit-transform-style:preserve-3d; transform-style:preserve-3d}
+  .fc.flip .fc-in{-webkit-transform:rotateY(180deg); transform:rotateY(180deg)}
   @media(prefers-reduced-motion:reduce){
-    .fc-in{transition:none}
+    .fc-in, .fc-f, .fc-b{-webkit-transition:none; transition:none}
     .proc li.on:not(.done) .spin{animation:none}
   }
   .fc-f,.fc-b{
-    position:absolute; inset:0; backface-visibility:hidden; border-radius:14px;
+    position:absolute; inset:0; -webkit-backface-visibility:hidden; backface-visibility:hidden; border-radius:14px;
+    /* a face de trás some na metade do giro: sem isto, aparelho que ignora o backface mostrava o texto espelhado */
+    transition:visibility 0s .25s;
     display:flex; align-items:center; justify-content:center; text-align:center; padding:18px;
     font-size:.92rem;
   }
-  .fc-f{background:var(--accent); color:var(--on-accent); font-weight:600}
-  .fc-b{background:var(--card2); border:1px solid var(--line); transform:rotateY(180deg); font-size:.85rem}
+  .fc-f{background:var(--accent); color:var(--on-accent); font-weight:600; -webkit-transform:rotateY(0deg); transform:rotateY(0deg)}
+  .fc.flip .fc-f, .fc:not(.flip) .fc-b{visibility:hidden}
+  .fc-b{background:var(--card2); border:1px solid var(--line); -webkit-transform:rotateY(180deg); transform:rotateY(180deg); font-size:.85rem}
   .fc-acts{display:flex; gap:8px}
   .fc-acts button{
     flex:1; border:1px solid var(--line); background:var(--card); color:var(--ink);
@@ -3099,6 +3103,7 @@
             <button class="btn ghost small" style="margin:0" id="btnMaisF" onclick="gerarMais('flashcards')">Quero mais flashcards</button>
             <button class="btn ghost small" style="margin:0" onclick="abrirBaralho()">Abrir todos os cartões</button>
           </div>
+          <p class="muted" id="fcDe" style="display:none; font-size:.76rem; margin:0 0 8px"></p>
           <div class="fc" id="fc" onclick="this.classList.toggle('flip')" role="button" tabindex="0" aria-label="Virar flashcard">
             <div class="fc-in">
               <div class="fc-f" id="fcF">Os flashcards deste assunto aparecem aqui.</div>
@@ -5000,8 +5005,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
                 x.sessoes_por_dia + ' assunto' + (x.sessoes_por_dia > 1 ? 's' : '') + ' por dia em média.' +
                 (x.cobertura && x.cobertura.fora ? ' Até a prova cabem ' + x.cobertura.percentual + '% do edital.' : ''));
           if(x.primeira){
-            if(btn){ btn.disabled = true; btn.textContent = 'Escrevendo a sua primeira aula…'; }
-            return escreverPrimeiraAula(x.primeira).then(function(){
+            if(btn){ btn.disabled = true; }
+            return escreverPrimeiraAula(x.primeira, btn).then(function(){
               if(btn){ btn.disabled = false; btn.textContent = 'Gerar meu cronograma'; }
               enterApp();
             });
@@ -5017,11 +5022,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   // A espera acontece aqui, com o plano sendo montado, e não na primeira tela do
   // estudo: quem chega à tela Hoje já encontra a aula pronta. Nunca segura mais que 30 s.
-  function escreverPrimeiraAula(it){
+  // O botão diz quanto já ficou pronto (das cinco partes, como na tela Hoje) e o tempo.
+  function escreverPrimeiraAula(it, btn){
+    var prontas = 0, desde = Date.now();
+    function pintar(){
+      var seg = Math.round((Date.now() - desde) / 1000);
+      if(btn && btn.disabled) btn.textContent = 'Escrevendo a sua primeira aula · ' + (prontas * 20) + '% · ' + Math.floor(seg / 60) + ':' + ('0' + (seg % 60)).slice(-2);
+    }
+    var relogio = setInterval(pintar, 1000); pintar();
     var pedidos = Promise.all(['texto', 'apoio', 'midia', 'pratica'].map(function(b){
-      return apiFetch(urlConteudo(it, b)).catch(function(){});
+      return apiFetch(urlConteudo(it, b)).then(function(r){ if(r && r.ok){ prontas++; pintar(); } }).catch(function(){});
     })).then(function(){ return apiFetch(urlConteudo(it) + '&finalizar=1'); }).catch(function(){});
-    return Promise.race([pedidos, new Promise(function(ok){ setTimeout(ok, 30000); })]);
+    return Promise.race([pedidos, new Promise(function(ok){ setTimeout(ok, 30000); })]).then(function(){ clearInterval(relogio); });
   }
 
   /* ---------- navigation ---------- */
@@ -5780,7 +5792,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       (dd === 0 ? 'A prova é hoje. ' : '') +
       'Até a véspera da prova (' + fmtData(d.data_prova) + ') você cobre <b>' + c.percentual + '%</b> do edital: ' +
       fmtHoras(c.horas_dentro) + ' de ' + fmtHoras(c.horas_totais) + '. <b>Faltam ' + fmtHoras(c.horas_fora) + '</b>.<br>' +
-      'Ficam para depois da prova <b>' + c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto' : ' assuntos') + '</b>. Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. ' + criterio + ' ' + textoCaberia(c, dd) +
+      'Não ' + (c.assuntos_fora === 1 ? 'cabe' : 'cabem') + ' até a prova <b>' + c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto' : ' assuntos') + '</b>, que ' + (c.assuntos_fora === 1 ? 'fica' : 'ficam') + ' sem data. Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. ' + criterio + ' ' + textoCaberia(c, dd) +
       '<br><button class="btn ghost small" style="margin-top:9px" onclick="verOQueFicaDeFora()">Ver o que fica de fora</button>' +
       ' <button class="btn ghost small" style="margin-top:9px" onclick="irParaRitmo()">Aumentar minhas horas</button>';
   }
@@ -5799,7 +5811,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       return '<li>' + esc(x.nome) + (x.disciplina ? ' <span class="muted">· ' + esc(x.disciplina) + '</span>' : '') +
         (x.incidencia != null ? ' <span class="num" style="opacity:.7">incidência ' + x.incidencia + '/10</span>' : '') + '</li>';
     }).join('');
-    $('visorTit').textContent = 'O que fica para depois da prova';
+    $('visorTit').textContent = 'O que não cabe até a prova';
     $('visorBaixar').style.display = 'none';
     VISOR = null;
     $('visorBody').innerHTML =
@@ -6846,6 +6858,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!it || !CONT){ toast('Abra um assunto primeiro'); return; }
     var alvo = (tipo === 'flashcards') ? 'flashcards' : (Q_FMT === 'me' ? 'questoes_me' : 'questoes');
     var btn = $(tipo === 'flashcards' ? 'btnMaisF' : 'btnMaisQ');
+    // aqui o servidor responde de uma vez só: não há porcentagem verdadeira, então mostra o tempo
+    var desde = Date.now(), relogio = setInterval(function(){
+      var s = Math.round((Date.now() - desde) / 1000);
+      if(btn && btn.disabled) btn.textContent = 'Gerando… ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+      else clearInterval(relogio);
+    }, 1000);
     if(btn){ btn.disabled = true; btn.textContent = 'Gerando…'; }
     if(tipo !== 'flashcards' && !completar){
       var resB = $('qResultado');
@@ -6858,9 +6876,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(x.s !== 200 || !x.d.novos){ if(!completar) toast(x.d.erro || 'Não consegui gerar agora'); if(tipo !== 'flashcards' && !completar) pintarPlacar(); return; }
         CONT[alvo] = (CONT[alvo] || []).concat(x.d.novos);
         if(tipo === 'flashcards'){
-          fcs = CONT.flashcards.map(function(c){ return [c.frente, c.verso]; });
-          FC_HOJE = fcs.slice();
-          apiFetch('/api/flashcard', { lote: x.d.novos, topico_id: it.topico_id }).catch(function(){});
+          FC_HOJE = CONT.flashcards.map(function(c){ return [c.frente, c.verso]; });
+          if(FC_MODO === 'hoje') fcHoje();
+          apiFetch('/api/flashcard', { lote: x.d.novos, topico_id: it.topico_id, mais: true }).catch(function(){});
           toast('+' + x.d.novos.length + ' flashcards ✓');
         } else {
           if(completar){
@@ -8398,6 +8416,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // assunto (até 8) ou zera a fila de revisões. Antes nenhum caminho marcava
   // o verbo como concluído e o anel nunca chegava a 8 de 8.
   var FC_AVAL = {};
+  var FC_SAIU = {}, FC_DE = '', FC_TOTAL = 0, FC_VIRANDO = false;   // já avaliados no treino; de qual assunto é o FC_HOJE; total da fila
+  // O servidor manda até 20 por vez. Toda tela diz o mesmo número, do mesmo jeito.
+  function qtdCartoes(n){ return n > 20 ? '20 de ' + n + ' cartões' : n + (n === 1 ? ' cartão' : ' cartões'); }
+  // Cartões do assunto que ainda faltam neste treino (o que já foi avaliado não volta)
+  function fcHoje(){
+    var faltam = (FC_HOJE || []).filter(function(c){ return !FC_SAIU[c[0]]; });
+    if(!faltam.length) return;
+    fcs = faltam; fcI = 0; fcMostra();
+  }
   function treinarFeito(n){ evento('flashcards_concluidos', 'treinar', { cartoes: n, modo: FC_MODO }, 'concluido'); }
   var fcLabels = ['Errei — volta em 10 min', 'Quase — volta em 1 dia', 'Fácil — volta em 4 dias'];
 
@@ -8414,10 +8441,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('fcModoRev').classList.toggle('sel', m === 'revisao');
     if(m === 'hoje'){
       if(FC_HOJE && FC_HOJE.length){
-        fcs = FC_HOJE.slice(); fcI = 0; fcMostra();
+        // tudo avaliado: tocar aqui recomeça o treino; no meio dele, segue de onde estava
+        if(FC_HOJE.every(function(c){ return FC_SAIU[c[0]]; })) FC_SAIU = {};
+        fcHoje();
         $('fcSub').textContent = 'Cartões do assunto que você está estudando';
       } else {
-        $('fc').classList.remove('flip');
+        fcs = API && TOKEN ? [] : fcs;
+        $('fc').classList.remove('flip'); $('fcDe').style.display = 'none';
         $('fcF').textContent = 'Carregando os cartões do assunto…';
         $('fcB').textContent = '';
         $('fcSub').textContent = 'Assim que a teoria carregar, os cartões aparecem aqui';
@@ -8426,16 +8456,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
     $('fcSub').textContent = 'Carregando o que está vencido…';
     apiFetch('/api/flashcard').then(function(r){ return r.json(); }).then(function(d){
-      FC_REV = d.devidos || [];
+      if(FC_MODO !== 'revisao') return;        // voltou para o assunto de hoje: não mistura as duas filas
+      FC_REV = d.devidos || []; FC_TOTAL = d.total != null ? d.total : FC_REV.length;
       if(!FC_REV.length){
+        fcs = []; $('fc').classList.remove('flip'); $('fcDe').style.display = 'none';
         $('fcF').textContent = 'Nada vencido agora ✓';
-        $('fcB').textContent = 'Suas revisões voltam no momento certo do esquecimento — de qualquer assunto já estudado.';
+        $('fcB').textContent = 'Suas revisões voltam no momento certo do esquecimento — de qualquer assunto já estudado neste edital.';
         $('fcSub').textContent = 'Nenhuma revisão pendente';
         return;
       }
       fcs = FC_REV.map(function(x){ return [x.frente, x.verso]; });
       fcI = 0; fcMostra();
-      $('fcSub').textContent = FC_REV.length + ' cartão(ões) vencido(s), de todos os assuntos já estudados';
+      $('fcSub').textContent = qtdCartoes(FC_TOTAL) + ' para revisar, um assunto de cada vez';
     }).catch(function(){ $('fcSub').textContent = 'Não consegui carregar as revisões'; });
   }
 
@@ -8504,12 +8536,19 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   function fcMostra(){
-    var fc = $('fc'); fc.classList.remove('flip');
+    var fc = $('fc'); fc.classList.remove('flip'); FC_VIRANDO = false;
     if(!fcs.length) return;
+    // na revisão, de onde é o cartão (a fila junta os do mesmo assunto)
+    var de = FC_MODO === 'revisao' && FC_REV[fcI], rot = $('fcDe');
+    if(rot){
+      rot.textContent = de ? (de.topico ? de.disciplina + ' · ' + de.topico : 'Cartão que você criou') : '';
+      rot.style.display = de ? 'block' : 'none';
+    }
     $('fcF').textContent = semMd(fcs[fcI][0]);
     $('fcB').textContent = semMd(fcs[fcI][1]);
   }
   function fcNext(grade){
+    if(!fcs.length || FC_VIRANDO) return;     // dois toques seguidos avaliavam um cartão que nem apareceu
     toast(fcLabels[grade]);
     evento('flashcard_revisado', 'treinar', { nota: grade, modo: FC_MODO }, 'em_andamento');
     if(FC_MODO === 'hoje' && fcs[fcI]){
@@ -8517,11 +8556,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       // "Errei" manda o cartão para o fim da fila; "Quase"/"Fácil" o tiram da sessão.
       var atual = fcs[fcI];
       FC_AVAL[atual[0]] = true;
-      apiFetch('/api/flashcard', { revisar_frente: atual[0], nota: grade }).catch(function(){});
+      apiFetch('/api/flashcard', { revisar_frente: atual[0], nota: grade, topico_id: (itemAtivo() || {}).topico_id }).catch(function(){});
       var meta = Math.min((FC_HOJE || fcs).length, 8), feitos = Object.keys(FC_AVAL).length;
       if(feitos >= meta && !FEITOS.treinar){ treinarFeito(feitos); }
       fcs.splice(fcI, 1);
-      if(grade === 0) fcs.push(atual);
+      if(grade === 0) fcs.push(atual); else FC_SAIU[atual[0]] = true;
       if(!fcs.length){
         $('fc').classList.remove('flip');
         $('fcF').textContent = 'Treino concluído ✓';
@@ -8531,30 +8570,31 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       }
       if(fcI >= fcs.length) fcI = 0;
       $('fc').classList.remove('flip');
-      $('fcSub').textContent = fcs.length + ' cartão(ões) restante(s) neste treino';
-      setTimeout(fcMostra, 260);
+      $('fcSub').textContent = (fcs.length === 1 ? 'Falta 1 cartão' : 'Faltam ' + fcs.length + ' cartões') + ' neste treino';
+      FC_VIRANDO = true; setTimeout(fcMostra, 260);
       return;
     }
     if(FC_MODO === 'revisao' && FC_REV[fcI] && FC_REV[fcI].id){
       apiFetch('/api/flashcard', { revisar: FC_REV[fcI].id, nota: grade }).catch(function(){});
-      FC_REV.splice(fcI, 1); fcs.splice(fcI, 1);
+      FC_REV.splice(fcI, 1); fcs.splice(fcI, 1); FC_TOTAL = Math.max(FC_REV.length, FC_TOTAL - 1);
       if(!fcs.length){
-        $('fc').classList.remove('flip');
-        $('fcF').textContent = 'Revisões em dia ✓';
-        $('fcB').textContent = 'Você zerou a fila de hoje. Os cartões voltam no momento certo.';
-        $('fcSub').textContent = 'Nenhuma revisão pendente';
+        $('fc').classList.remove('flip'); $('fcDe').style.display = 'none';
+        $('fcF').textContent = FC_TOTAL ? 'Dose de hoje feita ✓' : 'Revisões em dia ✓';
+        $('fcB').textContent = FC_TOTAL ? 'Ainda há cartões esperando. Toque em "Revisões pendentes" para seguir agora, ou continue amanhã.' : 'Você zerou a fila de hoje. Os cartões voltam no momento certo.';
+        $('fcSub').textContent = FC_TOTAL ? 'Restam ' + FC_TOTAL + (FC_TOTAL === 1 ? ' cartão' : ' cartões') : 'Nenhuma revisão pendente';
         if(!FEITOS.treinar) treinarFeito(0);
         carregarReal();
         return;
       }
       if(fcI >= fcs.length) fcI = 0;
-      setTimeout(fcMostra, 260);
-      $('fcSub').textContent = FC_REV.length + ' cartão(ões) vencido(s) restante(s)';
+      $('fc').classList.remove('flip');
+      FC_VIRANDO = true; setTimeout(fcMostra, 260);
+      $('fcSub').textContent = (FC_REV.length === 1 ? 'Falta ' : 'Faltam ') + FC_REV.length + (FC_TOTAL > FC_REV.length ? ' desta dose · ' + FC_TOTAL + ' na fila' : FC_REV.length === 1 ? ' cartão' : ' cartões');
       return;
     }
     fcI = (fcI + 1) % fcs.length;
     $('fc').classList.remove('flip');
-    setTimeout(fcMostra, 260);
+    FC_VIRANDO = true; setTimeout(fcMostra, 260);
   }
 
   /* ---------- charts ---------- */
@@ -9253,7 +9293,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
     var dias = Object.keys(porDia).sort();
     var total = dias.reduce(function(n, k){ return n + porDia[k].length; }, 0);
-    var horas = itens.reduce(function(n, x){ return n + (Number(x.horas) || 0); }, 0);
+    var horas = itens.reduce(function(n, x){ return n + (x.data ? Number(x.horas) || 0 : 0); }, 0);
+    var fora = itens.filter(function(x){ return x.fora_da_prova; }).length;
 
     if(logo) doc.addImage(logo, 'PNG', M, y, 39.2, 9);
     letra(8.5, false, CINZA); doc.text('Gerado em ' + fmtData(hojeDia()), 210 - M, y + 6, { align: 'right' });
@@ -9266,7 +9307,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       (d.data_prova ? ' · prova em ' + fmtData(d.data_prova) : '')), M, y + 1);
     y += 7;
     letra(8.5, false, CINZA);
-    doc.splitTextToSize('Marque cada aula ao terminar, no papel ou tocando no quadrinho. A marcação daqui não muda o aplicativo. Se o seu plano for reorganizado, baixe o cronograma de novo.', L)
+    doc.splitTextToSize('Marque cada aula ao terminar, no papel ou tocando no quadrinho. A marcação daqui não muda o aplicativo. Se o seu plano for reorganizado, baixe o cronograma de novo.' +
+      (fora ? ' Mais ' + fora + (fora === 1 ? ' aula não cabe' : ' aulas não cabem') + ' até a prova e ' + (fora === 1 ? 'fica' : 'ficam') + ' sem data: veja a lista no Plano.' : ''), L)
       .forEach(function(l){ doc.text(l, M, y); y += 4; });
     y += 3;
 
@@ -11220,6 +11262,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     limparNormaLocal();
     RESP = {};
     CONT_TOKEN = '';      // blocos do assunto anterior param de valer
+    if(API && TOKEN){ FC_HOJE = null; fcModo('hoje'); }   // e os cartões dele saem da tela
     Q_INICIO = 0;
     $('lerIntro').textContent = 'A IA está escrevendo a aula deste assunto agora. Na primeira vez costuma levar de 1 a 4 minutos; depois, abre na hora.';
     if($('mnemBox')) $('mnemBox').innerHTML = '<p class="muted" style="font-size:.85rem">Montando o macete…</p>';
@@ -11312,8 +11355,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
      A porcentagem é das partes prontas de verdade (cinco), não uma estimativa. */
   var ESPERA_AULA = null;
   function esperaIniciar(cracha){
+    // a mesma aula recarregada no meio da espera continua contando o tempo de onde estava
+    var antes = ESPERA_AULA && ESPERA_AULA.cracha === cracha && !ESPERA_AULA.acabou ? ESPERA_AULA.desde : 0;
     esperaFim();
-    ESPERA_AULA = { cracha: cracha, desde: Date.now(), relogio: setInterval(esperaPintar, 1000) };
+    ESPERA_AULA = { cracha: cracha, desde: antes || Date.now(), pct: 0, relogio: setInterval(esperaPintar, 1000) };
   }
   function esperaFim(){
     if(ESPERA_AULA) clearInterval(ESPERA_AULA.relogio);
@@ -11324,7 +11369,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // Terminou: diz que ficou pronto (antes a barra só sumia, sem aviso). Some sozinho depois.
   function esperaPronta(x, box){
     if(!x.mostrou) return esperaFim();          // já estava pronto: abriu na hora, não há o que avisar
-    clearInterval(x.relogio);
+    clearInterval(x.relogio); x.acabou = true;
     var falhou = !CONT.conferido_em;
     box.classList.add('pronta'); box.style.display = 'block';
     box.innerHTML = falhou
@@ -11336,7 +11381,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function esperaPilula(box, texto){
     var p = $('esperaPil'); if(!p) return;
     var r = box.getBoundingClientRect();
-    var coberta = document.body.classList.contains('vjan-aberta') || $('leitor').classList.contains('open');
+    // a janela de cartões, a revisão e o simulado também ficam por cima da barra: ali a porcentagem sumia
+    var coberta = document.body.classList.contains('vjan-aberta') || $('leitor').classList.contains('open') || document.body.classList.contains('pc-aberto') ||
+      ['revModal', 'simModal', 'cadModal', 'baralho'].some(function(id){ return $(id) && $(id).classList.contains('open'); });
     var vendo = !coberta && r.height > 0 && r.bottom > 20 && r.top < innerHeight - 90;
     p.textContent = texto; p.style.display = vendo ? 'none' : 'block';
   }
@@ -11350,14 +11397,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     x.mostrou = true;
     var p = (ESPERA && ESPERA.cracha === x.cracha) ? (ESPERA.completo ? { apoio: 1, midia: 1, pratica: 1 } : ESPERA.prontas) : {};
     var partes = [['Aula', aula], ['Macete e mapa', p.apoio], ['Podcast e música', p.midia], ['Questões e cartões', p.pratica], ['Conferência', false]];
-    var pct = partes.filter(function(k){ return k[1]; }).length * 20;
+    var pct = x.pct = partes.filter(function(k){ return k[1]; }).length * 20;
+    var tempo = Math.floor(seg / 60) + ':' + ('0' + (seg % 60)).slice(-2);
     box.style.display = 'block';
     box.innerHTML = '<b>' + (aula ? 'A aula já pode ser lida. O resto está ficando pronto' : 'Preparando este assunto pela primeira vez') + ' · ' + pct + '%</b>' +
       '<div class="espera-b"><i style="width:' + Math.max(pct, 4) + '%"></i></div>' +
       partes.map(function(k){ return (k[1] ? '✓ ' : '… ') + k[0]; }).join(' · ') +
-      '<div class="muted" style="margin-top:4px">' + Math.floor(seg / 60) + ':' + ('0' + (seg % 60)).slice(-2) + ' · ' +
+      '<div class="muted" style="margin-top:4px">' + tempo + ' · ' +
       (seg < 240 ? 'costuma levar de 1 a 4 minutos. Depois disso, abre na hora.' : 'está demorando mais que o normal. Você pode estudar outro assunto e voltar a este depois.') + '</div>';
-    esperaPilula(box, (aula ? 'Aula pronta, faltam partes' : 'Preparando o assunto') + ' · ' + pct + '%');
+    esperaPilula(box, (aula ? 'Aula pronta, faltam partes' : 'Preparando o assunto') + ' · ' + pct + '% · ' + tempo);
   }
 
   // Chamado quando a teoria chega. completo = o assunto veio inteiro do banco.
@@ -11529,6 +11577,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // conteúdo de outra. Agora só o carregamento mais novo pode escrever na tela.
   var CARGA = 0;
 
+  // O que não cabe até a véspera não é aula marcada: perde a data em todas as telas e no PDF
+  // e aparece junto, como "não cabe até a prova" (antes surgia agendado para depois dela).
+  function semDataDepoisDaProva(d){
+    (d.itens || []).concat(d.hoje || []).forEach(function(x){ if(x.fora_da_prova) x.data = null; });
+    return d;
+  }
+
   function carregarReal(){
     if(!(API && TOKEN)) return;
     var minha = ++CARGA;
@@ -11539,7 +11594,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return apiFetch('/api/cronograma', { gerar: true }).then(function(){ carregarReal(); });
       }
       if(!d || !d.hoje) return;
-      REAL = d;
+      REAL = semDataDepoisDaProva(d);
       var it = itemAtivo();
       aplicarHojeReal(d, it);
       pintarRecentes(d, it);
@@ -11557,6 +11612,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       ESPERA_DESDE = t0; SAIDA_AVISADA = false;
       var cracha = String(it.cron_id || (it.topico_id + ':' + (it.parte || 1)));
       ESPERA = null;
+      if(FC_DE !== cracha && FC_MODO === 'hoje'){ FC_HOJE = null; fcModo('hoje'); }   // nada de cartão de outro assunto enquanto espera
       esperaIniciar(cracha);
       if(!refazendo) buscarRestante(it);
       apiFetch(urlConteudo(it, 'texto') + (REFAZER ? '&refazer=1' : ''))
@@ -12071,7 +12127,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var nq = (REV.questoes || []).length, fc = REV.fc_vencidos || 0, cad = (REV.caderno || {}).ativos || 0;
     var linha = $('revLinha');
     if(linha){
-      var pz = []; if(nq) pz.push(nq + (nq === 1 ? ' questão' : ' questões')); if(fc) pz.push(Math.min(fc, 20) + ' cartões');
+      var pz = []; if(nq) pz.push(nq + (nq === 1 ? ' questão' : ' questões')); if(fc) pz.push(qtdCartoes(fc));
       linha.style.display = (nq || fc || cad) ? 'flex' : 'none';
       linha.innerHTML = '<span>🔁 Revisão do dia' + (pz.length ? ' · ' + pz.join(' · ') : '') + '</span><small>' + (REV.minutos ? REV.minutos + ' min' : '') + ' ›</small>';
     }
@@ -12080,7 +12136,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var partes = [];
     if((REV.assuntos || []).length) partes.push(REV.assuntos.length + (REV.assuntos.length === 1 ? ' assunto' : ' assuntos'));
     if(REV.erros_vencidos) partes.push(REV.erros_vencidos + (REV.erros_vencidos === 1 ? ' erro do caderno' : ' erros do caderno'));
-    if(fc) partes.push(Math.min(fc, 20) + (fc === 1 ? ' cartão para hoje' : ' cartões para hoje'));   // dose do dia, não o acumulado
+    if(fc) partes.push(qtdCartoes(fc) + ' para hoje');   // a dose e o total, iguais aos da Evolução
     if(nq){
       $('rvTit').textContent = 'Revisão de hoje · ~' + REV.minutos + ' min';
       $('rvSub').textContent = partes.join(' · ') + '. Relembrar agora, no ponto certo, é o que impede o esquecimento — e leva poucos minutos.';
@@ -12094,7 +12150,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }).join('');
     $('rvBtn').style.display = nq ? '' : 'none';
     $('rvFc').style.display = fc ? '' : 'none';
-    $('rvFc').textContent = 'Cartões vencidos (' + fc + ')';
+    $('rvFc').textContent = 'Revisar ' + qtdCartoes(fc);
     $('rvCad').style.display = (REV.caderno || {}).total ? '' : 'none';
     $('rvCad').textContent = 'Caderno de erros (' + cad + ')';
   }
@@ -12328,8 +12384,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           '<div class="ac-barra"><i style="width:' + p + '%; background:' + (p < 60 ? 'var(--crit)' : (p < 75 ? 'var(--warm)' : 'var(--accent)')) + '"></i></div></div>';
       }).join('') +
       '<h3 style="font-size:.9rem; margin:16px 0 8px">Correção</h3>' + itens.map(function(i, k){
+        var selo = i.conferida ? SELO_Q : '';
         var gab = i.tipo === 'me' ? String.fromCharCode(65 + Number(i.correta)) + ') ' + esc((i.alternativas || [])[i.correta] || '') : (i.gabarito ? 'Certo' : 'Errado');
-        return '<div class="rv-res"><b>' + (k + 1) + '. ' + esc(i.enunciado) + '</b>' +
+        return '<div class="rv-res"><b>' + (k + 1) + '. ' + esc(i.enunciado) + '</b>' + selo +
           '<small style="display:block; margin-top:4px; color:' + (i.resposta === null ? 'var(--muted)' : (i.certa ? 'var(--good)' : 'var(--crit)')) + '">' +
           (i.resposta === null ? 'Sem resposta' : (i.certa ? 'Acertou' : 'Errou')) + ' · Gabarito: ' + gab + '</small>' +
           (i.comentario ? '<small style="display:block; margin-top:4px">' + esc(i.comentario) + '</small>' : '') +
@@ -12374,7 +12431,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var tp = (e.topico || 'Assunto') + (Number(e.partes) > 1 ? ' · parte ' + e.parte : '');
       return '<div class="bk-item" style="--kc:' + (e.dominado ? 'var(--good)' : 'var(--crit)') + '" onclick="this.classList.toggle(\'open\')">' +
         '<span class="cad-st' + (e.dominado ? ' ok' : '') + '">' + (e.dominado ? 'dominada ✓' : (e.devido ? 'volta hoje' : 'errada ' + e.vezes_errada + 'x')) + '</span>' +
-        '<span class="tp">' + esc(tp) + '</span>' +
+        '<span class="tp">' + esc(tp) + '</span>' + (e.conferida ? SELO_Q : '') +
         '<div class="fr">' + esc(q.enunciado) + '</div>' +
         '<div class="vs"><b>' + resp + '</b><br>' + md(q.comentario || '') +
         '<br><button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="event.stopPropagation(); cadDenunciar(\'' + e.id + '\')">Esta questão está errada?</button></div></div>';
@@ -12430,7 +12487,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // as abas trocam de AULA dentro do dia.
   function desenharAulasDoDia(it){
     var box = $('aulasDia'); if(!box) return;
-    var doDia = ((REAL || {}).itens || []).filter(function(x){ return x.data === it.data; });
+    var doDia = ((REAL || {}).itens || []).filter(function(x){ return x.data && x.data === it.data; });
     if(doDia.length < 2){ box.style.display = 'none'; box.innerHTML = ''; return; }
     box.style.display = '';
     box.innerHTML = '<span class="ad-tit">' + doDia.length + ' aulas neste dia</span><div class="ad-abas">' +
@@ -12497,6 +12554,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var dias = diasDoCronograma(), i = dias.indexOf(it.data);
       if($('hnAnt')) $('hnAnt').disabled = (i <= 0);
       if($('hnProx')) $('hnProx').disabled = (i < 0 || i >= dias.length - 1);
+    } else if(it.fora_da_prova && $('hnData')){
+      $('hnData').textContent = 'Não cabe até a prova';
+      $('hnTag').textContent = 'sem data'; $('hnTag').className = 'tag fut'; $('hnTag').style.display = 'inline-block';
+      $('hnVoltarHoje').style.display = d.hoje && it.cron_id === d.hoje.cron_id ? 'none' : 'block';
     }
     desenharSessoesDia(d, it);
     $('nextT').textContent = 'Continuar: ' + it.topico + parteTxt;
@@ -12688,12 +12749,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function aplicarFlashcards(c){
     if(!(c.flashcards && c.flashcards.length)) return;
-    fcs = c.flashcards.map(function(x){ return [x.frente, x.verso]; });
-    FC_HOJE = fcs.slice(); FC_MODO = 'hoje'; FC_AVAL = {};
-    if($('fcModoHoje')){ $('fcModoHoje').classList.add('sel'); $('fcModoRev').classList.remove('sel'); }
-    fcI = 0; $('fcF').textContent = semMd(fcs[0][0]); $('fcB').textContent = semMd(fcs[0][1]);
+    // Chega mais de uma vez para o mesmo assunto (aula, bloco de questões, conferência): o que
+    // já foi avaliado não volta, e quem está nas revisões pendentes não é tirado de lá.
+    if(FC_DE !== CONT_DONO){ FC_DE = CONT_DONO; FC_AVAL = {}; FC_SAIU = {}; }
+    FC_HOJE = c.flashcards.map(function(x){ return [x.frente, x.verso]; });
+    if(FC_MODO === 'hoje'){ fcHoje(); $('fcSub').textContent = 'Cartões do assunto que você está estudando'; }
     var it = itemAtivo();
-    if(it && c.conferido_em) apiFetch('/api/flashcard', { lote: c.flashcards, topico_id: it.topico_id }).catch(function(){});
+    if(it && c.conferido_em) apiFetch('/api/flashcard', { lote: c.flashcards, topico_id: it.topico_id, partes: it.partes || 1 }).catch(function(){});
   }
 
   // A IA numera os textos de apoio ("o texto 0", "no texto 2"), mas cada item já traz o seu texto: tira o número (13/12/2026).
@@ -12941,7 +13003,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">' +
         (rp.atrasadas > 0 ? (rp.atrasadas === 1 ? 'Uma sessão atrasada voltou' : rp.atrasadas + ' sessões atrasadas voltaram') + ' para o calendário. ' : '') +
         'Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. Por isso <b>faltam ' + fmtHoras(c.horas_fora) + '</b>: ' +
-        c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto fica' : ' assuntos ficam') + ' para depois da prova. ' + textoCaberia(c, dd) + '</p>' +
+        c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto não cabe até a prova e fica' : ' assuntos não cabem até a prova e ficam') + ' sem data. ' + textoCaberia(c, dd) + '</p>' +
         '<p style="font-size:.78rem; margin-top:8px"><button class="lg-alt" style="padding:0" onclick="verOQueFicaDeFora()">Ver o que ficou de fora →</button><br>' +
         '<button class="lg-alt" style="padding:0; margin-top:6px" onclick="irParaRitmo()">Ajustar minhas horas →</button></p>';
     } else if(rp.atrasadas > 0){
@@ -13088,7 +13150,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           '<span class="an">' + esc(x.topico) +
             (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') +
             (x.horas ? ' <span class="muted">· ' + fmtHoras(x.horas) + '</span>' : '') + '</span>' +
-          '<span class="ah num">' + fmtData(x.data) + '</span></button>';
+          '<span class="ah num">' + (x.data ? fmtData(x.data) : x.fora_da_prova ? 'não cabe até a prova' : '') + '</span></button>';
       });
       html += '</div></div>';
     });
@@ -13105,7 +13167,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(!porDia[x.data]){ porDia[x.data] = []; ordem.push(x.data); }
         porDia[x.data].push(x);
       });
-    if(!ordem.length) return '<p class="muted" style="font-size:.85rem">Nenhuma sessão agendada ainda.</p>';
+    var semData = itens.filter(function(x){ return x.fora_da_prova; });
+    if(!ordem.length && !semData.length) return '<p class="muted" style="font-size:.85rem">Nenhuma sessão agendada ainda.</p>';
 
     var html = '', k = 0, discCor = {}, kc = 0;
     itens.forEach(function(x){ if(discCor[x.disciplina] === undefined){ discCor[x.disciplina] = PAL[kc % PAL.length]; kc++; } });
@@ -13149,6 +13212,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       }
       html += '</div></div>';
     });
+    if(semData.length){
+      html += '<div class="disc" id="dia_fora"><button class="disc-h" onclick="document.getElementById(\'dia_fora\').classList.toggle(\'open\')">' +
+        '<span class="nm">Não cabem até a prova <span class="muted" style="font-weight:600">· sem data</span></span>' +
+        '<span class="hrs num">' + semData.length + (semData.length === 1 ? ' sessão' : ' sessões') + '</span></button><div class="assuntos">' +
+        semData.map(function(x){
+          return '<button class="a-row" style="width:100%; background:none; border:none; text-align:left; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
+            '<span class="st next"></span><span class="an">' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') +
+            '<small style="display:block; font-size:.72rem; font-weight:700; color:' + discCor[x.disciplina] + '">' + esc(x.disciplina) + '</small></span></button>';
+        }).join('') + '</div></div>';
+    }
     return html;
   }
 
@@ -13336,21 +13409,21 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     drawHeat(dd.dias_ativos);
 
     $('tCobV').textContent = dd.cobertura.pct + '%';
-    $('tCobD').textContent = dd.cobertura.concluidos + ' de ' + dd.cobertura.total + ' tópicos';
+    $('tCobD').textContent = dd.cobertura.concluidos + ' de ' + dd.cobertura.total + ' sessões';
     $('tAcertoV').textContent = (dd.questoes.pct == null) ? '—' : dd.questoes.pct + '%';
     $('tAcertoD').textContent = dd.questoes.total ? (dd.questoes.certas + ' de ' + dd.questoes.total + ' questões') : 'responda questões';
     $('tStreakV').textContent = dd.constancia_dias + (dd.constancia_dias === 1 ? ' dia' : ' dias');
     $('tStreakD').textContent = 'de estudo seguido';
     $('tRetV').textContent = dd.flashcards_devidos;
     $('tRetL').textContent = 'flashcards para revisar agora';
-    $('tRetD').textContent = '';
+    $('tRetD').textContent = dd.flashcards_devidos > 20 ? '20 por vez' : '';
     if($('tRetBtn')) $('tRetBtn').style.display = dd.flashcards_devidos > 0 ? 'inline-flex' : 'none';
 
     var html = '';
     dd.por_disciplina.forEach(function(disc, i){
       var cor = PAL[i % PAL.length];
       html += '<div class="drow"><span class="dot" style="background:' + cor + '"></span>' +
-        '<span class="dn">' + esc(disc.nome) + '<small class="num">' + disc.concluidos + ' de ' + disc.total + ' tópicos</small></span>' +
+        '<span class="dn">' + esc(disc.nome) + '<small class="num">' + disc.concluidos + ' de ' + disc.total + ' sessões</small></span>' +
         '<span class="db"><i style="width:' + disc.pct + '%; background:' + cor + '"></i></span>' +
         '<span class="dp num">' + disc.pct + '%</span></div>';
     });
@@ -13380,7 +13453,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         porD[nome].slice(0, 6).forEach(function(x){
           var ehAtivo = x.cron_id === ativo.cron_id;
           var feitosN = x.status === 'concluido' ? 8 : (ehAtivo ? Object.keys(FEITOS).length : 0);
-          th += '<div class="trow"><div class="tn"><b>' + esc(x.topico) + '</b><span class="num">' + feitosN + '/8 · ' + (x.status === 'concluido' ? 'concluído' : (ehAtivo ? 'em estudo' : fmtData(x.data))) + '</span></div><div class="vmx">';
+          th += '<div class="trow"><div class="tn"><b>' + esc(x.topico) + '</b><span class="num">' + feitosN + '/8 · ' + (x.status === 'concluido' ? 'concluído' : (ehAtivo ? 'em estudo' : x.data ? fmtData(x.data) : 'não cabe até a prova')) + '</span></div><div class="vmx">';
           for(var vi = 0; vi < 8; vi++){
             var cls = '';
             if(x.status === 'concluido') cls = 'on';
@@ -13391,7 +13464,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           th += '</div></div>';
         });
         if(porD[nome].length > 6){
-          th += '<p class="muted" style="font-size:.7rem; margin-top:6px">+ ' + (porD[nome].length - 6) + ' tópicos nesta disciplina</p>';
+          th += '<p class="muted" style="font-size:.7rem; margin-top:6px">+ ' + (porD[nome].length - 6) + ' sessões nesta disciplina</p>';
         }
       });
       $('dvTemaList').innerHTML = th;
@@ -13410,6 +13483,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
 <script src="/js/programas.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=10" defer></script>
+<script src="/js/cartoes.js?v=11" defer></script>
 <script src="/js/leitura.js?v=6" defer></script>
 <script src="/rastreio.js?v=1" defer></script>

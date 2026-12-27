@@ -7,7 +7,7 @@
 // Guardamos só o endereço de entrega do aparelho, o fuso e os horários.
 const webpush = require('web-push');
 const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo, diasAte } = require('./_lib');
-const { CARTAO_ESTUDADO } = require('./_revisao');
+const { filaDeCartoes } = require('./_revisao');
 const { semRepetidas } = require('./_plano');
 
 const TIPOS = ['estudo', 'revisao', 'sequencia', 'prova'];
@@ -73,13 +73,14 @@ async function msgEstudo(db, i, a) {
 }
 
 async function msgRevisao(db, i, a) {
-  const agoraIso = new Date().toISOString();
+  // só o edital em estudo, como na tela Hoje
+  const ed = await editalAtivo(db, i.aluno_id).catch(() => null), edId = ed ? ed.id : null;
   const [fc, er, rv] = await Promise.all([
-    db.execute({ sql: `SELECT COUNT(*) AS n FROM flashcards WHERE aluno_id = ? AND proxima_revisao <= ? AND ${CARTAO_ESTUDADO}`, args: [i.aluno_id, agoraIso] }),
-    db.execute({ sql: 'SELECT COUNT(*) AS n FROM erros WHERE aluno_id = ? AND dominado = 0 AND proxima <= ?', args: [i.aluno_id, a.data] }).catch(() => ({ rows: [{ n: 0 }] })),
-    db.execute({ sql: 'SELECT COUNT(*) AS n FROM revisoes WHERE aluno_id = ? AND proxima <= ?', args: [i.aluno_id, a.data] }).catch(() => ({ rows: [{ n: 0 }] }))
+    filaDeCartoes(db, i.aluno_id, edId),
+    db.execute({ sql: 'SELECT COUNT(*) AS n FROM erros WHERE aluno_id = ? AND dominado = 0 AND proxima <= ? AND (edital_id = ? OR edital_id IS NULL OR ? IS NULL)', args: [i.aluno_id, a.data, edId, edId] }).catch(() => ({ rows: [{ n: 0 }] })),
+    db.execute({ sql: 'SELECT COUNT(*) AS n FROM revisoes WHERE aluno_id = ? AND proxima <= ? AND (edital_id = ? OR ? IS NULL)', args: [i.aluno_id, a.data, edId, edId] }).catch(() => ({ rows: [{ n: 0 }] }))
   ]);
-  const nfc = Number(fc.rows[0].n), ner = Number(er.rows[0].n), nrv = Number(rv.rows[0].n);
+  const nfc = fc.devidos.length, ner = Number(er.rows[0].n), nrv = Number(rv.rows[0].n);
   if (!nfc && !ner && !nrv) return null;  // nada vence hoje: não incomoda
   const partes = [];
   if (nrv) partes.push(nrv + (nrv === 1 ? ' assunto para relembrar' : ' assuntos para relembrar'));
