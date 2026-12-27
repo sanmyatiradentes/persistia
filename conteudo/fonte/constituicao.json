@@ -202,8 +202,8 @@
   {
     "tema": "Jornada de trabalho e hora extra",
     "dispositivo": "Art. 7º, XIII e XVI, CF/88",
-    "o_que_diz": "O trabalho normal não pode passar de oito horas diárias e quarenta e quatro semanais, sendo permitidas a compensação de horários e a redução da jornada mediante acordo ou convenção coletiva de trabalho. Quando houver serviço extraordinário, a remuneração deve ser, no mínimo, cinquenta por cento superior à da hora normal. O art. 39, §3º, estende esses dois direitos aos servidores ocupantes de cargo público. O inciso XIV, vizinho a esses, prevê jornada de seis horas para turnos ininterruptos de revezamento, salvo negociação coletiva.",
-    "como_cai": "As bancas trocam os números (40 horas, 48 horas, adicional de 100%) ou dizem que o adicional é fixo em 50%.",
+    "o_que_diz": "O trabalho normal não pode passar de oito horas diárias e quarenta semanais, limite dado pela EC 141/2026 (antes eram quarenta e quatro), sendo permitidas a compensação de horários e a redução da jornada mediante acordo ou convenção coletiva de trabalho. A redução é por etapas: 42 horas dois meses depois da publicação da emenda e 40 horas um ano depois disso. Quando houver serviço extraordinário, a remuneração deve ser, no mínimo, cinquenta por cento superior à da hora normal. O art. 39, §3º, estende esses dois direitos aos servidores ocupantes de cargo público. O inciso XIV, vizinho a esses, prevê jornada de seis horas para turnos ininterruptos de revezamento, salvo negociação coletiva.",
+    "como_cai": "As bancas trocam os números (44 horas da redação antiga, 48 horas, adicional de 100%) ou dizem que o adicional é fixo em 50%.",
     "pegadinha": "Afirmar que o adicional de hora extra é de exatamente 50%. A Constituição fixa um piso: no mínimo 50%, podendo a lei ou a negociação coletiva prever percentual maior.",
     "link": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm"
   },
@@ -250,9 +250,9 @@
   {
     "tema": "Perda e suspensão dos direitos políticos",
     "dispositivo": "Art. 15, CF/88",
-    "o_que_diz": "A Constituição proíbe a cassação de direitos políticos. A perda ou a suspensão só ocorre nos casos que ela enumera: cancelamento da naturalização por sentença transitada em julgado; incapacidade civil absoluta; condenação criminal transitada em julgado, enquanto durarem seus efeitos; recusa de cumprir obrigação imposta a todos ou a prestação alternativa, nos termos do art. 5º, VIII; e improbidade administrativa, nos termos do art. 37, §4º. O STF entende que a suspensão por condenação criminal ocorre mesmo quando a pena privativa de liberdade é substituída por restritiva de direitos.",
+    "o_que_diz": "A Constituição proíbe a cassação de direitos políticos. A perda ou a suspensão só ocorre nos casos que ela enumera: cancelamento da naturalização por sentença transitada em julgado; incapacidade civil absoluta; condenação criminal transitada em julgado, enquanto durarem seus efeitos; prisão provisória, durante o período de recolhimento (inciso III-A, incluído pela EC 142/2026); recusa de cumprir obrigação imposta a todos ou a prestação alternativa, nos termos do art. 5º, VIII; e improbidade administrativa, nos termos do art. 37, §4º. O STF entende que a suspensão por condenação criminal ocorre mesmo quando a pena privativa de liberdade é substituída por restritiva de direitos.",
     "como_cai": "A banca inclui hipóteses inexistentes, como condenação em primeira instância ou cassação por decisão do Executivo, ou pergunta se a substituição da pena afasta a suspensão.",
-    "pegadinha": "Afirmar que a condenação criminal ainda sem trânsito em julgado suspende os direitos políticos, ou que a Constituição admite cassação de direitos políticos.",
+    "pegadinha": "Afirmar que a condenação criminal ainda sem trânsito em julgado suspende, por si só, os direitos políticos (desde a EC 142/2026, o que também suspende é a prisão provisória, enquanto durar o recolhimento), ou que a Constituição admite cassação de direitos políticos.",
     "link": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm"
   },
   {
@@ -314,9 +314,9 @@
   {
     "tema": "Acumulação de cargos públicos",
     "dispositivo": "Art. 37, XVI e XVII, CF/88",
-    "o_que_diz": "Em regra, é proibido acumular cargos públicos remunerados. A exceção exige compatibilidade de horários e alcança três situações: dois cargos de professor; um cargo de professor com outro técnico ou científico; e dois cargos ou empregos privativos de profissionais de saúde com profissões regulamentadas. A proibição se estende a empregos e funções em autarquias, fundações, empresas públicas, sociedades de economia mista, suas subsidiárias e sociedades controladas, direta ou indiretamente, pelo poder público. O STF entende que, nas acumulações permitidas, o teto incide sobre cada vínculo isoladamente.",
+    "o_que_diz": "Em regra, é proibido acumular cargos públicos remunerados. A exceção exige compatibilidade de horários e alcança três situações: dois cargos de professor; um cargo de professor com outro de qualquer natureza (redação da EC 138/2025; antes, só técnico ou científico); e dois cargos ou empregos privativos de profissionais de saúde com profissões regulamentadas. A proibição se estende a empregos e funções em autarquias, fundações, empresas públicas, sociedades de economia mista, suas subsidiárias e sociedades controladas, direta ou indiretamente, pelo poder público. O STF entende que, nas acumulações permitidas, o teto incide sobre cada vínculo isoladamente.",
     "como_cai": "A banca descreve dois cargos e pergunta se a acumulação é lícita, ou afirma que a proibição não alcança as empresas estatais.",
-    "pegadinha": "Admitir acumulação de dois cargos técnicos ou científicos. A combinação técnico-científico só é permitida com um cargo de professor.",
+    "pegadinha": "Admitir acumulação de dois cargos técnicos ou científicos. Fora da área da saúde, um dos cargos tem de ser de professor. Outra armadilha é a redação antiga, que exigia que o outro cargo fosse técnico ou científico.",
     "link": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm"
   },
   {
@@ -458,9 +458,9 @@
   {
     "tema": "Segurança pública: órgãos",
     "dispositivo": "Art. 144, CF/88",
-    "o_que_diz": "A segurança pública é dever do Estado, direito e responsabilidade de todos, exercida para preservar a ordem pública e a incolumidade das pessoas e do patrimônio. O rol federal de órgãos é: polícia federal, polícia rodoviária federal, polícia ferroviária federal, polícias civis, polícias militares e corpos de bombeiros militares, e polícias penais federal, estaduais e distrital, estas incluídas pela EC 104/2019. Às polícias civis, dirigidas por delegados de carreira, cabem a polícia judiciária e a apuração de infrações penais, exceto as militares. A polícia científica não figura no texto federal; quando existe como órgão próprio, decorre da Constituição e das leis estaduais.",
-    "como_cai": "A banca lista órgãos e pergunta qual integra o rol do art. 144, incluindo guarda municipal, polícia legislativa ou polícia científica.",
-    "pegadinha": "Afirmar que a Constituição Federal lista a polícia científica ou a perícia oficial entre os órgãos do art. 144, ou esquecer as polícias penais, acrescentadas em 2019.",
+    "o_que_diz": "A segurança pública é dever do Estado, direito e responsabilidade de todos, exercida para preservar a ordem pública e a incolumidade das pessoas e do patrimônio. Com a EC 142/2026, o rol é: polícia federal, polícia rodoviária federal, polícias civis, polícias militares e corpos de bombeiros militares, polícias penais federal, estaduais e distrital (EC 104/2019) e polícias municipais. A polícia ferroviária federal saiu do texto, e a polícia rodoviária federal passou a cuidar de rodovias, ferrovias e hidrovias federais. Às polícias civis, dirigidas por delegados de carreira, cabem a polícia judiciária e a apuração de infrações penais, exceto as militares. A polícia científica não figura no texto federal; quando existe como órgão próprio, decorre da Constituição e das leis estaduais.",
+    "como_cai": "A banca lista órgãos e pergunta qual integra o rol do art. 144, incluindo guarda municipal, polícia ferroviária federal, polícia legislativa ou polícia científica.",
+    "pegadinha": "Afirmar que a Constituição Federal lista a polícia científica ou a perícia oficial entre os órgãos do art. 144, ou manter a polícia ferroviária federal, retirada em 2026. A guarda municipal está no § 8º, fora do rol; quem entrou nele foi a polícia municipal.",
     "link": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm"
   },
   {

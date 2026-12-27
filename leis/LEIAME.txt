@@ -1,5 +1,5 @@
 Textos oficiais do Planalto, normalizados, para a conferência da lei seca.
-Atualizado em 2026-11-08 por scripts/atualizar-leis.js.
+Atualizado em 2026-12-27 por scripts/atualizar-leis.js.
 
 101: ok, 86 KB
 4717: ok, 16 KB
@@ -14,12 +14,12 @@ Atualizado em 2026-11-08 por scripts/atualizar-leis.js.
 9099: ok, 36 KB
 9455: ok, 3 KB
 9503: ok, 256 KB
-9605: ok, 39 KB
+9605: ok, 42 KB
 9784: ok, 29 KB
-10406: ok, 574 KB
+10406: ok, 575 KB
 10741: ok, 52 KB
 11340: ok, 38 KB
-11343: ok, 66 KB
+11343: ok, 67 KB
 12527: ok, 39 KB
 12850: ok, 31 KB
 13105: ok, 539 KB
@@ -27,7 +27,7 @@ Atualizado em 2026-11-08 por scripts/atualizar-leis.js.
 13869: ok, 22 KB
 14133: ok, 252 KB
 14230: ok, 38 KB
-cf: ok, 549 KB
+cf: ok, 579 KB
 dl2848: ok, 205 KB
 dl3689: ok, 317 KB
 dl5452: ok, 515 KB
