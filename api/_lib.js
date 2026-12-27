@@ -212,29 +212,59 @@ async function ensureSchema() {
 }
 
 /**
- * Qual edital o aluno está estudando agora.
+ * Qual edital o aluno está estudando agora, com a DATA DA PROVA que vale.
  *
  * É o marcado em config.edital_ativo; se ele não existir mais (ou nunca foi
- * marcado, como nas contas antigas), vale o mais recente — e essa escolha fica
+ * marcado, como nas contas antigas), vale o mais recente, e essa escolha fica
  * gravada, para todas as telas concordarem entre si.
+ *
+ * A data da prova tem UMA fonte: editais.data_prova do edital ativo. Ela já morou em
+ * dois lugares (config e editais) e a mesma conta via "71 dias" numa tela e "15 dias"
+ * em outra. config.data_prova agora é só espelho: quem muda a data chama
+ * definirDataProva, que grava os dois. Conta antiga com as duas diferentes é
+ * acertada aqui, na primeira leitura.
  */
+const CAMPOS_EDITAL = 'id, titulo, data_prova, banca, cargo, formato, criado_em';
 async function editalAtivo(db, alunoId) {
-  const cfg = await db.execute({ sql: 'SELECT edital_ativo FROM config WHERE aluno_id = ?', args: [alunoId] });
+  const cfg = await db.execute({ sql: 'SELECT edital_ativo, data_prova FROM config WHERE aluno_id = ?', args: [alunoId] });
   const marcado = (cfg.rows[0] || {}).edital_ativo;
+  let ed = null;
   if (marcado) {
-    const r = await db.execute({
-      sql: 'SELECT id, titulo, data_prova, banca, cargo, formato, criado_em FROM editais WHERE id = ? AND aluno_id = ?',
-      args: [marcado, alunoId]
-    });
-    if (r.rows.length) return r.rows[0];
+    ed = (await db.execute({ sql: `SELECT ${CAMPOS_EDITAL} FROM editais WHERE id = ? AND aluno_id = ?`, args: [marcado, alunoId] })).rows[0] || null;
   }
-  const ult = await db.execute({
-    sql: 'SELECT id, titulo, data_prova, banca, cargo, formato, criado_em FROM editais WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 1',
-    args: [alunoId]
-  });
-  if (!ult.rows.length) return null;
-  await marcarEditalAtivo(db, alunoId, ult.rows[0].id);
-  return ult.rows[0];
+  if (!ed) {
+    ed = (await db.execute({ sql: `SELECT ${CAMPOS_EDITAL} FROM editais WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 1`, args: [alunoId] })).rows[0] || null;
+    if (!ed) return null;
+    await marcarEditalAtivo(db, alunoId, ed.id);
+  }
+  ed = Object.assign({}, ed);
+  const doEdital = dataValida(ed.data_prova), daConfig = dataValida((cfg.rows[0] || {}).data_prova);
+  let vale = doEdital;
+  if (daConfig && daConfig !== doEdital) {
+    // as telas principais usavam a da config (é a que a pessoa digitou em Minha conta);
+    // só não vale quando ela sobrou de OUTRO edital da conta
+    const deOutro = await db.execute({
+      sql: 'SELECT 1 FROM editais WHERE aluno_id = ? AND id <> ? AND data_prova = ? LIMIT 1', args: [alunoId, ed.id, daConfig]
+    });
+    if (!deOutro.rows.length) vale = daConfig;
+  }
+  if (vale !== (ed.data_prova || null) || vale !== ((cfg.rows[0] || {}).data_prova || null)) {
+    try { await definirDataProva(db, alunoId, ed.id, vale); } catch (e) { console.warn('data da prova', String(e).slice(0, 200)); }
+  }
+  ed.data_prova = vale;
+  return ed;
+}
+
+// O único jeito de mudar a data da prova do edital em estudo.
+async function definirDataProva(db, alunoId, editalId, data) {
+  const d = dataValida(data);
+  await db.batch([
+    { sql: 'UPDATE editais SET data_prova = ? WHERE id = ? AND aluno_id = ?', args: [d, editalId, alunoId] },
+    { sql: `INSERT INTO config (aluno_id, data_prova, atualizado_em) VALUES (?,?,?)
+            ON CONFLICT(aluno_id) DO UPDATE SET data_prova = excluded.data_prova, atualizado_em = excluded.atualizado_em`,
+      args: [alunoId, d, new Date().toISOString()] }
+  ], 'write');
+  return d;
 }
 
 async function marcarEditalAtivo(db, alunoId, editalId) {
@@ -244,6 +274,22 @@ async function marcarEditalAtivo(db, alunoId, editalId) {
                                               atualizado_em = excluded.atualizado_em`,
     args: [alunoId, editalId, new Date().toISOString()]
   });
+}
+
+// "2027-03-07" ou "07/03/2027" → "2027-03-07"; data que não existe (31/02) → null
+function dataValida(v) {
+  const t = String(v == null ? '' : v).trim();
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) { m = t.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})/); if (m) m = [null, m[3], m[2], m[1]]; }
+  if (!m) return null;
+  const iso = `${m[1]}-${m[2]}-${m[3]}`, d = new Date(iso + 'T12:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : null;
+}
+// Dias de calendário de hoje (Manaus) até a data: 0 = é hoje, negativo = já passou.
+function diasAte(data, hoje) {
+  const d = dataValida(data);
+  if (!d) return null;
+  return Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse((hoje || hojeLocal()) + 'T12:00:00Z')) / 86400000);
 }
 
 function agora() { return new Date().toISOString(); }
@@ -332,7 +378,7 @@ async function acessoDoAluno(aluno) {
   if (!r.rows.length) {
     await d.execute({
       sql: `INSERT INTO assinaturas (aluno_id, estado, inicio_teste, fim_teste, valor, atualizado_em)
-            VALUES (?,?,?,?,?,?)`,
+            VALUES (?,?,?,?,?,?) ON CONFLICT(aluno_id) DO NOTHING`,
       args: [aluno.id, 'teste', null, null, PRECO, agora()]
     });
     r = await d.execute({ sql: sel, args: [aluno.id] });
@@ -688,4 +734,4 @@ async function chamarGemini(systemText, userText, jsonSchema, modelo, op) {
   return geminiComPaciencia(systemText, [{ text: userText }], jsonSchema, modelo, op);
 }
 
-module.exports = { getDb, ensureSchema, agora, emDias, id, hashSenha, alunoDoToken, cors, chamarGemini, chamarGeminiPartes, falhaIA, MODELO_PADRAO, MODELO_LEVE, acessoDoAluno, iniciarTeste, fimTesteLimite, ehAdmin, avisarGestora, TRIAL_DIAS, PRECO, pacotesAvulsos, pacotePorMeses, creditarAcesso, emailDeCompra, confirmarPendentes, dataBr, editalAtivo, marcarEditalAtivo, hojeLocal, diaLocal };
+module.exports = { getDb, ensureSchema, agora, emDias, id, hashSenha, alunoDoToken, cors, chamarGemini, chamarGeminiPartes, falhaIA, MODELO_PADRAO, MODELO_LEVE, acessoDoAluno, iniciarTeste, fimTesteLimite, ehAdmin, avisarGestora, TRIAL_DIAS, PRECO, pacotesAvulsos, pacotePorMeses, creditarAcesso, emailDeCompra, confirmarPendentes, dataBr, editalAtivo, marcarEditalAtivo, definirDataProva, dataValida, diasAte, hojeLocal, diaLocal };

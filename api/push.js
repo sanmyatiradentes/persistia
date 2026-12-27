@@ -6,7 +6,8 @@
 //   GET  /api/push?disparar=1  (Cron da Vercel a cada 5 min) → envia quem chegou no horário e ainda não recebeu hoje
 // Guardamos só o endereço de entrega do aparelho, o fuso e os horários.
 const webpush = require('web-push');
-const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo } = require('./_lib');
+const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo, diasAte } = require('./_lib');
+const { semRepetidas } = require('./_plano');
 
 const TIPOS = ['estudo', 'revisao', 'sequencia', 'prova'];
 const PADRAO = { estudo: '19:00', revisao: '07:00', sequencia: '21:00', prova: '08:00' };
@@ -52,11 +53,14 @@ const curto = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, 
 // ---------- o que cada lembrete diz (dados do próprio aluno) ----------
 
 async function msgEstudo(db, i, a) {
+  // só o edital em estudo: com o mesmo edital cadastrado duas vezes, o lembrete contava em dobro
+  const ed = await editalAtivo(db, i.aluno_id).catch(() => null);
+  if (ed && diasAte(ed.data_prova) === 0) return null;   // dia da prova não tem aula
   const r = await db.execute({
-    sql: `SELECT t.nome, d.nome AS disc, c.status FROM cronograma c JOIN topicos t ON t.id = c.topico_id
+    sql: `SELECT c.id, c.topico_id, c.parte, t.nome, d.nome AS disc, c.status FROM cronograma c JOIN topicos t ON t.id = c.topico_id
           JOIN disciplinas d ON d.id = t.disciplina_id
-          WHERE c.aluno_id = ? AND c.data = ? ORDER BY c.ordem LIMIT 5`, args: [i.aluno_id, a.data] });
-  const pend = r.rows.filter(x => x.status !== 'concluido');
+          WHERE c.aluno_id = ? AND c.edital_id = ? AND c.data = ? ORDER BY c.ordem LIMIT 30`, args: [i.aluno_id, ed ? ed.id : '', a.data] });
+  const pend = semRepetidas(r.rows).filter(x => x.status !== 'concluido');
   if (r.rows.length && !pend.length) return null;  // já estudou o assunto do dia
   const x = pend[0];
   return {
@@ -99,20 +103,10 @@ async function msgSequencia(db, i, a) {
 }
 
 async function msgProva(db, i, a) {
+  // a mesma data e a mesma conta das telas (ver editalAtivo e diasAte em _lib.js)
   const ed = await editalAtivo(db, i.aluno_id).catch(() => null);
-  let data = null, titulo = '';
-  if (ed) {
-    const r = await db.execute({ sql: 'SELECT titulo, data_prova FROM editais WHERE id = ?', args: [ed] });
-    if (r.rows[0]) { data = r.rows[0].data_prova; titulo = r.rows[0].titulo || ''; }
-  }
-  if (!data) {
-    const c = await db.execute({ sql: 'SELECT data_prova FROM config WHERE aluno_id = ?', args: [i.aluno_id] });
-    data = c.rows[0] && c.rows[0].data_prova;
-  }
-  const iso = String(data || '').slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
-  const n = Math.round((Date.parse(iso + 'T12:00:00Z') - Date.parse(a.data + 'T12:00:00Z')) / 86400000);
-  if (n < 0) return null;
+  const n = ed ? diasAte(ed.data_prova) : null, titulo = (ed && ed.titulo) || '';
+  if (n === null || n < 0) return null;
   const sem = Math.floor(n / 7);
   return {
     title: n === 0 ? '📅 A prova é hoje. Boa prova!' : `📅 Faltam ${n} ${n === 1 ? 'dia' : 'dias'} para a prova`,
@@ -127,7 +121,8 @@ async function msgVerbo(db, i, a, v) {
   if (feito.rows.some(x => dataLocal(x.atualizado_em, a.tz) === a.data)) return null;  // já fez este verbo hoje
   const r = await db.execute({
     sql: `SELECT t.nome FROM cronograma c JOIN topicos t ON t.id = c.topico_id
-          WHERE c.aluno_id = ? AND c.data = ? AND c.status <> 'concluido' ORDER BY c.ordem LIMIT 1`, args: [i.aluno_id, a.data] });
+          WHERE c.aluno_id = ? AND c.edital_id = (SELECT edital_ativo FROM config WHERE aluno_id = c.aluno_id)
+            AND c.data = ? AND c.status <> 'concluido' ORDER BY c.ordem LIMIT 1`, args: [i.aluno_id, a.data] });
   const assunto = r.rows[0] ? r.rows[0].nome : '';
   return {
     title: `${V.ic} Hora de ${V.nome.toLowerCase()}`,

@@ -2,192 +2,11 @@
 // POST {gerar:true}        → (re)gera o cronograma a partir do último edital + config
 // POST {concluir: id}      → marca um item como concluído
 // GET                      → {hoje, proximos, resumo}
-const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, hojeLocal } = require('./_lib');
+const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, hojeLocal, diasAte } = require('./_lib');
 const { agendarRevisao } = require('./_revisao');
+const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, cobertura, replanejar } = require('./_plano');
 
 const hojeISO = hojeLocal;
-
-function proximasDatas(qtd, diasSemana) {
-  // diasSemana: 5 (seg–sex), 6 (seg–sáb), 7 (todos)
-  const datas = [];
-  const d = new Date(hojeISO() + 'T12:00:00Z');
-  while (datas.length < qtd) {
-    const dow = d.getUTCDay(); // 0 = domingo, 6 = sábado
-    const ok = diasSemana >= 7 || (diasSemana === 6 && dow !== 0) || (diasSemana <= 5 && dow !== 0 && dow !== 6);
-    if (ok) datas.push(d.toISOString().slice(0, 10));
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return datas;
-}
-
-// Dias de estudo daqui para frente, até um limite.
-function datasAPartirDeHoje(qtd, diasSemana) { return proximasDatas(qtd, diasSemana); }
-
-/**
- * Replanejamento automático.
- *
- * O que atrasou não desaparece nem some da fila: ele é redistribuído a partir de
- * hoje, respeitando os dias que o aluno estuda. A data da prova é sagrada — em
- * vez de empurrar o fim para depois dela, o sistema aperta os dias que restam,
- * até um teto (por padrão 1,5× a carga normal). Se nem apertando couber, ele diz
- * isso com todas as letras em vez de fingir que cabe.
- *
- * Vale também para quem adianta: as sessões pendentes puxam para a frente.
- */
-async function replanejar(db, alunoId, dataProva, editalId) {
-  const cfg = await db.execute({
-    sql: 'SELECT horas_dia, dias_semana FROM config WHERE aluno_id = ?', args: [alunoId]
-  });
-  const horasDia = Math.max(0.5, Number((cfg.rows[0] || {}).horas_dia) || 2);
-  const diasSemana = Number((cfg.rows[0] || {}).dias_semana) || 6;
-  const teto = horasDia * (Number(process.env.FATOR_APERTO) || 1.5);
-
-  const pend = await db.execute({
-    sql: `SELECT id, data, ordem, horas, topico_id FROM cronograma
-          WHERE aluno_id = ? AND edital_id = ? AND status <> 'concluido' ORDER BY ordem`,
-    args: [alunoId, editalId]
-  });
-  if (!pend.rows.length) return null;
-
-  const hoje = hojeISO();
-  const atrasadas = pend.rows.filter(r => r.data < hoje).length;
-
-  // "Adiantado" é quem já concluiu sessões e ficou sem nada para hoje.
-  // Sem esta conferência, um cronograma RECÉM-MONTADO era tratado como
-  // adiantado — bastava o primeiro dia cair amanhã (hoje é domingo, ou dia de
-  // descanso) — e o plano era comprimido na hora para 1,5× a carga escolhida:
-  // a aluna pedia 6 h por dia e recebia dias de 9 h sem ter estudado nada ainda.
-  const feitas = await db.execute({
-    sql: "SELECT COUNT(*) AS n FROM cronograma WHERE aluno_id = ? AND edital_id = ? AND status = 'concluido'",
-    args: [alunoId, editalId]
-  });
-  const jaEstudou = Number((feitas.rows[0] || {}).n) > 0;
-  const adiantado = jaEstudou && pend.rows.every(r => r.data > hoje);
-  if (!atrasadas && !adiantado) return null;               // nada a fazer
-
-  // quantos dias de estudo existem até a prova (ou 180 dias, sem data)
-  let limiteDias = 180;
-  if (dataProva && dataProva >= hoje) {
-    const bruto = Math.floor((new Date(dataProva + 'T12:00:00') - new Date(hoje + 'T12:00:00')) / 86400000);
-    limiteDias = Math.max(1, Math.min(400, bruto));
-  }
-  const candidatas = datasAPartirDeHoje(limiteDias, diasSemana)
-    .filter(d => !dataProva || d < dataProva || !dataProva);
-  const dias = (dataProva && dataProva >= hoje)
-    ? candidatas.filter(d => d <= dataProva)
-    : candidatas;
-  if (!dias.length) return { sem_dias: true, sobraram: pend.rows.length };
-
-  // Primeiro tenta na carga normal; só aperta se for preciso para caber.
-  function distribuir(limitePorDia) {
-    const mapa = [];
-    let i = 0, usadas = 0, noDia = new Set();
-    for (let k = 0; k < pend.rows.length; k++) {
-      const s = pend.rows[k];
-      const h = Number(s.horas) || 1;
-      const estoura = usadas > 0 && (usadas + h > limitePorDia + 0.25);
-      const repetido = noDia.has(s.topico_id);          // partes do mesmo tópico em dias diferentes
-      if (estoura || repetido) { i++; usadas = 0; noDia = new Set(); }
-      // Acabaram os dias: o que sobra NÃO é empilhado no último dia. Empilhar
-      // criaria um dia de dez horas e um plano que mente que cabe.
-      if (i >= dias.length) return { mapa, sobra: pend.rows.length - k };
-      mapa.push({ id: s.id, data: dias[i] });
-      usadas += h; noDia.add(s.topico_id);
-    }
-    return { mapa, sobra: 0 };
-  }
-
-  let r = distribuir(horasDia);
-  let apertou = false;
-  if (r.sobra > 0) { r = distribuir(teto); apertou = true; }
-
-  for (const m of r.mapa) {
-    await db.execute({ sql: 'UPDATE cronograma SET data = ? WHERE id = ?', args: [m.data, m.id] });
-  }
-
-  const ultima = r.mapa.length ? r.mapa[r.mapa.length - 1].data : null;
-  return {
-    replanejado: true,
-    atrasadas,
-    reagendadas: r.mapa.length,
-    apertou,
-    carga_dia: Math.round((apertou ? teto : horasDia) * 10) / 10,
-    nao_coube: r.sobra,
-    termina_em: ultima
-  };
-}
-
-/**
- * O que cabe até a prova, e o que não cabe.
- *
- * Um edital grande simplesmente não entra num prazo curto. Fingir que entra é
- * pior do que dizer a verdade: aqui a gente separa o que fica dentro do prazo
- * do que fica fora, e mostra QUAIS assuntos ficaram de fora — como o plano é
- * ordenado pelo que mais cai, o que sobra no fim é o que menos cai.
- */
-// Mesma leitura, mas a partir das linhas já gravadas no cronograma.
-function coberturaDoPlano(itens, dataProva) {
-  const total = itens.length;
-  if (!dataProva || !total) return { tem_prova: !!dataProva, sessoes: total };
-  let dentro = 0, horasDentro = 0, horasTotais = 0;
-  const fora = [], vistos = {};
-  for (const r of itens) {
-    const h = Number(r.horas) || 0;
-    horasTotais += h;
-    if (r.data <= dataProva) { dentro++; horasDentro += h; }
-    else if (!vistos[r.topico_id]) {
-      vistos[r.topico_id] = true;
-      fora.push({ nome: r.topico, disciplina: r.disciplina, incidencia: r.incidencia == null ? null : Number(r.incidencia) });
-    }
-  }
-  // do que menos cai para o que mais cai: o aluno vê primeiro o que dói menos
-  // perder, e enxerga na hora se algo importante ficou para trás
-  fora.sort((a, b) => (a.incidencia == null ? 5 : a.incidencia) - (b.incidencia == null ? 5 : b.incidencia));
-  return {
-    tem_prova: true, sessoes: total, dentro, fora: total - dentro,
-    assuntos_fora: fora.length,
-    percentual: Math.round((dentro / total) * 100),
-    horas_dentro: Math.round(horasDentro * 10) / 10,
-    horas_totais: Math.round(horasTotais * 10) / 10,
-    exemplos_fora: fora.slice(0, 12)
-  };
-}
-
-function cobertura(plano, listaDatas, dataProva) {
-  const total = plano.reduce((n, dia) => n + dia.length, 0);
-  const horasTotais = plano.reduce((n, dia) => n + dia.reduce((h, s) => h + s.horas, 0), 0);
-  if (!dataProva) {
-    return { tem_prova: false, sessoes: total, horas: Math.round(horasTotais * 10) / 10 };
-  }
-  let dentro = 0, horasDentro = 0;
-  const fora = [];
-  for (let i = 0; i < plano.length; i++) {
-    const antesDaProva = listaDatas[i] <= dataProva;
-    for (const s of plano[i]) {
-      if (antesDaProva) { dentro++; horasDentro += s.horas; }
-      else fora.push(s);
-    }
-  }
-  // agrupa o que ficou de fora por assunto, para a lista não repetir "parte 1, parte 2"
-  const nomesFora = [];
-  const vistos = {};
-  for (const s of fora) {
-    if (vistos[s.topico_id]) continue;
-    vistos[s.topico_id] = true;
-    nomesFora.push({ nome: s.nome, incidencia: s.incidencia == null ? null : Number(s.incidencia) });
-  }
-  return {
-    tem_prova: true,
-    sessoes: total,
-    dentro, fora: fora.length,
-    assuntos_fora: nomesFora.length,
-    percentual: total ? Math.round((dentro / total) * 100) : 0,
-    horas_dentro: Math.round(horasDentro * 10) / 10,
-    horas_totais: Math.round(horasTotais * 10) / 10,
-    // os primeiros da lista de fora são os de menor incidência — os que doem menos
-    exemplos_fora: nomesFora.slice(0, 12)
-  };
-}
 
 module.exports = async (req, res) => {
   cors(res);
@@ -212,9 +31,12 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true });
     }
     if (req.method === 'POST' && (req.body || {}).concluir) {
+      // adiantou um assunto de outro dia: ele conta para hoje, que é quando foi
+      // estudado, e as horas daquele dia ficam livres para o resto do plano
+      const hojeC = hojeISO();
       await db.execute({
-        sql: "UPDATE cronograma SET status='concluido' WHERE id = ? AND aluno_id = ?",
-        args: [String(req.body.concluir), aluno.id]
+        sql: "UPDATE cronograma SET status='concluido', data = CASE WHEN data > ? THEN ? ELSE data END WHERE id = ? AND aluno_id = ?",
+        args: [hojeC, hojeC, String(req.body.concluir), aluno.id]
       });
       // Assunto dividido em partes: a parte seguinte vem logo depois desta.
       // Antes ela ficava onde a fila tinha posto — às vezes seis semanas
@@ -241,24 +63,13 @@ module.exports = async (req, res) => {
         })).rows[0];
         if (seg && seg.status !== 'concluido') {
           proximo = seg.id;
-          const cfgC = await db.execute({ sql: 'SELECT dias_semana FROM config WHERE aluno_id = ?', args: [aluno.id] });
-          const diasSem = Number((cfgC.rows[0] || {}).dias_semana) || 6;
-          const base = feita.data > hojeISO() ? feita.data : hojeISO();
-          const proxData = proximasDatas(14, diasSem).find(d => d > base);
-          // último item do dia em que a parte foi feita: a próxima entra depois dele
-          const fimDoDia = Number((await db.execute({
-            sql: 'SELECT MAX(ordem) AS m FROM cronograma WHERE aluno_id = ? AND edital_id = ? AND data <= ?',
-            args: [aluno.id, feita.edital_id, base]
-          })).rows[0].m);
-          const ate = Number(seg.ordem);
-          if (proxData && seg.data > proxData && ate > fimDoDia + 1) {
-            await db.batch([
-              { sql: `UPDATE cronograma SET ordem = ordem + 1
-                      WHERE aluno_id = ? AND edital_id = ? AND ordem > ? AND ordem < ?`,
-                args: [aluno.id, feita.edital_id, fimDoDia, ate] },
-              { sql: 'UPDATE cronograma SET ordem = ?, data = ? WHERE id = ?', args: [fimDoDia + 1, proxData, seg.id] }
-            ], 'write');
-          }
+          // Ela abre o próximo dia de estudo e o resto da fila anda para o lado, sempre
+          // dentro das horas do dia. Antes a parte 2 era somada ao dia seguinte, por
+          // cima do que já estava marcado, e o dia crescia a cada conclusão.
+          const doPlano = edital.id === feita.edital_id ? edital
+            : (await db.execute({ sql: 'SELECT id, data_prova FROM editais WHERE id = ? AND aluno_id = ?', args: [feita.edital_id, aluno.id] })).rows[0] || edital;
+          await replanejar(db, aluno.id, doPlano,
+            { forcar: true, puxar: { id: seg.id, topico: feita.topico_id } }).catch(e => console.warn('[plano] concluir', String(e).slice(0, 200)));
         }
       }
       return res.status(200).json({ ok: true, proximo });
@@ -280,13 +91,14 @@ module.exports = async (req, res) => {
                   horas_dia = excluded.horas_dia,
                   dias_semana = COALESCE(excluded.dias_semana, config.dias_semana),
                   atualizado_em = excluded.atualizado_em`,
-          args: [aluno.id, Math.min(14, Math.max(0.5, pedidoHoras)),
+          args: [aluno.id, limitarHoras(pedidoHoras),
                  (isFinite(pedidoDias) && pedidoDias >= 1 && pedidoDias <= 7) ? pedidoDias : null, agora()]
         });
       }
-      const cfg = await db.execute({ sql: 'SELECT horas_dia, dias_semana, ordem_estudo, data_prova FROM config WHERE aluno_id = ?', args: [aluno.id] });
-      const horasDia = Math.max(0.5, Number((cfg.rows[0] || {}).horas_dia) || 2);
-      const dias = Number((cfg.rows[0] || {}).dias_semana) || 6;
+      const cfg = await db.execute({ sql: 'SELECT horas_dia, dias_semana, ordem_estudo FROM config WHERE aluno_id = ?', args: [aluno.id] });
+      const horasDia = limitarHoras((cfg.rows[0] || {}).horas_dia);
+      const dias = limitarDias((cfg.rows[0] || {}).dias_semana);
+      const hojeG = hojeISO(), provaG = edital.data_prova || null;
 
       const tops = await db.execute({
         sql: `SELECT t.id AS topico_id, t.nome, t.peso, t.incidencia, t.ordem AS t_ordem,
@@ -381,7 +193,7 @@ module.exports = async (req, res) => {
           for (const fila of filas) {
             const s = fila[0];
             if (s && s.parte > 1 && ontemEd.has(s.topico_id + ':' + (s.parte - 1)) &&
-                (!dia.length || usadas + s.horas <= horasDia + 0.25)) {
+                (!dia.length || usadas + s.horas <= horasDia + EPS)) {
               fila.shift(); dia.push(s); usadas += s.horas; topicosNoDia.add(s.topico_id); restam--;
             }
           }
@@ -392,7 +204,7 @@ module.exports = async (req, res) => {
               if (!fila.length) continue;
               const s = fila[0];
               if (topicosNoDia.has(s.topico_id)) continue;
-              if (dia.length && usadas + s.horas > horasDia + 0.25) continue;
+              if (dia.length && usadas + s.horas > horasDia + EPS) continue;
               fila.shift(); dia.push(s); usadas += s.horas; topicosNoDia.add(s.topico_id);
               restam--; avancou = true;
               if (usadas >= horasDia - 0.25) break;
@@ -462,6 +274,16 @@ module.exports = async (req, res) => {
             porDisc[s.disc_id] = (porDisc[s.disc_id] || 0) + 1;
             if (usadas >= horasDia - 0.25) break;
           }
+          // com prova marcada, hora livre vale mais que variedade: completa o dia
+          // mesmo que a disciplina se repita
+          if (provaG && provaG > hojeG) {
+            for (let i = 0; i < fila.length; ) {
+              const s = fila[i];
+              if (usadas + s.horas > horasDia + EPS || topicosNoDia.has(s.topico_id) ||
+                  fila.findIndex(x => x.topico_id === s.topico_id) < i) { i++; continue; }
+              fila.splice(i, 1); dia.push(s); usadas += s.horas; topicosNoDia.add(s.topico_id);
+            }
+          }
           // nada coube com as restrições: relaxa o teto por disciplina
           if (!dia.length) {
             const s = fila.shift();
@@ -472,17 +294,34 @@ module.exports = async (req, res) => {
         }
       }
 
-      const listaDatas = proximasDatas(plano.length, dias);
-      // apaga só o cronograma DESTE edital: os outros continuam intactos
-      await db.execute({ sql: 'DELETE FROM cronograma WHERE aluno_id = ? AND edital_id = ?', args: [aluno.id, edital.id] });
+      // os dias vão de hoje à véspera da prova; o que passar disso continua depois
+      // dela, e a cobertura diz o que ficou de fora
+      const proximoDia = calendario(hojeG, provaG && provaG >= hojeG ? provaG : null, dias);
+      const listaDatas = plano.map(() => proximoDia());
+      // Apaga só o cronograma DESTE edital, e grava o novo no mesmo pacote: dois pedidos
+      // ao mesmo tempo gravavam o plano duas vezes, com as horas em dobro.
       let ordem = 0, totalHoras = 0;
+      const comandos = [{ sql: 'DELETE FROM cronograma WHERE aluno_id = ? AND edital_id = ?', args: [aluno.id, edital.id] }];
       for (let i = 0; i < plano.length; i++) {
         for (const s of plano[i]) {
-          await db.execute({
+          comandos.push({
             sql: 'INSERT INTO cronograma (id, aluno_id, edital_id, topico_id, data, ordem, status, parte, partes, horas) VALUES (?,?,?,?,?,?,?,?,?,?)',
             args: [id(), aluno.id, edital.id, s.topico_id, listaDatas[i], ordem++, 'pendente', s.parte, s.partes, s.horas]
           });
-          totalHoras += s.horas;
+          s.data = listaDatas[i]; totalHoras += s.horas;
+        }
+      }
+      await db.batch(comandos, 'write');
+      const contaDaProva = { dataProva: provaG, hoje: hojeG, horasDia, diasSemana: dias };
+      let cob = cobertura(plano.flat(), contaDaProva);
+      // ficou algo de fora: tenta aproveitar cada hora livre antes da prova
+      if (cob.fora) {
+        const rp = await replanejar(db, aluno.id, edital, { forcar: true, soSeMelhorar: cob.fora }).catch(() => null);
+        if (rp) {
+          const at = await db.execute({ sql: `SELECT c.id, c.topico_id, c.data, c.status, c.parte, c.horas, t.nome AS topico, t.incidencia, d.nome AS disciplina
+            FROM cronograma c JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
+            WHERE c.aluno_id = ? AND c.edital_id = ? ORDER BY c.ordem`, args: [aluno.id, edital.id] });
+          cob = cobertura(at.rows, contaDaProva);
         }
       }
       return res.status(200).json({
@@ -495,17 +334,16 @@ module.exports = async (req, res) => {
         // quanto o dia realmente ficou cheio — é isto que a aluna quer conferir
         sessoes_por_dia: plano.length ? Math.round((ordem / plano.length) * 10) / 10 : 0,
         termina_em: listaDatas[listaDatas.length - 1],
-        cobertura: cobertura(plano, listaDatas, (cfg.rows[0] || {}).data_prova || edital.data_prova)
+        data_prova: provaG, dias_para_prova: diasAte(provaG),
+        cobertura: cob
       });
     }
 
     // GET — visão do dia
     // Antes de mostrar qualquer coisa, o plano se acerta com a realidade:
     // o que ficou para trás volta para os dias que ainda existem.
-    const cfgP = await db.execute({ sql: 'SELECT data_prova FROM config WHERE aluno_id = ?', args: [aluno.id] });
-    const provaPara = (cfgP.rows[0] || {}).data_prova || edital.data_prova || null;
     let replano = null;
-    try { replano = await replanejar(db, aluno.id, provaPara, edital.id); } catch (_) { /* nunca derruba a tela */ }
+    try { replano = await replanejar(db, aluno.id, edital); } catch (e) { console.error('[plano]', String(e).slice(0, 200)); /* nunca derruba a tela */ }
 
     const rows = await db.execute({
       sql: `SELECT c.id AS cron_id, c.data, c.ordem, c.status, c.parte, c.partes, c.horas,
@@ -518,7 +356,7 @@ module.exports = async (req, res) => {
     });
     if (!rows.rows.length) return res.status(200).json({ sem_cronograma: true, edital: edital.titulo });
 
-    const todos = rows.rows;
+    const todos = semRepetidas(rows.rows);
     const hoje = todos.find(r => r.status !== 'concluido') || todos[todos.length - 1];
     const proximos = todos.filter(r => r.ordem > hoje.ordem).slice(0, 12);
 
@@ -530,10 +368,11 @@ module.exports = async (req, res) => {
     }
     const concluidos = todos.filter(r => r.status === 'concluido').length;
 
-    const cfgD = await db.execute({ sql: 'SELECT data_prova, horas_dia, dias_semana, ordem_estudo FROM config WHERE aluno_id = ?', args: [aluno.id] });
-    const dataProvaFinal = (cfgD.rows[0] || {}).data_prova || edital.data_prova || null;
-    const horasDiaAtual = Math.max(0.5, Number((cfgD.rows[0] || {}).horas_dia) || 2);
-    const diasSemanaAtual = Number((cfgD.rows[0] || {}).dias_semana) || 6;
+    const cfgD = await db.execute({ sql: 'SELECT horas_dia, dias_semana, ordem_estudo FROM config WHERE aluno_id = ?', args: [aluno.id] });
+    // a data da prova tem uma fonte só: editalAtivo (ver _lib.js)
+    const dataProvaFinal = edital.data_prova || null;
+    const horasDiaAtual = limitarHoras((cfgD.rows[0] || {}).horas_dia);
+    const diasSemanaAtual = limitarDias((cfgD.rows[0] || {}).dias_semana);
 
     const incOk = await db.execute({
       sql: `SELECT COUNT(*) AS com, (SELECT COUNT(*) FROM topicos t2 JOIN disciplinas d2 ON d2.id = t2.disciplina_id WHERE d2.edital_id = ?) AS tudo
@@ -580,14 +419,14 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       recentes,
-      edital: edital.titulo, edital_id: edital.id, banca: edital.banca || null, data_prova: dataProvaFinal,
+      edital: edital.titulo, edital_id: edital.id, banca: edital.banca || null, data_prova: dataProvaFinal, dias_para_prova: diasAte(dataProvaFinal),
       formato: (() => { try { return edital.formato ? JSON.parse(edital.formato) : null; } catch (_) { return null; } })(),
       // o app precisa saber com que ritmo o plano foi montado, para mostrar e
       // deixar a aluna corrigir sem refazer o edital inteiro
       horas_dia: horasDiaAtual, dias_semana: diasSemanaAtual,
       ordem_estudo: (cfgD.rows[0] || {}).ordem_estudo || 'prioridade',
       // o que cabe até a prova e o que ficou para depois dela, com os assuntos
-      cobertura: coberturaDoPlano(todos, dataProvaFinal),
+      cobertura: cobertura(todos, { dataProva: dataProvaFinal, hoje: hojeISO(), horasDia: horasDiaAtual, diasSemana: diasSemanaAtual }),
       // quantos tópicos já têm nota de incidência: sem isso a ordem é só o edital
       prioridade_pronta: prioridadePronta,
       verbos_hoje: prog.rows.map(r => ({ verbo: r.verbo, status: r.status })),
@@ -598,7 +437,7 @@ module.exports = async (req, res) => {
       replano,
       resumo: {
         total: todos.length, concluidos,
-        termina_em: todos[todos.length - 1].data,
+        termina_em: todos.reduce((m, r) => (r.data > m ? r.data : m), ''),
         dias: new Set(todos.map(r => r.data)).size,
         horas_totais: Math.round(todos.reduce((n, r) => n + (Number(r.horas) || 0), 0) * 10) / 10,
         por_disciplina: Object.keys(porDisc).map(nome => ({ nome, total: porDisc[nome].total, concluidos: porDisc[nome].concluidos }))

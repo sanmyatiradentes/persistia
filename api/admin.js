@@ -8,7 +8,8 @@
 // POST {aluno_id, acao:'senha_provisoria'}      → define uma senha na hora e devolve para repassar
 // POST {acao:'avisar', assunto, mensagem, para} → aviso por e-mail (todos ou um grupo)
 // POST {acao:'testar_email', para?}             → confere se o Resend está ligado
-const { getDb, ensureSchema, agora, emDias, alunoDoToken, cors, ehAdmin, hashSenha, PRECO, TRIAL_DIAS, fimTesteLimite, confirmarPendentes } = require('./_lib');
+const { getDb, ensureSchema, agora, emDias, alunoDoToken, cors, ehAdmin, hashSenha, PRECO, TRIAL_DIAS, fimTesteLimite, confirmarPendentes, editalAtivo } = require('./_lib');
+const { semRepetidas } = require('./_plano');
 const { enviarEmail, remetente, remetenteProprio } = require('./_email');
 const crypto = require('crypto');
 const { conferirMercadoPago } = require('./_mp');
@@ -308,11 +309,9 @@ module.exports = async (req, res) => {
       const dono = await db.execute({ sql: 'SELECT id, nome, email FROM alunos WHERE id = ?', args: [alunoId] });
       if (!dono.rows.length) return res.status(404).json({ erro: 'Aluno não encontrado' });
 
-      const ed = await db.execute({
-        sql: 'SELECT id, titulo, banca, data_prova FROM editais WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 1',
-        args: [alunoId]
-      });
-      if (!ed.rows.length) return res.status(200).json({ aluno: dono.rows[0], edital: null, itens: [] });
+      // o edital que o aluno está estudando, com a mesma data de prova que ele vê
+      const ed = await editalAtivo(db, alunoId);
+      if (!ed) return res.status(200).json({ aluno: dono.rows[0], edital: null, itens: [] });
 
       const itens = await db.execute({
         sql: `SELECT c.id AS cron_id, c.data, c.status, c.parte, c.partes, c.horas,
@@ -324,15 +323,15 @@ module.exports = async (req, res) => {
               FROM cronograma c
               JOIN topicos t ON t.id = c.topico_id
               JOIN disciplinas d ON d.id = t.disciplina_id
-              WHERE c.aluno_id = ?
+              WHERE c.aluno_id = ? AND c.edital_id = ?
               ORDER BY d.ordem, t.ordem, c.parte`,
-        args: [alunoId]
+        args: [alunoId, ed.id]
       });
 
       return res.status(200).json({
         aluno: dono.rows[0],
-        edital: ed.rows[0],
-        itens: itens.rows.map(r => ({
+        edital: { id: ed.id, titulo: ed.titulo, banca: ed.banca, data_prova: ed.data_prova },
+        itens: semRepetidas(itens.rows).map(r => ({
           cron_id: r.cron_id, data: r.data, status: r.status,
           parte: Number(r.parte) || 1, partes: Number(r.partes) || 1, horas: r.horas,
           topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina,

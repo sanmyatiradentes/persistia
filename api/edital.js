@@ -16,7 +16,8 @@
 //
 // Sem "etapa" o caminho antigo continua valendo (páginas abertas antes da
 // atualização, e editais pequenos, seguem funcionando).
-const { getDb, ensureSchema, agora, id, alunoDoToken, cors, chamarGeminiPartes, acessoDoAluno, falhaIA, marcarEditalAtivo } = require('./_lib');
+const { getDb, ensureSchema, agora, id, alunoDoToken, cors, chamarGeminiPartes, acessoDoAluno, falhaIA, marcarEditalAtivo, definirDataProva, dataValida } = require('./_lib');
+const { mesmoEdital, conjunto, idDoEdital, editaisComTopicos } = require('./_repetidos');
 const { pdfsDoCatalogo } = require('./_catalogo');
 const { SCHEMA_FORMATO, REGRA_FORMATO, normalizarFormato } = require('./_formato');
 
@@ -105,19 +106,7 @@ const SCHEMA_PROGRAMA = {
 };
 
 // A IA às vezes devolve 03/04/2022 em vez de 2022-04-03. Normaliza ou descarta.
-function normalizarData(v) {
-  if (!v) return null;
-  const t = String(v).trim();
-  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) {
-    m = t.match(/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})/);
-    if (m) m = [null, m[3], m[2], m[1]];
-  }
-  if (!m) return null;
-  const [_, a, mes, d] = m;
-  if (+mes < 1 || +mes > 12 || +d < 1 || +d > 31) return null;
-  return `${a}-${mes}-${d}`;
-}
+const normalizarData = dataValida;
 
 // Edital inteiro tem 120 páginas de burocracia e 6 de programa. Se der para
 // achar onde começa o programa, manda só dali para frente: mais barato, mais
@@ -221,18 +210,38 @@ async function tentar(sistema, partes, schema, vezes) {
   throw erro || new Error('falha');
 }
 
-// Grava edital, disciplinas e tópicos, e aposenta o edital anterior.
-async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, formato }) {
+// Grava edital, disciplinas e tópicos. O mesmo edital não entra duas vezes: se já
+// existe na conta, devolve o que está lá (jaExistia). "outroMesmoAssim" é a pessoa
+// dizendo que quer cadastrar de novo.
+async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, formato, outroMesmoAssim }) {
   const db = getDb();
-  const editalId = id();
   const tituloFinal = (String(titulo || 'Meu edital') + (cargo ? ' — ' + cargo : '')).slice(0, 220);
+  const novo = { titulo: tituloFinal, cargo: cargo || null, data_prova: dataProva || null, topicos: conjunto(disciplinas) };
 
-  await db.execute({
+  const adotar = async existente => {
+    // repetição do mesmo pedido (duplo clique, internet que oscilou) não é "você já tinha"
+    const agorinha = Date.now() - Date.parse(existente.criado_em) < 10 * 60000;
+    await marcarEditalAtivo(db, aluno.id, existente.id);
+    await definirDataProva(db, aluno.id, existente.id, existente.data_prova || novo.data_prova);
+    const p = (await db.execute({ sql: 'SELECT COUNT(*) AS n FROM cronograma WHERE aluno_id = ? AND edital_id = ?', args: [aluno.id, existente.id] })).rows[0];
+    const n = (await db.execute({
+      sql: 'SELECT COUNT(*) AS t, COUNT(DISTINCT d.id) AS d, SUM(t.peso) AS h FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id WHERE d.edital_id = ?', args: [existente.id]
+    })).rows[0];
+    return { editalId: existente.id, tituloFinal: existente.titulo, nTop: Number(n.t) || 0, nDisc: Number(n.d) || 0, horas: Number(n.h) || 0,
+      dataProva: existente.data_prova || novo.data_prova, jaExistia: !agorinha, temCronograma: Number(p.n) > 0 };
+  };
+
+  const daConta = await editaisComTopicos(db, aluno.id);
+  const iguais = daConta.filter(e => mesmoEdital(e, novo));
+  if (iguais.length && !outroMesmoAssim) return adotar(iguais[iguais.length - 1]);
+
+  const editalId = idDoEdital(aluno.id, novo, iguais.length);
+  const comandos = [{
     sql: 'INSERT INTO editais (id, aluno_id, titulo, data_prova, banca, cargo, formato, criado_em) VALUES (?,?,?,?,?,?,?,?)',
     args: [editalId, aluno.id, tituloFinal, dataProva || null, banca || null, cargo || null, formato ? JSON.stringify(formato) : null, agora()]
-  });
+  }];
 
-  let nTop = 0;
+  let nTop = 0, nDisc = 0, horasTotal = 0;
   for (let i = 0; i < disciplinas.length; i++) {
     const d = disciplinas[i];
     if (!d || !d.nome) continue;
@@ -241,10 +250,11 @@ async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, for
     // é o sinal mais confiável de peso que existe num edital
     let qtdQuestoes = Number(d.questoes);
     if (!isFinite(qtdQuestoes) || qtdQuestoes <= 0) qtdQuestoes = null;
-    await db.execute({
+    comandos.push({
       sql: 'INSERT INTO disciplinas (id, edital_id, nome, ordem, questoes) VALUES (?,?,?,?,?)',
       args: [discId, editalId, String(d.nome).slice(0, 200), i, qtdQuestoes]
     });
+    nDisc++;
     const tops = (d.topicos || []).slice(0, 400);
     for (let j = 0; j < tops.length; j++) {
       const t = tops[j];
@@ -258,21 +268,29 @@ async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, for
       // estudo quando o edital não cabe inteiro antes da prova.
       let inc = (t && typeof t === 'object') ? Number(t.incidencia) : NaN;
       if (!isFinite(inc)) inc = null; else inc = Math.min(10, Math.max(0, Math.round(inc * 10) / 10));
-      await db.execute({
+      comandos.push({
         sql: 'INSERT INTO topicos (id, disciplina_id, nome, ordem, peso, incidencia) VALUES (?,?,?,?,?,?)',
         args: [id(), discId, nome.slice(0, 300), j, horas, inc]
       });
-      nTop++;
+      nTop++; horasTotal += horas;
     }
   }
+  // tudo ou nada: se outro clique igual chegou primeiro, o banco recusa o id repetido
+  // e o edital que vale é o dele
+  try { await db.batch(comandos, 'write'); }
+  catch (e) {
+    const outro = (await db.execute({ sql: 'SELECT id, titulo, data_prova, criado_em FROM editais WHERE id = ? AND aluno_id = ?', args: [editalId, aluno.id] })).rows[0];
+    if (!outro) throw e;
+    return adotar(outro);
+  }
 
-  // Os editais anteriores FICAM. Antes eles eram apagados aqui, junto com todo
-  // o cronograma e o progresso — quem cadastrava um concurso novo perdia o
-  // anterior sem aviso. Agora o novo apenas passa a ser o edital ativo, e o
-  // aluno volta para qualquer outro quando quiser, do ponto onde parou.
+  // Os editais anteriores FICAM: o novo apenas passa a ser o edital ativo, e o aluno
+  // volta para qualquer outro quando quiser, do ponto onde parou. A data da prova
+  // passa a ser a deste edital.
   await marcarEditalAtivo(db, aluno.id, editalId);
+  await definirDataProva(db, aluno.id, editalId, dataProva);
 
-  return { editalId, tituloFinal, nTop };
+  return { editalId, tituloFinal, nTop, nDisc, horas: horasTotal, dataProva: dataProva || null, jaExistia: false, temCronograma: false };
 }
 
 module.exports = async (req, res) => {
@@ -331,14 +349,16 @@ module.exports = async (req, res) => {
         dataProva: normalizarData(body.data_prova),
         banca: String(body.banca || '') || null,
         disciplinas: discs,
-        formato: await formatoParaSalvar()
+        formato: await formatoParaSalvar(),
+        outroMesmoAssim: !!body.outro_mesmo_assim
       });
       return res.status(200).json({
         ok: true, edital_id: r.editalId, titulo: r.tituloFinal,
         cargo: cargoEscolhido || null,
-        data_prova: normalizarData(body.data_prova),
+        data_prova: r.dataProva,
+        ja_existia: r.jaExistia, tem_cronograma: r.temCronograma,
         banca: String(body.banca || '') || null,
-        n_disciplinas: discs.length, n_topicos: r.nTop,
+        n_disciplinas: r.nDisc, n_topicos: r.nTop, horas_edital: r.horas,
         disciplinas: discs.map(d => ({
           nome: d.nome,
           topicos: (d.topicos || []).length,
@@ -518,8 +538,8 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       ok: true, edital_id: g.editalId,
-      titulo: g.tituloFinal, cargo: alvoVelho || null, data_prova: provaFinal, banca: banca || null,
-      n_disciplinas: dados.disciplinas.length, n_topicos: g.nTop,
+      titulo: g.tituloFinal, cargo: alvoVelho || null, data_prova: g.dataProva, banca: banca || null,
+      n_disciplinas: g.nDisc, n_topicos: g.nTop,
       disciplinas: dados.disciplinas.map(d => ({
         nome: d.nome,
         topicos: (d.topicos || []).length,

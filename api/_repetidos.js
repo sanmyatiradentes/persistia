@@ -1,0 +1,75 @@
+// Edital repetido (26/12/2026): duplo clique e reenvio criavam o mesmo edital duas
+// vezes, e as horas apareciam em dobro. Aqui se reconhece o mesmo edital:
+// - ao salvar, para não criar outro;
+// - na leitura, para a cópia que já existe não entrar nas somas. Nada é apagado:
+//   quem apaga é a pessoa, em Meus editais.
+const crypto = require('crypto');
+
+const norma = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+function semelhanca(a, b) {
+  if (!a.size || !b.size) return 0;
+  let iguais = 0; for (const x of a) if (b.has(x)) iguais++;
+  return iguais / (a.size + b.size - iguais);
+}
+
+// a e b: { titulo, cargo, data_prova, topicos:Set de nomes normalizados }
+function mesmoEdital(a, b) {
+  const da = a.data_prova || null, dt = b.data_prova || null;
+  if (da && dt && da !== dt) return false;                     // outra prova
+  const ca = norma(a.cargo), cb = norma(b.cargo);
+  if (ca && cb && ca !== cb) return false;                     // outro cargo
+  const s = semelhanca(a.topicos, b.topicos);
+  const ta = norma(a.titulo), tb = norma(b.titulo);
+  // o mesmo nome aceita leitura um pouco diferente do PDF; nome diferente exige o mesmo programa
+  return ta && ta === tb ? s >= 0.4 : s >= 0.9;
+}
+
+const conjunto = disciplinas => new Set((disciplinas || []).flatMap(d => ((d && d.topicos) || [])
+  .map(t => norma(typeof t === 'string' ? t : t && t.nome))).filter(Boolean));
+
+// id que nasce igual para o mesmo pedido: dois cliques ao mesmo tempo disputam a mesma
+// linha e o banco só aceita uma. "vez" separa a cópia que a pessoa pediu de propósito.
+function idDoEdital(alunoId, { titulo, cargo, data_prova, topicos }, vez) {
+  const base = [alunoId, norma(titulo), norma(cargo), data_prova || '', [...topicos].sort().join('|'), vez || 0].join('#');
+  const h = crypto.createHash('sha256').update(base).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+
+// Os editais da conta, já com os tópicos de cada um.
+async function editaisComTopicos(db, alunoId) {
+  const eds = (await db.execute({
+    sql: 'SELECT id, titulo, cargo, data_prova, criado_em FROM editais WHERE aluno_id = ? ORDER BY criado_em', args: [alunoId]
+  })).rows.map(e => Object.assign({}, e, { topicos: new Set() }));
+  if (!eds.length) return eds;
+  const porId = new Map(eds.map(e => [e.id, e]));
+  const tops = await db.execute({
+    sql: `SELECT d.edital_id AS eid, t.nome FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id
+          WHERE d.edital_id IN (SELECT id FROM editais WHERE aluno_id = ?)`, args: [alunoId]
+  });
+  for (const t of tops.rows) { const n = norma(t.nome); if (n && porId.has(t.eid)) porId.get(t.eid).topicos.add(n); }
+  return eds;
+}
+
+/**
+ * { id da cópia → id do que vale }. Vale o que está em estudo; senão, o que tem mais
+ * sessões concluídas; senão, o mais antigo.
+ */
+async function repetidos(db, alunoId, ativoId) {
+  const n = (await db.execute({ sql: 'SELECT COUNT(*) AS n FROM editais WHERE aluno_id = ?', args: [alunoId] })).rows[0];
+  if (Number(n.n) < 2) return {};
+  const eds = await editaisComTopicos(db, alunoId);
+  const feitas = {};
+  for (const r of (await db.execute({
+    sql: "SELECT edital_id AS eid, COUNT(*) AS n FROM cronograma WHERE aluno_id = ? AND status = 'concluido' GROUP BY edital_id", args: [alunoId]
+  })).rows) feitas[r.eid] = Number(r.n) || 0;
+  eds.sort((a, b) => (b.id === ativoId) - (a.id === ativoId) || (feitas[b.id] || 0) - (feitas[a.id] || 0) || (a.criado_em < b.criado_em ? -1 : 1));
+  const principais = [], mapa = {};
+  for (const e of eds) {
+    const p = principais.find(x => mesmoEdital(x, e));
+    if (p) mapa[e.id] = p.id; else principais.push(e);
+  }
+  return mapa;
+}
+
+module.exports = { norma, mesmoEdital, conjunto, idDoEdital, editaisComTopicos, repetidos };

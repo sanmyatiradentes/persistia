@@ -9,7 +9,9 @@
 // POST {ativar: id}       → passa a estudar aquele edital (e adota a data de prova dele)
 // POST {apagar: id}       → remove o edital e tudo que é dele (pede confirmação no app)
 // POST {renomear: id, titulo}
-const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, marcarEditalAtivo, hojeLocal } = require('./_lib');
+const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, marcarEditalAtivo, definirDataProva, dataValida, diasAte } = require('./_lib');
+const { semRepetidas } = require('./_plano');
+const { repetidos } = require('./_repetidos');
 
 function pct(feito, total) {
   return total > 0 ? Math.round((feito / total) * 100) : 0;
@@ -37,16 +39,9 @@ module.exports = async (req, res) => {
         });
         if (!alvo.rows.length) return res.status(404).json({ erro: 'Edital não encontrado' });
         await marcarEditalAtivo(db, aluno.id, alvo.rows[0].id);
-        // a data da prova acompanha o edital escolhido, senão o plano fica
-        // sendo medido contra a prova de outro concurso
-        if (alvo.rows[0].data_prova) {
-          await db.execute({
-            sql: `INSERT INTO config (aluno_id, data_prova, atualizado_em) VALUES (?,?,?)
-                  ON CONFLICT(aluno_id) DO UPDATE SET data_prova = excluded.data_prova,
-                                                      atualizado_em = excluded.atualizado_em`,
-            args: [aluno.id, alvo.rows[0].data_prova, agora()]
-          });
-        }
+        // a data da prova acompanha o edital escolhido (mesmo quando ele não tem data),
+        // senão o plano fica sendo medido contra a prova de outro concurso
+        await definirDataProva(db, aluno.id, alvo.rows[0].id, alvo.rows[0].data_prova);
         const temPlano = await db.execute({
           sql: 'SELECT COUNT(*) AS n FROM cronograma WHERE aluno_id = ? AND edital_id = ?',
           args: [aluno.id, alvo.rows[0].id]
@@ -103,10 +98,11 @@ module.exports = async (req, res) => {
         let novoAtivo = null;
         if (ativo && ativo.id === alvoId) {
           const resta = await db.execute({
-            sql: 'SELECT id FROM editais WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 1', args: [aluno.id]
+            sql: 'SELECT id, data_prova FROM editais WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 1', args: [aluno.id]
           });
           if (resta.rows.length) {
             await marcarEditalAtivo(db, aluno.id, resta.rows[0].id);
+            await definirDataProva(db, aluno.id, resta.rows[0].id, resta.rows[0].data_prova);
             novoAtivo = resta.rows[0].id;
           }
         }
@@ -134,13 +130,8 @@ module.exports = async (req, res) => {
       args: [aluno.id]
     });
     const plano = await db.execute({
-      sql: `SELECT edital_id AS eid, COUNT(*) AS sessoes,
-                   SUM(CASE WHEN status = 'concluido' THEN 1 ELSE 0 END) AS feitas,
-                   COALESCE(SUM(horas), 0) AS horas_plano,
-                   COALESCE(SUM(CASE WHEN status = 'concluido' THEN horas ELSE 0 END), 0) AS horas_feitas,
-                   COUNT(DISTINCT data) AS dias, MAX(data) AS ultima_data
-            FROM cronograma WHERE aluno_id = ? AND edital_id IS NOT NULL
-            GROUP BY edital_id`,
+      sql: `SELECT id, edital_id, topico_id, parte, status, horas, data
+            FROM cronograma WHERE aluno_id = ? AND edital_id IS NOT NULL ORDER BY ordem`,
       args: [aluno.id]
     });
 
@@ -149,25 +140,25 @@ module.exports = async (req, res) => {
       porId[r.eid] = { discs: Number(r.discs) || 0, tops: Number(r.tops) || 0, horas: Number(r.horas) || 0 };
     }
     const planoPorId = {};
-    for (const r of plano.rows) {
-      planoPorId[r.eid] = {
-        sessoes: Number(r.sessoes) || 0, feitas: Number(r.feitas) || 0,
-        horas_plano: Number(r.horas_plano) || 0, horas_feitas: Number(r.horas_feitas) || 0,
-        dias: Number(r.dias) || 0, termina_em: r.ultima_data || null
-      };
+    // a mesma sessão gravada duas vezes conta uma vez só
+    for (const r of semRepetidas(plano.rows)) {
+      const p = planoPorId[r.edital_id] = planoPorId[r.edital_id] || { sessoes: 0, feitas: 0, horas_plano: 0, horas_feitas: 0, datas: new Set(), termina_em: null };
+      const h = Number(r.horas) || 0;
+      p.sessoes++; p.horas_plano += h; p.datas.add(r.data);
+      if (r.status === 'concluido') { p.feitas++; p.horas_feitas += h; }
+      if (!p.termina_em || r.data > p.termina_em) p.termina_em = r.data;
     }
+    Object.values(planoPorId).forEach(p => { p.dias = p.datas.size; });
+    // o mesmo edital cadastrado duas vezes: a cópia aparece marcada e não entra na soma
+    const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null);
 
-    const hoje = hojeLocal();
     const lista = eds.rows.map(e => {
       const c = porId[e.id] || { discs: 0, tops: 0, horas: 0 };
       const p = planoPorId[e.id] || { sessoes: 0, feitas: 0, horas_plano: 0, horas_feitas: 0, dias: 0, termina_em: null };
-      let diasParaProva = null;
-      if (e.data_prova) {
-        diasParaProva = Math.round((new Date(e.data_prova + 'T12:00:00') - new Date(hoje + 'T12:00:00')) / 86400000);
-      }
       return {
         id: e.id, titulo: e.titulo, banca: e.banca || null, cargo: e.cargo || null,
-        data_prova: e.data_prova || null, dias_para_prova: diasParaProva,
+        data_prova: dataValida(e.data_prova), dias_para_prova: diasAte(e.data_prova),
+        repetido: !!copias[e.id],
         criado_em: e.criado_em,
         ativo: !!(ativo && ativo.id === e.id),
         n_disciplinas: c.discs, n_topicos: c.tops,
@@ -181,7 +172,12 @@ module.exports = async (req, res) => {
       };
     });
 
-    return res.status(200).json({ editais: lista, ativo: ativo ? ativo.id : null });
+    const valem = lista.filter(e => !e.repetido);
+    const soma = k => Math.round(valem.reduce((n, e) => n + e[k], 0) * 10) / 10;
+    return res.status(200).json({
+      editais: lista, ativo: ativo ? ativo.id : null, repetidos: lista.length - valem.length,
+      soma: { editais: valem.length, horas_edital: soma('horas_edital'), horas_plano: soma('horas_plano'), horas_feitas: soma('horas_feitas') }
+    });
   } catch (e) {
     return res.status(500).json({ erro: 'Erro ao ler seus editais', detalhe: String(e).slice(0, 200) });
   }

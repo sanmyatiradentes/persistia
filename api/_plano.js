@@ -1,0 +1,224 @@
+// Regras do cronograma, num lugar só (26/12/2026).
+//
+// 1) Teto do dia: nenhum dia passa das horas que a pessoa informou. Antes o
+//    replanejamento apertava até 1,5× a carga, e o que não cabia ficava na data
+//    antiga, em cima do que já estava lá: houve dia de 96h55.
+// 2) Até a véspera: o conteúdo é distribuído de hoje até a véspera da prova. O que
+//    não cabe vai para os dias depois dela, também dentro do teto, e a tela diz
+//    com todas as letras o que ficou de fora. Nada é empilhado nem some.
+// 3) A fila segue a ordem do plano (o que mais cai primeiro): o corte cai no fim.
+const { hojeLocal, id } = require('./_lib');
+
+const HORAS_MIN = 0.5, HORAS_MAX = 14;
+const EPS = 0.011;                       // só o arredondamento de centésimos (3 × 0,67 h)
+const h2 = n => Math.round(n * 100) / 100;
+const h1 = n => Math.round(n * 10) / 10;
+
+function limitarHoras(v) {
+  const n = Number(v);
+  return isFinite(n) && n > 0 ? Math.min(HORAS_MAX, Math.max(HORAS_MIN, n)) : 2;
+}
+function limitarDias(v) {
+  const n = Math.round(Number(v));
+  return n >= 1 && n <= 7 ? n : 6;
+}
+
+// dias da semana em que a pessoa estuda (0 = domingo). Fora deles, zero hora.
+const SEMANA = {
+  1: [1], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6]
+};
+function maisUm(iso) {
+  const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+const ehDiaDeEstudo = (iso, diasSemana) => SEMANA[limitarDias(diasSemana)].includes(new Date(iso + 'T12:00:00Z').getUTCDay());
+
+// Dias de estudo a partir de hoje, um por chamada. O dia da prova nunca entra.
+function calendario(hoje, dataProva, diasSemana) {
+  let d = hoje;
+  return () => {
+    while (!ehDiaDeEstudo(d, diasSemana) || d === dataProva) d = maisUm(d);
+    const r = d; d = maisUm(d);
+    return r;
+  };
+}
+
+const provaVale = (dataProva, hoje) => !!dataProva && dataProva >= hoje;
+const antesDaProva = (data, dataProva, hoje) => !provaVale(dataProva, hoje) || data < dataProva;
+
+// A mesma sessão gravada duas vezes (dois pedidos de plano ao mesmo tempo) conta uma
+// vez só. Nada é apagado: a cópia só deixa de aparecer. Sessão longa repartida em
+// dois dias tem "~" no id e não é cópia.
+function semRepetidas(linhas) {
+  const fica = new Map(), saida = [];
+  for (const r of linhas) {
+    const ident = String(r.id || r.cron_id || '');
+    if (ident.includes('~')) { saida.push(r); continue; }
+    const k = (r.edital_id || '') + '|' + r.topico_id + '|' + (Number(r.parte) || 1);
+    if (!fica.has(k)) { fica.set(k, saida.length); saida.push(r); }
+    else if (r.status === 'concluido' && saida[fica.get(k)].status !== 'concluido') saida[fica.get(k)] = r;
+  }
+  return saida;
+}
+
+/**
+ * Põe a fila nos dias. Devolve [{s, data}] na ordem do calendário.
+ * ocupado: { 'AAAA-MM-DD': { horas, topicos:Set } } do que já foi feito em cada dia.
+ * repetir: aceita duas partes do mesmo assunto no mesmo dia (só na reta final).
+ */
+function distribuir(fila, { hoje, dataProva, diasSemana, horasDia, ocupado = {}, repetir = false }) {
+  const proximo = calendario(hoje, provaVale(dataProva, hoje) ? dataProva : null, diasSemana);
+  const saida = [];
+  let resta = fila.slice(), guarda = 0;
+  while (resta.length && guarda++ < 20000) {
+    const dia = proximo(), o = ocupado[dia] || {};
+    let usadas = Number(o.horas) || 0;
+    const topicos = new Set(o.topicos || []), presos = new Set(), sobra = [];
+    const podeRepetir = repetir && antesDaProva(dia, dataProva, hoje);
+    for (const s of resta) {
+      const h = Number(s.horas) || 1;
+      const cabe = usadas + h <= horasDia + EPS;
+      // se a parte 1 não coube, a parte 2 também espera
+      if (!cabe || presos.has(s.topico_id) || (topicos.has(s.topico_id) && !podeRepetir)) { presos.add(s.topico_id); sobra.push(s); continue; }
+      saida.push({ s, data: dia }); usadas += h; topicos.add(s.topico_id);
+    }
+    resta = sobra;
+  }
+  return saida;
+}
+const foraDaProva = (mapa, op) => mapa.filter(m => !antesDaProva(m.data, op.dataProva, op.hoje)).length;
+
+// Um assunto por dia é melhor; mas, se isso deixar conteúdo de fora, repete o assunto.
+function distribuirMelhor(fila, op) {
+  const a = distribuir(fila, op);
+  if (!foraDaProva(a, op)) return a;
+  const b = distribuir(fila, Object.assign({}, op, { repetir: true }));
+  return foraDaProva(b, op) < foraDaProva(a, op) ? b : a;
+}
+
+// Quantas horas por dia seriam precisas para caber tudo (null: nem com 14 h).
+function horasQueCabem(fila, op) {
+  for (let h = Math.ceil((op.horasDia + EPS) * 2) / 2; h <= HORAS_MAX; h += 0.5) {
+    if (!foraDaProva(distribuirMelhor(fila, Object.assign({}, op, { horasDia: h })), op)) return h;
+  }
+  return null;
+}
+
+/** O que cabe até a véspera e o que ficou de fora, do que mais cai para o que menos cai. */
+function cobertura(itens, { dataProva, hoje, horasDia, diasSemana }) {
+  const total = itens.length;
+  const horasTotais = h1(itens.reduce((n, r) => n + (Number(r.horas) || 0), 0));
+  if (!dataProva) return { tem_prova: false, sessoes: total, horas: horasTotais, fora: 0 };
+  if (dataProva < hoje) return { tem_prova: true, prova_passou: true, sessoes: total, horas: horasTotais, fora: 0 };
+  let dentro = 0, horasDentro = 0;
+  const fora = [], vistos = new Set(), pend = [], ocupado = {};
+  for (const r of itens) {
+    const h = Number(r.horas) || 0, feito = r.status === 'concluido';
+    if (feito) {
+      if (r.data >= hoje) { const o = ocupado[r.data] = ocupado[r.data] || { horas: 0, topicos: new Set() }; o.horas += h; o.topicos.add(r.topico_id); }
+    } else pend.push(r);
+    if (feito || r.data < dataProva) { dentro++; horasDentro += h; continue; }
+    if (vistos.has(r.topico_id)) continue;
+    vistos.add(r.topico_id);
+    fora.push({ nome: r.topico || r.nome, disciplina: r.disciplina, incidencia: r.incidencia == null ? null : Number(r.incidencia) });
+  }
+  const nota = x => x.incidencia == null ? 5 : x.incidencia;
+  fora.sort((a, b) => nota(b) - nota(a));
+  const nFora = total - dentro;
+  return {
+    tem_prova: true, sessoes: total, dentro, fora: nFora, assuntos_fora: fora.length,
+    // arredonda para baixo: "100%" só quando tudo cabe
+    percentual: total ? Math.floor((dentro / total) * 100) : 0,
+    horas_dentro: h1(horasDentro), horas_totais: horasTotais, horas_fora: h1(Math.max(0, horasTotais - horasDentro)),
+    horas_dia: horasDia,
+    horas_dia_que_cabe: nFora ? horasQueCabem(pend, { hoje, dataProva, diasSemana, horasDia, ocupado }) : null,
+    exemplos_fora: fora.slice(0, 40)
+  };
+}
+
+/**
+ * Replanejamento: acerta o plano com a realidade antes de mostrar.
+ * Roda quando há sessão atrasada, dia acima do teto, sessão marcada para o dia da
+ * prova, folga hoje para quem já concluiu o que tinha, ou quando mandam (forcar).
+ * op.puxar = {id, topico}: a parte seguinte da que acabou de ser estudada abre o próximo dia.
+ */
+async function replanejar(db, alunoId, edital, op = {}) {
+  const cfg = (await db.execute({ sql: 'SELECT horas_dia, dias_semana FROM config WHERE aluno_id = ?', args: [alunoId] })).rows[0] || {};
+  const horasDia = limitarHoras(cfg.horas_dia), diasSemana = limitarDias(cfg.dias_semana);
+  const hoje = op.hoje || hojeLocal(), dataProva = edital.data_prova || null;
+  const linhas = semRepetidas((await db.execute({
+    sql: 'SELECT id, topico_id, data, ordem, status, parte, partes, horas FROM cronograma WHERE aluno_id = ? AND edital_id = ? ORDER BY ordem, parte',
+    args: [alunoId, edital.id]
+  })).rows.map(r => Object.assign({}, r)));
+  let fila = linhas.filter(r => r.status !== 'concluido');
+  if (!fila.length) return null;
+
+  const ocupado = {}, noDia = {};
+  for (const r of linhas) {
+    const h = Number(r.horas) || 1;
+    if (r.status === 'concluido') {
+      if (r.data < hoje) continue;
+      const o = ocupado[r.data] = ocupado[r.data] || { horas: 0, topicos: new Set() };
+      o.horas += h; o.topicos.add(r.topico_id);
+    } else noDia[r.data] = (noDia[r.data] || 0) + h;
+  }
+  const atrasadas = fila.filter(r => r.data < hoje).length;
+  const acima = Object.keys(noDia).some(d => d >= hoje && noDia[d] + ((ocupado[d] || {}).horas || 0) > horasDia + EPS);
+  const noDiaDaProva = provaVale(dataProva, hoje) && fila.some(r => r.data === dataProva);
+  // quem terminou o de hoje e ainda tem horas livres hoje puxa a fila; plano recém-montado, não
+  const folgaHoje = ehDiaDeEstudo(hoje, diasSemana) && hoje !== dataProva && linhas.some(r => r.status === 'concluido') &&
+    fila.every(r => r.data > hoje) && ((ocupado[hoje] || {}).horas || 0) + (Number(fila[0].horas) || 1) <= horasDia + EPS;
+  if (!op.forcar && !atrasadas && !acima && !noDiaDaProva && !folgaHoje) return null;
+
+  if (op.puxar) {
+    const seg = fila.find(r => r.id === op.puxar.id);
+    if (seg) {
+      fila = fila.filter(r => r !== seg);
+      let i = 0; while (i < fila.length && fila[i].data <= hoje) i++;
+      fila.splice(i, 0, seg);
+    }
+    (ocupado[hoje] = ocupado[hoje] || { horas: 0, topicos: new Set() }).topicos.add(op.puxar.topico);
+  }
+
+  // Baixou as horas por dia e a sessão ficou maior que o dia inteiro: ela continua no
+  // dia seguinte, em pedaços iguais, em vez de estourar o teto.
+  const novas = [];
+  fila = fila.flatMap(s => {
+    const h = Number(s.horas) || 1;
+    if (h <= horasDia + EPS) return [s];
+    const n = Math.ceil(h / horasDia - 0.001), pedaco = h2(h / n), lista = [];
+    for (let k = 0; k < n; k++) {
+      const p = Object.assign({}, s, { horas: pedaco, mudouHoras: true });
+      if (k) { p.id = String(s.id).split('~')[0] + '~' + id().slice(0, 8); p.nova = true; novas.push(p); }
+      lista.push(p);
+    }
+    return lista;
+  });
+
+  const parametros = { hoje, dataProva, diasSemana, horasDia, ocupado };
+  const mapa = distribuirMelhor(fila, parametros);
+  if (op.soSeMelhorar && foraDaProva(mapa, parametros) >= op.soSeMelhorar) return null;
+  // a ordem passa a ser a do calendário; as concluídas ficam onde estavam
+  const maior = linhas.reduce((m, r) => Math.max(m, Number(r.ordem) || 0), 0);
+  const ordens = linhas.filter(r => r.status !== 'concluido').map(r => Number(r.ordem) || 0).concat(novas.map((_, i) => maior + 1 + i)).sort((a, b) => a - b);
+  const comandos = [];
+  mapa.forEach(({ s, data }, i) => {
+    if (s.nova) {
+      comandos.push({ sql: `INSERT INTO cronograma (id, aluno_id, edital_id, topico_id, data, ordem, status, parte, partes, horas) VALUES (?,?,?,?,?,?,'pendente',?,?,?)`,
+        args: [s.id, alunoId, edital.id, s.topico_id, data, ordens[i], s.parte == null ? 1 : s.parte, s.partes == null ? 1 : s.partes, s.horas] });
+    } else if (s.data !== data || Number(s.ordem) !== ordens[i] || s.mudouHoras) {
+      comandos.push({ sql: 'UPDATE cronograma SET data = ?, ordem = ?, horas = ? WHERE id = ? AND aluno_id = ?',
+        args: [data, ordens[i], s.horas == null ? null : s.horas, s.id, alunoId] });
+    }
+  });
+  if (!comandos.length && !op.forcar) return null;       // já estava no melhor arranjo
+  if (comandos.length) await db.batch(comandos, 'write');
+  const fora = mapa.filter(m => !antesDaProva(m.data, dataProva, hoje));
+  return {
+    replanejado: true, atrasadas, reagendadas: mapa.length, corrigiu_excesso: acima, carga_dia: horasDia,
+    nao_coube: fora.length, horas_fora: h1(fora.reduce((n, m) => n + (Number(m.s.horas) || 1), 0)),
+    termina_em: mapa.length ? mapa[mapa.length - 1].data : null
+  };
+}
+
+module.exports = { HORAS_MIN, HORAS_MAX, EPS, limitarHoras, limitarDias, calendario, ehDiaDeEstudo, semRepetidas, distribuir, distribuirMelhor, horasQueCabem, cobertura, replanejar };

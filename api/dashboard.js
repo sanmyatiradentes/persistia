@@ -9,6 +9,8 @@
 // pelo assunto (o tópico pertence a um edital) e, se não der, pela data: vale o edital
 // cadastrado mais recentemente antes daquele evento.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, hojeLocal, diaLocal } = require('./_lib');
+const { semRepetidas } = require('./_plano');
+const { repetidos } = require('./_repetidos');
 
 const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '').trim().toLowerCase();
 
@@ -62,18 +64,22 @@ module.exports = async (req, res) => {
       return pd;
     };
     const conta = edId => todos || edId === alvo;
+    // "todos juntos": o mesmo edital cadastrado duas vezes soma o cronograma uma vez só
+    const copias = todos ? await repetidos(db, aluno.id, ativo ? ativo.id : null) : {};
+    const contaPlano = edId => conta(edId) && !copias[edId];
 
     // ----- cobertura do cronograma -----
     const cron = await db.execute({
-      sql: `SELECT c.status, d.nome AS disciplina, d.edital_id FROM cronograma c
+      sql: `SELECT c.id, c.topico_id, c.status, c.data, c.parte, c.partes, d.nome AS disciplina, d.edital_id, t.nome AS topico FROM cronograma c
             JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
             WHERE c.aluno_id = ?`,
       args: [aluno.id]
     });
+    const sessoes = semRepetidas(cron.rows);
     const porDisc = {};
     let total = 0, concl = 0;
-    for (const r of cron.rows) {
-      if (!conta(r.edital_id)) continue;
+    for (const r of sessoes) {
+      if (!contaPlano(r.edital_id)) continue;
       total++;
       porDisc[r.disciplina] = porDisc[r.disciplina] || { total: 0, concluidos: 0 };
       porDisc[r.disciplina].total++;
@@ -83,12 +89,6 @@ module.exports = async (req, res) => {
     // ----- cumprimento do plano: previsto até hoje × concluído (13/12/2026) -----
     // por disciplina, por mês e por verbo (do edital mostrado) e por edital (todos)
     const hojeISO = hojeLocal();
-    const cr2 = await db.execute({
-      sql: `SELECT c.status, c.data, c.parte, c.partes, d.nome AS disciplina, d.edital_id, t.nome AS topico FROM cronograma c
-            JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
-            WHERE c.aluno_id = ?`,
-      args: [aluno.id]
-    });
     const novoC = nome => ({ nome, total: 0, previstas: 0, concluidas: 0, concluidas_previstas: 0 });
     const somaC = (o, r) => {
       const prev = String(r.data || '') <= hojeISO, ok = r.status === 'concluido';
@@ -96,9 +96,9 @@ module.exports = async (req, res) => {
     };
     const cDisc = {}, cMes = {}, cEd = {};
     const assuntosDevidos = new Set();
-    for (const r of cr2.rows) {
+    for (const r of sessoes) {
       somaC(cEd[r.edital_id] = cEd[r.edital_id] || novoC(r.edital_id), r);
-      if (!conta(r.edital_id)) continue;
+      if (!contaPlano(r.edital_id)) continue;
       somaC(cDisc[r.disciplina] = cDisc[r.disciplina] || novoC(r.disciplina), r);
       const mes = String(r.data || '').slice(0, 7);
       if (mes) somaC(cMes[mes] = cMes[mes] || novoC(mes), r);
