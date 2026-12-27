@@ -281,7 +281,7 @@
       classe: 'pc-c-quiz',
       html: '<span class="pc-tag" style="--tg:var(--d5)">✍️ Treinar · questões no estilo da banca</span>' +
         (conferindo
-          ? '<h3>Conferindo as questões</h3><p>Cada questão é resolvida de novo, sem o gabarito, e a que não bater sai. Leva alguns segundos: elas aparecem na tela Hoje.</p>' + cardTarefa('t-raciocinar', 'Ver as questões')
+          ? '<h3>Conferindo as questões</h3><p>Cada questão é resolvida de novo e, quando envolve lei, comparada com o texto oficial. A que deixar dúvida sai. Elas aparecem na tela Hoje.</p>' + cardTarefa('t-raciocinar', 'Ver as questões')
           : '<div id="pcQuiz"></div>')
     };
   }

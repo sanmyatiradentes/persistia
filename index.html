@@ -1345,6 +1345,15 @@
   .st-sec{padding:44px 20px; max-width:1360px; margin:0 auto}
   @media(min-width:1500px){ .st-sec{max-width:1560px} }
   .st-sec h2{font-family:"Bricolage Grotesque",sans-serif; font-size:1.6rem; letter-spacing:-.025em; margin-bottom:8px; text-align:center}
+  .pv-caixa{max-width:640px; margin:0 auto; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px}
+  .pv-rot{font-size:.78rem; font-weight:700; color:var(--muted); margin:0 0 8px}
+  .pv-chips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px}
+  .pv-ex{display:inline-block; font-size:.72rem; font-weight:800; background:var(--warm-soft); color:var(--ink); border-radius:999px; padding:4px 10px; margin-bottom:8px}
+  .pv-lista{list-style:none; margin:10px 0; padding:0}
+  .pv-lista li{display:flex; gap:12px; justify-content:space-between; align-items:baseline; border-top:1px solid var(--line); padding:11px 0; font-size:.9rem; line-height:1.4}
+  .pv-lista li > span{min-width:0; overflow-wrap:anywhere}
+  .pv-lista small{display:block; color:var(--muted); font-size:.76rem}
+  .pv-lista b.num{flex:none; color:var(--accent)}
   .st-sec > p.sub{text-align:center; color:var(--muted); font-size:.92rem; max-width:620px; margin:0 auto 26px; line-height:1.6}
   .st-grid{display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
   /* seis cartões viram 3+3 no computador, em vez de 4+2 com um buraco do lado */
@@ -2073,6 +2082,20 @@
       <div class="st-quote">
         <p>“Ninguém é aprovado porque estudou <em>mais</em>. É aprovado porque estudou do jeito que o cérebro aprende — e sustentou isso todo dia.”</p>
         <span class="aut">Manifesto PersisteIA</span>
+      </div>
+    </div>
+
+    <!-- ================= PRÉVIA DO DIA 1 (montada aqui, sem IA) ================= -->
+    <div class="st-sec" id="previa">
+      <div class="st-olho"><span>Prévia do Dia 1</span></div>
+      <h2>Veja como seria o <em>seu</em> primeiro dia</h2>
+      <p class="sub">Escolha a área e quanto tempo você tem. Não precisa criar conta.</p>
+      <div class="pv-caixa">
+        <p class="pv-rot" id="pvRotA">Área</p>
+        <div class="pv-chips" id="pvAreas" role="group" aria-labelledby="pvRotA"></div>
+        <p class="pv-rot" id="pvRotH">Tempo por dia</p>
+        <div class="pv-chips" id="pvHoras" role="group" aria-labelledby="pvRotH"></div>
+        <div id="pvDia" aria-live="polite"></div>
       </div>
     </div>
 
@@ -3873,13 +3896,18 @@
     <p class="muted" style="font-size:.85rem">Seu progresso fica salvo e sincronizado — é rapidinho.</p>
     <input id="lgNome" type="text" placeholder="Seu nome" autocomplete="name">
     <input id="lgEmail" type="email" placeholder="Seu e-mail" autocomplete="email">
-    <div id="lgTelBox"><input id="lgTel" type="tel" inputmode="tel" placeholder="Seu WhatsApp com DDD — (92) 99999-9999" autocomplete="tel" oninput="lgMascara(this)">
-    <p class="muted" style="font-size:.75rem;margin:-4px 0 6px">Só para o suporte falar com você se precisar de ajuda.</p></div>
+    <div id="lgTelBox"><input id="lgTel" type="tel" inputmode="tel" placeholder="WhatsApp com DDD (opcional)" autocomplete="tel" oninput="lgMascara(this)">
+    <p class="muted" style="font-size:.75rem;margin:-4px 0 6px">Não é obrigatório. Serve só para o suporte falar com você se precisar de ajuda.</p></div>
     <input id="lgSenha" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="new-password">
-    <p class="err" id="lgErr"></p>
+    <p class="err" id="lgErr" role="alert"></p>
+    <div id="lgJaTem" style="display:none; gap:8px; flex-wrap:wrap; margin:0 0 10px">
+      <button class="btn small" onclick="lgJaTemConta('entrar')">Entrar com este e-mail</button>
+      <button class="btn ghost small" onclick="lgJaTemConta('esqueci')">Esqueci minha senha</button>
+    </div>
     <button class="btn" id="lgBtn" onclick="lgEnviar()">Começar</button>
     <button class="lg-alt" id="lgAlt" onclick="lgToggle()">Já tenho conta — entrar</button>
     <button class="lg-alt" id="lgEsqueci" style="display:none" onclick="abrirEsqueci()">Esqueci minha senha</button>
+    <a class="lg-alt" id="lgWhats" style="display:block; text-decoration:none; text-align:center" href="https://wa.me/5592984076176" target="_blank" rel="noopener">Não consegue entrar? Fale com a gente no WhatsApp</a>
     <button class="lg-alt" style="opacity:.7" onclick="voltarAoSite()">← Conhecer o PersisteIA antes</button>
   </div>
 
@@ -3959,7 +3987,7 @@
   function origemDaVisita(){ try { return localStorage.getItem('persis_origem') || ''; } catch(e){ return ''; } }
 
   var API = false, TOKEN = '', NOME = '', ASSUNTO = '';
-  var lastQA = null, lgModo = 'cadastro', PROVA_ISO = null;
+  var lastQA = null, lgModo = 'cadastro', PROVA_ISO = null, HORAS_EDITAL = 0;
   try { TOKEN = localStorage.getItem('persisteia_token') || ''; } catch(e){}
   function apiFetch(path, body){
     var h = {'Content-Type':'application/json'};
@@ -4042,8 +4070,9 @@
           if(d.assinatura && !d.assinatura.liberado) return;
           if(d.n_topicos){ $('stT').textContent = d.n_topicos; }
           if(d.edital_titulo){ $('edTitulo').textContent = d.edital_titulo; }
-          var dataCfg = (d.config && d.config.data_prova) || d.edital_data_prova || null;
-          if(dataCfg){ PROVA_ISO = dataCfg; temData = true; if($('dtInput')) $('dtInput').value = dataCfg; }
+          var dataCfg = d.data_prova || null;   // uma data só, a mesma em todas as telas (api/_lib.js, editalAtivo)
+          PROVA_ISO = dataCfg; if(dataCfg){ temData = true; if($('dtInput')) $('dtInput').value = dataCfg; }
+          HORAS_EDITAL = Number(d.horas_edital) || 0;
           if($('obVoltarApp')) $('obVoltarApp').style.display = d.tem_edital ? 'block' : 'none';
           if(bedPendente()){ if(d.tem_edital) trocarEdital(true); else obGo(2); bedRetomar(); return; }
           if(d.config && d.tem_edital){ JA_CONFIG = true; enterApp(); }
@@ -4086,8 +4115,17 @@
     $('site').classList.remove('show');
     if($('ob')) $('ob').style.display = '';   // o onboarding volta a existir
   }
+  // e-mail já cadastrado: um toque leva para entrar ou para criar senha nova, sem digitar de novo
+  function lgJaTemConta(oque){
+    if(oque === 'esqueci'){ if(lgModo === 'cadastro') lgToggle(); abrirEsqueci(); return; }
+    if(lgModo === 'cadastro') lgToggle();
+    $('lgErr').textContent = '';
+    setTimeout(function(){ $('lgSenha').focus(); }, 60);
+  }
   function lgToggle(){
     lgModo = (lgModo === 'cadastro') ? 'login' : 'cadastro';
+    $('lgJaTem').style.display = 'none';
+    $('lgEsqueci').style.display = lgModo === 'login' ? 'block' : 'none';
     $('lgTitle').textContent = lgModo === 'cadastro' ? 'Criar minha conta' : 'Entrar';
     $('lgNome').style.display = lgModo === 'cadastro' ? 'block' : 'none';
     $('lgTelBox').style.display = lgModo === 'cadastro' ? 'block' : 'none';
@@ -4104,10 +4142,11 @@
              : d.length > 2 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : d;
   }
   function lgEnviar(){
-    $('lgErr').textContent = '';
+    if($('lgBtn').disabled) return;
+    $('lgErr').textContent = ''; $('lgJaTem').style.display = 'none';
     if(lgModo === 'cadastro'){
       var tel = $('lgTel').value.replace(/\D/g, '');
-      if(tel.length < 10 || tel.length > 13){ $('lgErr').textContent = 'Informe um WhatsApp com DDD'; return; }
+      if(tel && (tel.length < 10 || tel.length > 13)){ $('lgErr').textContent = 'Confira o WhatsApp: use o DDD e o número, ou deixe em branco.'; return; }
     }
     $('lgBtn').disabled = true;
     apiFetch('/api/auth', { acao: lgModo, nome: $('lgNome').value, email: $('lgEmail').value, telefone: $('lgTel').value, senha: $('lgSenha').value, origem: origemDaVisita() })
@@ -4123,7 +4162,8 @@
           if(x.d.novo !== false) rastrear('cadastro');
           initReal();
         } else {
-          $('lgErr').textContent = x.d.erro || 'Não deu certo — confira os dados';
+          $('lgErr').textContent = x.d.ja_tem_conta ? 'Este e-mail já tem uma conta na PersisteIA. Entre com a sua senha ou crie uma nova.' : (x.d.erro || 'Não deu certo — confira os dados');
+          if(x.d.ja_tem_conta) $('lgJaTem').style.display = 'flex';
         }
       })
       .catch(function(){ $('lgBtn').disabled = false; $('lgErr').textContent = 'Sem conexão com o servidor'; });
@@ -4211,6 +4251,9 @@
       return;
     }
     if(!TOKEN){ $('login').classList.add('show'); return; }
+    // dois toques no botão liam o edital duas vezes e criavam dois editais iguais
+    if(ED.rodando){ toast('Já estou lendo o seu edital.'); return; }
+    ED.rodando = true;
 
     var base = cargaDoEdital();
     var comCargo = function(extra){
@@ -4334,7 +4377,10 @@
         formato: ED.formato || null
       }, 'Salvando');
     }).then(function(d){
+      ED.rodando = false;
       if(d === 'parar' || !d) return;
+      HORAS_EDITAL = horasDoEdital(d);
+      if(editalJaExistia(d)) return;
       edPasso(4);
       $('edEyebrow').textContent = 'Edital mapeado';
       $('edTitulo').textContent = d.titulo;
@@ -4364,6 +4410,7 @@
       }
       setTimeout(function(){ obGo(3); }, 500);
     }).catch(function(e){
+      ED.rodando = false;
       edLimparPassos();
       var x = (e && e.x) || { s: 500, d: { erro: String(e && e.message || 'Falha') } };
       var congest = ehCongestionamento(x) || x.s === 0;
@@ -4376,6 +4423,63 @@
           : 'Seu material continua aqui — toque em "Analisar meu edital" para tentar de novo, ou envie só o anexo do conteúdo programático.') +
         (x.d && x.d.detalhe && !congest ? '<br><span style="font-size:.68rem; opacity:.7">' + esc(x.d.detalhe) + '</span>' : ''));
     });
+  }
+
+  /* ---------- prévia do Dia 1, antes do cadastro ----------
+     Exemplo montado no navegador com o programa básico da área (js/programas.js),
+     pela mesma ideia do plano de verdade: o que mais pesa primeiro, matérias
+     variadas e nunca mais horas do que a pessoa tem. Não chama a IA nem o servidor. */
+  var PV = { area: 'policial', horas: 2 };
+  function previaDia(P, horas){
+    // no empate, primeiro as matérias próprias da área, que vêm no fim da lista
+    var filas = P.materias.slice().reverse().map(function(m){
+      return m[1].slice().sort(function(a, b){ return b[2] - a[2]; }).map(function(t){ return { materia: m[0], nome: t[0], horas: t[1], peso: t[2] }; });
+    });
+    var dia = [], resta = horas, bloco = Math.max(1, horas / 2);   // pelo menos dois assuntos a partir de 2 h
+    for(var volta = 0; volta < 6 && resta >= 0.5; volta++){
+      filas.map(function(f){ return f[volta]; }).filter(Boolean).sort(function(a, b){ return b.peso - a.peso; }).forEach(function(t){
+        if(resta < 0.5 || dia.length >= 6) return;
+        var h = Math.min(t.horas, bloco, resta);
+        dia.push({ materia: t.materia, nome: t.nome, horas: h, continua: h < t.horas });
+        resta = Math.round((resta - h) * 10) / 10;
+      });
+    }
+    return dia;
+  }
+  function previaPintar(){
+    var Ps = window.PERSIS_PROGRAMAS, P = Ps && Ps[PV.area]; if(!P || !$('pvDia')) return;
+    var chip = function(tipo, v, txt){
+      var sel = String(PV[tipo]) === String(v);
+      return '<button class="optchip' + (sel ? ' sel' : '') + '" aria-pressed="' + sel + '" onclick="previaEscolher(\'' + tipo + '\',\'' + v + '\')">' + txt + '</button>';
+    };
+    $('pvAreas').innerHTML = Object.keys(Ps).map(function(k){ return chip('area', k, Ps[k].icone + ' ' + esc(Ps[k].nome)); }).join('');
+    $('pvHoras').innerHTML = [1, 2, 3, 4].map(function(h){ return chip('horas', h, fmtHoras(h)); }).join('');
+    var dia = previaDia(P, PV.horas), soma = dia.reduce(function(n, x){ return n + x.horas; }, 0);
+    $('pvDia').innerHTML = '<span class="pv-ex">Exemplo</span>' +
+      '<p style="font-weight:700">Dia 1 · ' + esc(P.nome) + ' · ' + fmtHoras(soma) + '</p>' +
+      '<ul class="pv-lista">' + dia.map(function(x){
+        return '<li><span>' + esc(x.nome) + '<small>' + esc(x.materia) + (x.continua ? ' · continua no dia seguinte' : '') + '</small></span><b class="num">' + fmtHoras(x.horas) + '</b></li>';
+      }).join('') + '</ul>' +
+      '<p class="muted" style="font-size:.82rem; line-height:1.6">Este é um exemplo com matérias comuns da área. O seu plano é montado com o seu edital e a data da sua prova, e cada assunto vem com aula, questões e revisão.</p>' +
+      '<button class="btn" style="margin-top:12px" onclick="abrirConta(\'cadastro\')">Montar o meu plano</button>';
+  }
+  function previaEscolher(tipo, v){
+    PV[tipo] = tipo === 'horas' ? Number(v) : v;
+    previaPintar();
+    rastrear('previa_dia1', { area: PV.area, horas: PV.horas });
+  }
+  document.addEventListener('DOMContentLoaded', previaPintar);   // js/programas.js é "defer": já carregou aqui
+
+  function horasDoEdital(d){ return Number(d && d.horas_edital) || 0; }
+  // Mesmo edital enviado de novo: continua no que já existe, com o progresso guardado.
+  function editalJaExistia(d){
+    if(!d.ja_existia) return false;
+    toast('Você já tinha este edital. Continuei nele, com tudo o que você já estudou.');
+    if(!d.tem_cronograma) return false;      // falta só escolher o ritmo
+    edLimparPassos(); edStatus('');
+    PROVA_ISO = d.data_prova || null; ESCOLHIDO = null; CONT = null; JA_CONFIG = true;
+    enterApp();
+    return true;
   }
 
   /* ---------- sem edital: plano básico por área (js/programas.js) ----------
@@ -4401,6 +4505,8 @@
       travar(false);
       if(!d || !d.ok) throw new Error((d && d.erro) || 'Não consegui montar agora');
       $('semEdStatus').textContent = '';
+      HORAS_EDITAL = horasDoEdital(d);
+      if(editalJaExistia(d)) return;
       $('edEyebrow').textContent = 'Programa pronto';
       $('edTitulo').textContent = P.nome;
       $('edSub').textContent = 'matérias básicas, até sair o seu edital';
@@ -4871,7 +4977,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(x && x.ok){
           rastrear('plano_pronto', { dias: x.dias, horas_dia: x.horas_dia });
           toast('Cronograma montado: ' + fmtHoras(x.horas_dia) + ' por dia, ' +
-                x.sessoes_por_dia + ' assunto' + (x.sessoes_por_dia > 1 ? 's' : '') + ' por dia em média.');
+                x.sessoes_por_dia + ' assunto' + (x.sessoes_por_dia > 1 ? 's' : '') + ' por dia em média.' +
+                (x.cobertura && x.cobertura.fora ? ' Até a prova cabem ' + x.cobertura.percentual + '% do edital.' : ''));
           if(x.primeira){
             if(btn){ btn.disabled = true; btn.textContent = 'Escrevendo a sua primeira aula…'; }
             return escreverPrimeiraAula(x.primeira).then(function(){
@@ -5002,6 +5109,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('lgBtn').textContent = lgModo === 'cadastro' ? 'Começar meus 7 dias' : 'Entrar';
     $('lgAlt').textContent = lgModo === 'cadastro' ? 'Já tenho conta — entrar' : 'Não tenho conta — criar';
     $('lgEsqueci').style.display = lgModo === 'login' ? 'block' : 'none';
+    $('lgErr').textContent = ''; $('lgJaTem').style.display = 'none';
     $('login').classList.add('show');
   }
 
@@ -5487,7 +5595,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       pai.innerHTML = EDITAIS.map(function(e){
         var prova = e.data_prova
           ? (e.dias_para_prova !== null && e.dias_para_prova >= 0
-              ? 'prova em ' + e.dias_para_prova + ' dias · ' + e.data_prova.split('-').reverse().join('/')
+              ? 'prova ' + emDias(e.dias_para_prova) + ' · ' + e.data_prova.split('-').reverse().join('/')
               : 'prova em ' + e.data_prova.split('-').reverse().join('/') + ' (já passou)')
           : 'sem data de prova';
         var linha2 = e.n_disciplinas + ' disciplinas · ' + e.n_topicos + ' tópicos' +
@@ -5501,9 +5609,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           '<div class="ed-top">' +
             '<b>' + esc(e.titulo) + '</b>' +
             (e.ativo ? '<span class="ed-badge">estudando agora</span>' : '') +
+            (e.repetido ? '<span class="ed-badge" style="background:var(--warm-soft); color:var(--ink)">repetido</span>' : '') +
           '</div>' +
           '<div class="ed-meta">' + esc(prova) + (e.banca ? ' · ' + esc(e.banca) : '') + '</div>' +
           '<div class="ed-meta">' + esc(linha2) + '</div>' +
+          (e.repetido ? '<div class="ed-meta">É o mesmo edital cadastrado de novo: não entra na soma das suas horas. Se não precisar dele, pode apagar.</div>' : '') +
           '<div class="ed-barra"><i style="width:' + e.percentual + '%"></i></div>' +
           '<div class="ed-meta"><b>' + e.percentual + '%</b> · ' + esc(evolucao) + '</div>' +
           '<div class="ed-acoes">' +
@@ -5601,9 +5711,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function salvarProva(semData){
     var v = semData ? null : ($('provaInput').value || null);
     if(!semData && !v){ toast('Escolha uma data primeiro'); return; }
-    apiFetch('/api/aluno', { data_prova: v, horas_dia: (REAL && REAL.horas_dia) || null, dias_semana: (REAL && REAL.dias_semana) || null })
+    apiFetch('/api/aluno', { data_prova: v })
       .then(function(r){ return r.json(); })
-      .then(function(){
+      .then(function(x){
+        if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui salvar a data agora'); return; }
         PROVA_ISO = v;
         toast(v ? 'Data da prova atualizada ✓' : 'Ok — estudo contínuo, sem data de prova');
         carregarReal();
@@ -5642,14 +5753,21 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var criterio = (d.ordem_estudo === 'edital')
       ? '<b style="color:var(--crit)">O plano está na ordem do edital</b>, então o que fica de fora é simplesmente o que estava no fim do documento — não o que menos cai. ' +
         'Troque para "O que mais cai primeiro", logo abaixo, e o corte passa a atingir os assuntos menos cobrados.'
-      : 'Ordenei pelo que <b>mais cai</b>: os assuntos de maior incidência entram primeiro, cada disciplina aparece na proporção das questões que vale, e o que sobra para depois da prova é o que menos aparece.';
+      : 'O plano segue o que <b>mais cai</b>, e cada disciplina aparece na proporção do que vale na prova.';
 
     return '<b>Este edital não cabe no prazo — e é melhor você saber.</b><br>' +
-      'Até <b>' + fmtData(d.data_prova) + '</b> você cobre <b>' + c.percentual + '%</b> do edital (' +
-      c.dentro + ' de ' + c.sessoes + ' sessões · ' + fmtHoras(c.horas_dentro) + ' de ' + fmtHoras(c.horas_totais) + ').<br>' +
-      'Ficam para depois da prova <b>' + c.assuntos_fora + ' assuntos</b>. ' + criterio +
+      (dd === 0 ? 'A prova é hoje. ' : '') +
+      'Até a véspera da prova (' + fmtData(d.data_prova) + ') você cobre <b>' + c.percentual + '%</b> do edital: ' +
+      fmtHoras(c.horas_dentro) + ' de ' + fmtHoras(c.horas_totais) + '. <b>Faltam ' + fmtHoras(c.horas_fora) + '</b>.<br>' +
+      'Ficam para depois da prova <b>' + c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto' : ' assuntos') + '</b>. Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. ' + criterio + ' ' + textoCaberia(c, dd) +
       '<br><button class="btn ghost small" style="margin-top:9px" onclick="verOQueFicaDeFora()">Ver o que fica de fora</button>' +
       ' <button class="btn ghost small" style="margin-top:9px" onclick="irParaRitmo()">Aumentar minhas horas</button>';
+  }
+  function textoCaberia(c, dd){
+    if(dd !== null && dd <= 1) return '';
+    return c.horas_dia_que_cabe
+      ? 'Para caber tudo nos seus dias de estudo, seriam <b>' + fmtHoras(c.horas_dia_que_cabe) + ' por dia</b>.'
+      : 'Nem com 14 horas por dia caberia tudo nos seus dias de estudo.';
   }
 
   function verOQueFicaDeFora(){
@@ -5666,9 +5784,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('visorBody').innerHTML =
       '<div style="padding:14px 16px 24px; max-width:640px; margin:0 auto; font-size:.9rem; line-height:1.7">' +
       '<p>São <b>' + c.assuntos_fora + ' assuntos</b> que não cabem até ' + fmtData(REAL.data_prova) + ' no seu ritmo atual. ' +
-      (lista.length < c.assuntos_fora ? 'Mostro aqui os ' + lista.length + ' primeiros da fila de corte.' : '') + '</p>' +
+      'Somam cerca de ' + fmtHoras(c.horas_fora) + '. A lista começa pelo que mais cai' + (lista.length < c.assuntos_fora ? ' e mostra os ' + lista.length + ' primeiros' : '') + '.</p>' +
       '<ul style="margin:12px 0 0 18px">' + corpo + '</ul>' +
-      '<p class="muted" style="margin-top:16px">Três saídas: aumentar as horas por dia, estudar mais dias por semana, ou aceitar o recorte — que é o que a maioria dos aprovados faz.</p>' +
+      '<p class="muted" style="margin-top:16px">Três saídas: aumentar as horas por dia, estudar mais dias por semana, ou aceitar o recorte e focar no que está no plano.</p>' +
       '</div>';
     $('visor').classList.add('show');
     empilhar({ tela: 'plano', visor: true }, '#visor');
@@ -5763,7 +5881,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var h = selVal('rH', (REAL && REAL.horas_dia) || 2), d = selVal('rD', (REAL && REAL.dias_semana) || 6);
     var btn = $('ritmoBtn');
     btn.disabled = true; btn.textContent = 'Redistribuindo o edital…';
-    apiFetch('/api/aluno', { data_prova: PROVA_ISO || null, horas_dia: h, dias_semana: d })
+    apiFetch('/api/aluno', { horas_dia: h, dias_semana: d })
       .catch(function(){})
       .then(function(){ return apiFetch('/api/cronograma', { gerar: true, horas_dia: h, dias_semana: d, ordem_estudo: ordemEscolhida() }); })
       .then(function(r){ return r.json(); })
@@ -5772,7 +5890,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui refazer agora'); return; }
         ESCOLHIDO = null; CONT = null;
         toast('Pronto: ' + fmtHoras(x.horas_dia) + ' por dia · ' + x.sessoes_por_dia +
-              ' assunto(s) por dia · ' + x.dias + ' dias de estudo');
+              ' assunto(s) por dia · ' + x.dias + ' dias de estudo' + (x.cobertura && x.cobertura.fora ? '. Até a prova cabem ' + x.cobertura.percentual + '%.' : ''));
         carregarReal();
       })
       .catch(function(){
@@ -8487,10 +8605,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(m) return m[3] + '-' + m[2] + '-' + m[1];
     return null;
   }
+  // "hoje", "amanhã" ou "em 12 dias"
+  function emDias(n){ return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : 'em ' + n + ' dias'; }
   function diasAte(v){
     var iso = isoData(v);
     if(!iso) return null;
-    var n = Math.round((Date.parse(iso + 'T12:00:00') - Date.now()) / 86400000);
+    // dias de calendário, virando à meia-noite de Manaus, igual ao servidor
+    var n = Math.round((Date.parse(iso + 'T12:00:00Z') - Date.parse(hojeDia() + 'T12:00:00Z')) / 86400000);
     return isFinite(n) ? n : null;
   }
   function pick(el){
@@ -8508,7 +8629,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function calcTempo(){
     var h = selVal('gH'), d = selVal('gD'), box = $('calcBox');
     var nTop = parseInt(String($('stT').textContent).replace(/\D/g,''), 10) || 0;
-    var precisa = Math.round(nTop * 0.9);
+    // as horas que o edital pede são as mesmas que o plano vai usar
+    var precisa = Math.round(HORAS_EDITAL || nTop * 1.5);
     if(!temData || !PROVA_ISO){
       box.className = 'calc';
       box.innerHTML = '<b>Ciclo contínuo:</b> com <b class="num">' + (h*d) + 'h/semana</b> você cobre ' +
@@ -8521,15 +8643,21 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       box.innerHTML = '<b>Essa data já passou.</b> Corrija o campo acima com a data da sua prova, ou escolha "ainda não há concurso previsto".';
       return;
     }
+    if(dias <= 1){
+      box.className = 'calc warn';
+      box.innerHTML = '<b>A prova é ' + emDias(dias) + '.</b> Não dá tempo de cobrir o edital: ' + (dias ? 'o plano separa para hoje o que mais cai.' : 'use o dia para a prova. Boa sorte!');
+      return;
+    }
     var semanas = dias / 7, total = Math.round(h * d * semanas);
     if(total >= precisa){
       box.className = 'calc';
-      box.innerHTML = '<b>Cabe!</b> ' + h + 'h × ' + d + ' dias, em <b class="num">' + dias + '</b> dias até a prova = <b class="num">' + total + 'h</b>. Seu edital pede ~<b class="num">' + precisa + 'h</b> (' + nTop + ' tópicos). Você fecha 100% com folga para a véspera.';
+      box.innerHTML = '<b>Cabe!</b> ' + h + 'h × ' + d + ' dias, em <b class="num">' + dias + '</b> dias até a prova = <b class="num">' + total + 'h</b>. Seu edital pede ~<b class="num">' + precisa + 'h</b> (' + nTop + ' tópicos). Dá para ver tudo antes da prova.';
     } else {
-      var rec = Math.ceil((precisa / Math.max(d * semanas, 1)) * 4) / 4;
-      var cob = precisa ? Math.round(total / precisa * 100) : 0;
+      var rec = Math.ceil((precisa / Math.max(d * semanas, 1)) * 2) / 2;
       box.className = 'calc warn';
-      box.innerHTML = '<b>Atenção:</b> ' + h + 'h × ' + d + ' dias em ' + dias + ' dias = <b class="num">' + total + 'h</b>, e o edital pede ~<b class="num">' + precisa + 'h</b>. Duas saídas: subir para <b>' + String(rec).replace('.', ',') + 'h/dia</b>, ou eu priorizo por incidência — com suas horas cobrimos cerca de <b class="num">' + Math.min(cob + 15, 97) + '%</b> do que mais cai.';
+      box.innerHTML = '<b>Não cabe tudo:</b> ' + fmtHoras(h) + ' × ' + d + ' dias por semana, em ' + dias + ' dias, dão <b class="num">' + total + 'h</b>, e o edital pede ~<b class="num">' + precisa + 'h</b>. Faltam cerca de <b class="num">' + (precisa - total) + 'h</b>. ' +
+        (rec <= 14 ? 'Para caber tudo, seriam <b>' + fmtHoras(rec) + ' por dia</b>. ' : 'Nem estudando o dia inteiro caberia tudo. ') +
+        'Se mantiver assim, o plano começa pelo que mais cai e mostra o que ficou de fora.';
     }
   }
   calcTempo();
@@ -9950,6 +10078,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     return 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(msg);
   }
   (function ligarWhats(){
+    if($('lgWhats')) $('lgWhats').href = 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent('Olá! Preciso de ajuda para entrar na PersisteIA.');
     ['waFab','sgWhats','stWhats'].forEach(function(idb){
       var el = $(idb); if(el) el.href = linkWhats();
     });
@@ -11237,7 +11366,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       registrarAberta(it);
       aplicarPlanoReal(d);
       CORES_DISC = null;            // cronograma novo, cores recalculadas
-      avisarReplano(d.replano);
+      avisarReplano(d.replano, d);
       // A teoria vem primeiro e sozinha: é o que o aluno vai ler. O resto
       // (macete, mapa, podcast, questões, flashcards) chega em segundo plano,
       // enquanto ele já está lendo. Antes tudo vinha junto e a tela ficava
@@ -11659,13 +11788,20 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
      questões resolvidas às cegas, macete, números, pegadinhas, cartões, mapa e
      trecho-chave. As questões só aparecem depois dela; o que não passou sai. */
   var CONFERINDO = false, CONFERENCIA_FALHOU = false;
-  // se a conferência não responder, as questões aparecem assim mesmo (nunca travam o estudo)
+  // Se a conferência não responder, a questão NÃO aparece: gabarito errado ensina errado.
+  // A aula, os cartões e o áudio seguem abertos, e a pessoa pode pedir a conferência de novo.
   function conferenciaFalhou(){ CONFERINDO = false; CONFERENCIA_FALHOU = true; renderQuestoes(); }
+  function tentarConferir(){
+    var it = itemAtivo();
+    if(!it){ toast('Abra o assunto pelo Plano para conferir as questões'); return; }
+    CONFERENCIA_FALHOU = false; CONFERINDO = false; renderQuestoes.vigiaDe = null;
+    conferirAssunto(it, CONT_DONO);
+  }
   function conferirAssunto(it, cracha, tentativa){
     // aula conferida antes do conserto automático, com aviso pendente: pede o conserto uma vez
     var consertar = CONT && CONT.conferido_em && (CONT.alertas_aula || []).length && !CONT.corrigido_em;
     if(!CONT || (CONT.conferido_em && !consertar) || !API || !TOKEN) { CONFERINDO = false; return; }
-    if(!tentativa){ clearTimeout(conferirAssunto.relogio); conferirAssunto.relogio = setTimeout(function(){ if(CONT && !CONT.conferido_em && CONT_DONO === cracha) conferenciaFalhou(); }, 150000); }   // o revisor pensa antes de julgar: leva mais tempo
+    if(!tentativa){ clearTimeout(conferirAssunto.relogio); conferirAssunto.relogio = setTimeout(function(){ if(CONT && !CONT.conferido_em && CONT_DONO === cracha) conferenciaFalhou(); }, 178000); }   // o revisor pensa antes de julgar: leva mais tempo
     CONFERINDO = true; renderQuestoes();
     apiFetch(urlConteudo(it) + '&conferir=1').then(function(r){
       return r.json().then(function(d){ return { s: r.status, d: d }; });
@@ -11675,7 +11811,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       CONFERINDO = false;
       if(x.s !== 200 || !x.d || !x.d.conferido_em){ conferenciaFalhou(); return; }
       clearTimeout(conferirAssunto.relogio);
-      ['questoes','questoes_me','acronimo','numeros','pegadinhas','flashcards','mapa','trecho_chave','lei_seca',
+      ['questoes','questoes_me','questoes_em_conferencia','gabarito_v','acronimo','numeros','pegadinhas','flashcards','mapa','trecho_chave','lei_seca',
        'trecho_retirado','alertas_aula','conferido_em','conferencia','feynman',
        'resumo','explicacao_simples','correcoes_aula','corrigido_em'].forEach(function(k){ if(k in x.d) CONT[k] = x.d[k]; });
       aplicarBloco('apoio', CONT);
@@ -12460,11 +12596,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function renderQuestoes(){
     if(!CONT){ return; }
+    if(API && TOKEN && !CONT.conferido_em && CONFERENCIA_FALHOU){
+      $('quizBox').innerHTML = '<p class="muted" style="font-size:.85rem; line-height:1.6">Não consegui conferir as questões deste assunto agora, então prefiro não mostrar. A aula e os cartões continuam aqui.</p>' +
+        '<button class="btn ghost small" style="margin-top:10px" onclick="tentarConferir()">Conferir de novo</button>';
+      return;
+    }
     if(API && TOKEN && !CONT.conferido_em && !CONFERENCIA_FALHOU){
-      $('quizBox').innerHTML = '<p class="muted" style="font-size:.85rem">Conferindo as questões antes de mostrar: cada uma é resolvida de novo, sem o gabarito, e a que não bater sai. Leva alguns segundos.</p>';
+      $('quizBox').innerHTML = '<p class="muted" style="font-size:.85rem">Conferindo as questões antes de mostrar: cada uma é resolvida de novo e, quando envolve lei, comparada com o texto oficial. A que deixar dúvida sai. Pode levar até 2 minutos.</p>';
       // Nunca fica preso aqui (29/11/2026: uma aluna ficou parada nesta mensagem).
       // Se ninguém pediu a conferência — a gravação da aula falhou no meio, ou a aula
-      // foi refeita — a própria tela pede; e, passado 1 min e meio, as questões aparecem.
+      // foi refeita — a própria tela pede; e, passados 3 min, oferece conferir de novo.
       var dono = CONT_DONO;
       var blocosVindo = ESPERA && ESPERA.cracha === dono && !ESPERA.completo && ESPERA.faltam > 0;
       if(!CONFERINDO && !blocosVindo){
@@ -12476,14 +12617,14 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         clearTimeout(renderQuestoes.vigia); renderQuestoes.vigiaDe = dono;
         renderQuestoes.vigia = setTimeout(function(){
           if(CONT && CONT_DONO === dono && !CONT.conferido_em && !CONFERENCIA_FALHOU) conferenciaFalhou();
-        }, 90000);
+        }, 180000);
       }
       return;
     }
     $('fmtCE').classList.toggle('sel', Q_FMT === 'ce');
     $('fmtME').classList.toggle('sel', Q_FMT === 'me');
     var html = '';
-    var vazio = '<p class="muted" style="font-size:.85rem">As questões deste formato foram retiradas por erro. Troque o formato acima ou toque em “Gerar mais 10 questões”.</p>';
+    var vazio = '<p class="muted" style="font-size:.85rem">Nenhuma questão deste formato passou na conferência. Troque o formato acima ou toque em “Gerar mais 10 questões”.</p>';
     if(Q_FMT === 'me'){
       var me = CONT.questoes_me || [];
       if(!me.length){
@@ -12597,8 +12738,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   // O plano se acertou sozinho: o aluno precisa saber, senão parece que o
   // sistema mexeu nas coisas dele pelas costas.
-  function avisarReplano(rp){
-    if(!rp || !rp.replanejado) return;
+  function avisarReplano(rp, d){
+    var c = (d && d.cobertura) || {}, naoCabe = c.fora > 0, dd = d ? d.dias_para_prova : null;
+    rp = rp || {};
+    if(!rp.replanejado && !naoCabe){ if($('avisoReplano')) $('avisoReplano').remove(); return; }
     var cx = $('avisoReplano');
     if(!cx){
       cx = document.createElement('div');
@@ -12610,26 +12753,27 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       else return;
     }
     var txt;
-    if(rp.nao_coube > 0){
-      cx.style.borderLeftColor = 'var(--warm)';
-      cx.style.background = 'var(--warm-soft)';
-      txt = '<b>Reorganizei o seu plano — e preciso te contar uma coisa.</b>' +
-        '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">Coloquei de volta no calendário ' +
-        rp.reagendadas + ' sessões, mas <b>' + rp.nao_coube + ' não cabem</b> até a data da prova, ' +
-        'nem estudando ' + fmtHoras(rp.carga_dia) + ' por dia. Vale escolher: aumentar as horas por dia, ' +
-        'incluir mais dias na semana, ou focar nas disciplinas que mais caem e deixar o resto para revisão rápida.</p>' +
-        '<p style="font-size:.78rem; margin-top:8px"><button class="lg-alt" style="padding:0" onclick="nav(\'plano\', document.querySelector(\'.tab[data-scr=plano]\'))">Ajustar meu ritmo em Minha conta →</button></p>';
+    if(naoCabe){
+      txt = '<b>' + (rp.replanejado ? 'Reorganizei o seu plano, e preciso te contar uma coisa.' : 'O edital não cabe inteiro até a prova.') + '</b>' +
+        '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">' +
+        (rp.atrasadas > 0 ? (rp.atrasadas === 1 ? 'Uma sessão atrasada voltou' : rp.atrasadas + ' sessões atrasadas voltaram') + ' para o calendário. ' : '') +
+        'Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. Por isso <b>faltam ' + fmtHoras(c.horas_fora) + '</b>: ' +
+        c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto fica' : ' assuntos ficam') + ' para depois da prova. ' + textoCaberia(c, dd) + '</p>' +
+        '<p style="font-size:.78rem; margin-top:8px"><button class="lg-alt" style="padding:0" onclick="verOQueFicaDeFora()">Ver o que ficou de fora →</button><br>' +
+        '<button class="lg-alt" style="padding:0; margin-top:6px" onclick="irParaRitmo()">Ajustar minhas horas →</button></p>';
     } else if(rp.atrasadas > 0){
       txt = '<b>Seu plano se reorganizou sozinho.</b>' +
         '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">' +
         rp.atrasadas + (rp.atrasadas === 1 ? ' sessão ficou' : ' sessões ficaram') + ' para trás e ' +
         (rp.atrasadas === 1 ? 'voltou' : 'voltaram') + ' para os próximos dias. Nada se perdeu.' +
-        (rp.apertou ? ' Para caber antes da prova, os dias ficaram um pouco mais cheios — cerca de ' +
-          fmtHoras(rp.carga_dia) + ' por dia.' : '') +
         (rp.termina_em ? ' Neste ritmo, você fecha o edital em <b>' + fmtData(rp.termina_em) + '</b>.' : '') +
         '</p>';
+    } else if(rp.corrigiu_excesso){
+      txt = '<b>Acertei os dias que estavam cheios demais.</b>' +
+        '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">Agora nenhum dia passa das ' + fmtHoras(rp.carga_dia) + ' que você informou. O que sobrava foi para os dias seguintes, e nada se perdeu.' +
+        (rp.termina_em ? ' Neste ritmo, você fecha o edital em <b>' + fmtData(rp.termina_em) + '</b>.' : '') + '</p>';
     } else {
-      txt = '<b>Você está adiantada — o plano puxou os próximos assuntos.</b>' +
+      txt = '<b>Você se adiantou: o plano puxou os próximos assuntos.</b>' +
         '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">Como não havia nada pendente para hoje, ' +
         'trouxe os próximos assuntos para frente' +
         (rp.termina_em ? ', e o edital fecha em <b>' + fmtData(rp.termina_em) + '</b>' : '') + '.</p>';
@@ -12637,16 +12781,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     // recolhido numa linha: ocupava meia tela todo dia (13/12/2026)
     cx.className = 'replano-linha';
     cx.style.cssText = '';
-    cx.innerHTML = '<details><summary>' + (rp.nao_coube > 0 ? '⚠ Seu plano não cabe até a prova' : 'Plano reorganizado') + ' · ver detalhes</summary>' + txt +
+    cx.innerHTML = '<details><summary>' + (naoCabe ? '⚠ O edital não cabe inteiro até a prova' : 'Plano reorganizado') + ' · ver detalhes</summary>' + txt +
       '<button class="lg-alt" style="padding:0; margin-top:6px; font-size:.76rem" onclick="this.closest(\'.replano-linha\').remove()">entendi, fechar</button></details>';
   }
 
   function aplicarPlanoReal(d){
     var itens = d.itens || [];
     var hojeISO = hojeDia();
-    var dd = diasAte(d.data_prova);
+    var dd = d.dias_para_prova == null ? null : d.dias_para_prova;
+    if('data_prova' in d) PROVA_ISO = d.data_prova || null;
     $('planoTit').textContent = d.edital || 'Seu plano';
-    $('planoCount').textContent = (dd === null) ? 'estudo contínuo' : (dd < 0 ? 'data da prova passou' : 'prova em ' + dd + ' dias');
+    $('planoCount').textContent = (dd === null) ? 'estudo contínuo' : (dd < 0 ? 'data da prova passou' : 'prova ' + emDias(dd));
     mostrarRitmoEstudo();
     editaisCarregar();
 
@@ -12690,7 +12835,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var av = $('provaAviso');
       if(!isoP) av.textContent = 'Sem data cadastrada: o plano roda em ritmo contínuo.';
       else if(dd !== null && dd < 0) av.innerHTML = '<b style="color:var(--crit)">Essa data já passou.</b> Coloque a data do seu concurso atual para o plano recalcular o ritmo.';
-      else if(dd !== null) av.textContent = 'Faltam ' + dd + ' dias para a prova.';
+      else if(dd !== null) av.textContent = dd === 0 ? 'A prova é hoje. Boa prova!' : dd === 1 ? 'A prova é amanhã.' : 'Faltam ' + dd + ' dias para a prova.';
       else av.textContent = '';
     }
     if($('bancaInput')){
@@ -13082,6 +13227,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
 <script src="/js/programas.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=9" defer></script>
+<script src="/js/cartoes.js?v=10" defer></script>
 <script src="/js/leitura.js?v=6" defer></script>
 <script src="/rastreio.js?v=1" defer></script>

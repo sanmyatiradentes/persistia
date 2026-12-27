@@ -110,23 +110,30 @@ module.exports = async (req, res) => {
 
     if (acao === 'cadastro') {
       if (!nome || !String(nome).trim()) return res.status(400).json({ erro: 'Informe seu nome' });
-      // WhatsApp para o suporte: só dígitos, sempre com 55 na frente
+      // WhatsApp para o suporte: opcional; quando vem, só dígitos e sempre com 55 na frente
       let tel = String((req.body || {}).telefone || '').replace(/\D/g, '');
       if (tel.length === 10 || tel.length === 11) tel = '55' + tel;
-      if (!/^55\d{10,11}$/.test(tel)) return res.status(400).json({ erro: 'Informe um WhatsApp com DDD' });
+      if (tel && !/^55\d{10,11}$/.test(tel)) return res.status(400).json({ erro: 'Confira o WhatsApp: use o DDD e o número, ou deixe em branco.' });
       const ja = await db.execute({ sql: 'SELECT id FROM alunos WHERE email = ?', args: [mail] });
-      if (ja.rows.length) return res.status(409).json({ erro: 'Este e-mail já tem conta — use Entrar' });
+      if (ja.rows.length) {
+        // duplo clique em "Começar": a conta acabou de nascer com esta mesma senha, então é a mesma pessoa
+        const c = (await db.execute({ sql: 'SELECT id, nome, senha_hash, sal, criado_em FROM alunos WHERE id = ?', args: [ja.rows[0].id] })).rows[0];
+        if (Date.now() - Date.parse(c.criado_em) < 2 * 60000 && hashSenha(senha, c.sal) === c.senha_hash) {
+          return res.status(200).json({ token: await novaSessao(db, c.id), nome: c.nome, novo: false });
+        }
+        return res.status(409).json({ erro: 'Este e-mail já tem uma conta na PersisteIA.', ja_tem_conta: true });
+      }
       const sal = crypto.randomBytes(16).toString('hex');
       const alunoId = id();
       await db.execute({
         sql: 'INSERT INTO alunos (id, nome, email, senha_hash, sal, criado_em, origem, telefone) VALUES (?,?,?,?,?,?,?,?)',
         args: [alunoId, String(nome).trim(), mail, hashSenha(senha, sal), sal, agora(),
-               String((req.body || {}).origem || '').replace(/[^\w .:\/-]/g, '').slice(0, 80) || null, tel]
+               String((req.body || {}).origem || '').replace(/[^\w .:\/-]/g, '').slice(0, 80) || null, tel || null]
       });
       const tk = await novaSessao(db, alunoId);
       // Central de clientes: e-mail para a gestora na hora (melhor esforço, até 4 s, nunca lança erro)
       await registrar({ cliente_id: alunoId, email: mail, tipo: 'cadastro', req,
-        detalhe: { nome: String(nome).trim(), email: mail, telefone: tel, origem: String((req.body || {}).origem || '').slice(0, 80) || null } });
+        detalhe: { nome: String(nome).trim(), email: mail, telefone: tel || null, origem: String((req.body || {}).origem || '').slice(0, 80) || null } });
 
       // boas-vindas: melhor-esforço, nunca segura o cadastro
       enviarEmail({
