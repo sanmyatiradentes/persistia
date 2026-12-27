@@ -131,12 +131,12 @@ const contagens = async token => {
       classList: { add(c) { els[id].c.add(c); }, remove(c) { els[id].c.delete(c); }, contains: c => els[id].c.has(c), toggle(c, v) { v ? els[id].c.add(c) : els[id].c.delete(c); } },
       getBoundingClientRect: () => ({ height: 50, top: 100, bottom: 150 }) };
     const corpo = el('body');
-    const ctx = { $: el, document: { body: corpo }, innerHeight: 800, API: 1, TOKEN: 't', CONT_DONO: 'um', FEITOS: {}, fcs: [], fcLabels: [], toast() {}, evento() {}, carregarReal() {},
-      semMd: String, itemAtivo: () => ({ topico_id: 'T' }), setTimeout: f => adiados.push(f),
-      apiFetch: (u, c) => { pedidos.push(c || u); return { then(f) { ctx.chegou = f; return { then(g) { ctx.dados = g; return { catch() {} }; } }; }, catch() {} }; } };
+    const ctx = { $: el, document: { body: corpo }, innerHeight: 800, API: 1, TOKEN: 't', carregarRevisao() {}, clearTimeout() {}, CONT_DONO: 'um', FEITOS: {}, fcs: [], fcLabels: [], toast() {}, evento() {}, carregarReal() {},
+      itemAtivo: () => ({ topico_id: 'T' }), setTimeout: f => adiados.push(f),
+      apiFetch: (u, c) => { pedidos.push(c || u); return { then(f) { ctx.chegou = f; return { then(g) { ctx.dados = g; return { catch() {} }; }, catch() {} }; }, catch() {} }; } };
     vm.createContext(ctx);
     const vars = H.match(/\n  var fcI = 0, FC_MODO[^\n]*/)[0] + H.match(/\n  var FC_AVAL = \{\};/)[0] + H.match(/\n  var FC_SAIU[^\n]*/)[0];
-    vm.runInContext(vars + ['treinarFeito', 'qtdCartoes', 'fcHoje', 'fcModo', 'fcMostra', 'fcNext', 'aplicarFlashcards', 'esperaPilula'].map(funcao).join('\n'), ctx);
+    vm.runInContext(vars + ['treinarFeito', 'semMd', 'qtdCartoes', 'cartoesDaAula', 'recontarCartoes', 'fcHoje', 'fcModo', 'fcMostra', 'fcNext', 'aplicarFlashcards', 'esperaPilula'].map(funcao).join('\n'), ctx);
     return { ctx, el, pedidos, passar: () => { while (adiados.length) adiados.shift()(); } };
   }
   const aula = { conferido_em: 'x', flashcards: ['a', 'b', 'c'].map(f => ({ frente: f, verso: f + '!' })) };
@@ -170,6 +170,57 @@ const contagens = async token => {
   await teste('tela: cartão com as duas faces protegidas também no Safari', () => {
     assert.ok(/-webkit-backface-visibility:hidden/.test(H) && /-webkit-transform-style:preserve-3d/.test(H));
     assert.ok(H.includes('.fc.flip .fc-f, .fc:not(.flip) .fc-b{visibility:hidden}'));
+  });
+  await teste('fila: negrito, aspas e ponto final não fazem outro cartão, acento e sinal do meio fazem', async () => {
+    const x = await conta('K', ['Português']); concluir(x.tops[0]);
+    gravar(x, x.tops[0], 'O que é **dolo**?', 3); gravar(x, x.tops[0], 'O que é "dolo"', 2, 'v.');
+    gravar(x, x.tops[0], 'por ou pôr', 1); gravar(x, x.tops[0], 'pôr ou por', 1);
+    const f = (await chamar('flashcard', { token: x.token })).d.devidos; assert.equal(f.length, 3);
+    await chamar('flashcard', { token: x.token, corpo: { revisar: f.find(c => /dolo/.test(c.frente)).id, nota: 2 } });
+    assert.deepEqual(await contagens(x.token).then(c => c.slice(0, 4)), [2, 2, 2, 2]);
+    assert.equal(banco.prepare("SELECT COUNT(*) n FROM flashcards WHERE aluno_id = ? AND intervalo_dias > 0").get(x.aluno).n, 2);
+  });
+  await teste('tela: pergunta repetida na aula aparece uma vez, e avaliar atualiza os contadores', () => {
+    const p = pagina(); p.ctx.aplicarFlashcards({ conferido_em: 'x', flashcards: ['a', '**A**?', 'b'].map(f => ({ frente: f, verso: 'v' })) });
+    assert.deepEqual(Array.from(p.ctx.fcs, c => c[0]), ['a', 'b']);
+    p.ctx.fcNext(2); assert.equal(p.ctx.chegou, p.ctx.recontarCartoes);
+  });
+  await teste('tela: o último cartão da dose só recarrega a tela depois de gravado', () => {
+    const p = pagina(); let recargas = 0; p.ctx.carregarReal = () => recargas++;
+    p.ctx.fcModo('revisao'); p.ctx.dados({ total: 1, devidos: [{ id: 'r1', frente: 'x', verso: 'v' }] });
+    p.ctx.fcNext(2); assert.equal(recargas, 0); p.ctx.chegou(); assert.equal(recargas, 1);
+  });
+  await teste('app aberto: versão nova recarrega só quem ficou fora e está parado; o resto vê o aviso', async () => {
+    const abrir = async ({ fora, ocupado, etiqueta = 'b' }) => {
+      const aviso = { style: { display: 'none' } }; let recarregou = 0, atual = '"a"';
+      const c = { $: () => aviso, algoEmAndamento: () => !!ocupado, sessionStorage: { getItem: () => null, setItem() {} }, location: { reload: () => recarregou++ }, Date,
+        fetch: async (u, o) => { assert.equal(o.method, 'HEAD'); return { ok: true, headers: { get: () => atual } }; } };
+      vm.createContext(c);
+      vm.runInContext(H.match(/\n  var PAGINA = [^\n]*/)[0] + ['etiquetaDaPagina', 'conferirVersao', 'recarregarPagina'].map(funcao).join('\n'), c);
+      const espera = () => new Promise(r => setTimeout(r, 5));
+      c.conferirVersao(); await espera();
+      atual = 'W/"' + etiqueta + '"'; c.PAGINA.vista = 0; c.PAGINA.saiu = Date.now() - fora * 60000; c.conferirVersao(); await espera();
+      return [recarregou, aviso.style.display];
+    };
+    assert.deepEqual(await abrir({ fora: 40 }), [1, 'none']);
+    assert.deepEqual(await abrir({ fora: 40, ocupado: true }), [0, 'flex']);
+    assert.deepEqual(await abrir({ fora: 1 }), [0, 'flex']);
+    assert.deepEqual(await abrir({ fora: 40, etiqueta: 'a' }), [0, 'none']);
+  });
+  await teste('app aberto: a troca da v9 recarrega só a página em segundo plano, e só uma vez', async () => {
+    const rodar = async caches0 => {
+      const ouvintes = {}, foram = [];
+      const j = (visibilityState, url) => ({ visibilityState, url, navigate: async u => foram.push(u) });
+      const self = { addEventListener: (n, f) => ouvintes[n] = f, clients: { claim: async () => {}, matchAll: async () => [j('hidden', 'fundo'), j('visible', 'em uso')] } };
+      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../sw.js'), 'utf8'), { self, caches: { keys: async () => caches0, delete: async () => {} }, location: {}, URL });
+      let fim; ouvintes.activate({ waitUntil: p => fim = p }); await fim; await new Promise(r => setTimeout(r, 5));
+      return foram;
+    };
+    assert.deepEqual(await rodar(['persisteia-v9', 'persisteia-v10']), ['fundo']);
+    assert.deepEqual(await rodar(['persisteia-v10']), []); assert.deepEqual(await rodar(['persisteia-api']), []);
+  });
+  await teste('selo: questão sem conferência diz isso, no caderno e na revisão', () => {
+    assert.equal(H.split('SELO_Q : SEM_SELO_Q').length, 3);
   });
   fim();
 })();

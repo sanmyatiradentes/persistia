@@ -2,7 +2,7 @@
 // Sempre busca a versão nova na rede; o guardado só entra quando não há conexão.
 // Da API, guarda só o que é leitura do estudo (aula, plano, painel e revisão); nada de
 // pagamento, login ou painel da gestora. Ao sair da conta, o app apaga o que foi guardado.
-const CACHE = 'persisteia-v9';
+const CACHE = 'persisteia-v10';
 const CACHE_API = 'persisteia-api';
 const BASE = ['/', '/manifest.webmanifest', '/icone-192.png', '/logo-persisteia.png', '/css/leitura.css', '/js/leitura.js', '/conteudo/diario.js', '/js/cartoes.js', '/css/cartoes.css'];
 const API_LEITURA = /^\/api\/(conteudo|cronograma|dashboard|revisao|aluno|flashcard)$/;
@@ -12,10 +12,22 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
+  let antiga = false;
   e.waitUntil(caches.keys()
+    .then(ks => { antiga = ks.some(k => /^persisteia-v[1-9]$/.test(k)); return ks; })
     .then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== CACHE_API && k !== 'persisteia-bilhetes').map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+    .then(() => self.clients.claim())
+    .then(() => { if (antiga) atualizarAbertas(); }));
 });
+
+// Uma vez só: até a v9 a página aberta não sabia que havia versão nova. A que está em segundo
+// plano é recarregada aqui; a que a pessoa está usando não é tocada. Da v10 em diante a própria
+// página avisa. Sem await: a navegação só anda depois que esta ativação termina.
+function atualizarAbertas() {
+  self.clients.matchAll({ type: 'window' }).then(ws => ws.forEach(w => {
+    if (w.visibilityState === 'hidden' && w.navigate) w.navigate(w.url).catch(() => {});
+  })).catch(() => {});
+}
 
 self.addEventListener('message', e => {
   if (e.data === 'limpar') caches.delete(CACHE_API);

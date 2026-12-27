@@ -101,7 +101,8 @@ const CARTAO_ESTUDADO = `(COALESCE(flashcards.origem, '') NOT LIKE 'topico:%' OR
 // concurso no meio. Regras: só o edital em estudo (e a cópia dele) mais os cartões que a
 // pessoa criou; cartão repetido aparece uma vez; os do mesmo assunto vêm juntos.
 const DOSE_CARTOES = 20;
-const igualar = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// negrito, aspas e a pontuação do fim não fazem outro cartão (na tela são idênticos); acento e sinais do meio, sim
+const igualar = s => String(s || '').toLowerCase().replace(/\*\*|\*|`|["“”«»]/g, '').replace(/\s+/g, ' ').trim().replace(/[ .,;:!?…]+$/, '');
 
 // iguais: mesma pergunta com a mesma resposta, ou mesma pergunta no mesmo assunto
 function chavesDoCartao(c) {
@@ -160,4 +161,4 @@ async function filaDeCartoes(db, alunoId, editalId, { baralho = false } = {}) {
 }
 
 module.exports = {
-  DOSE_CARTOES, igualar, semCartoesRepetidos, filaDeCartoes, CARTAO_ESTUDADO, INTERVALOS, META, hojeISO, maisDias, agendarRevisao, registrarRevisao, anotarErro, registrarErro, chaveDaQuestao };
+  DOSE_CARTOES, igualar, chavesDoCartao, semCartoesRepetidos, filaDeCartoes, CARTAO_ESTUDADO, INTERVALOS, META, hojeISO, maisDias, agendarRevisao, registrarRevisao, anotarErro, registrarErro, chaveDaQuestao };
