@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const { getDb, ensureSchema, alunoDoToken, cors, acessoDoAluno } = require('./_lib');
 const { falar } = require('./audio');
+const { paraFala, paraMp3 } = require('./_fala');
 
 const MAX_TEXTO = 2200;          // o app manda o cartão em pedaços deste tamanho
 const LIMITE_DIA = Number(process.env.VOZ_LIMITE_DIA) || 120;  // gravações novas por aluno por dia
@@ -17,23 +18,6 @@ function limpar(t) {
     .replace(/[*_#`>]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-async function paraMp3(wavBase64) {
-  const { Mp3Encoder } = await import('@breezystack/lamejs');
-  const wav = Buffer.from(wavBase64, 'base64');
-  const taxa = wav.readUInt32LE(24) || 24000;
-  const pcm = wav.subarray(44);
-  const amostras = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.length / 2));
-  const enc = new Mp3Encoder(1, taxa, 64);
-  const partes = [];
-  for (let i = 0; i < amostras.length; i += 1152 * 20) {
-    const b = enc.encodeBuffer(amostras.subarray(i, i + 1152 * 20));
-    if (b.length) partes.push(Buffer.from(b));
-  }
-  const fim = enc.flush();
-  if (fim.length) partes.push(Buffer.from(fim));
-  return Buffer.concat(partes);
 }
 
 module.exports = async (req, res) => {
@@ -50,7 +34,7 @@ module.exports = async (req, res) => {
   const texto = limpar((req.body || {}).texto).slice(0, MAX_TEXTO);
   if (texto.length < 2) return res.status(400).json({ erro: 'Texto vazio' });
 
-  const h = crypto.createHash('sha1').update('v1|' + VOZ + '|' + texto).digest('hex');
+  const h = crypto.createHash('sha1').update('v2|' + VOZ + '|' + texto).digest('hex');
   const caminho = 'voz/' + h + '.mp3';
   const { head, put } = require('@vercel/blob');
 
@@ -67,7 +51,7 @@ module.exports = async (req, res) => {
   } catch (_) {}
 
   try {
-    const wav = await falar('Leia em voz alta, em português do Brasil, com voz calma e clara de professora, exatamente este texto:\n\n' + texto, false, 50000);
+    const wav = await falar(paraFala(texto), false, 50000, 'calma e clara, como uma professora');
     const mp3 = await paraMp3(wav);
     const b = await put(caminho, mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 31536000 });
     return res.status(200).json({ url: b.url, novo: true });

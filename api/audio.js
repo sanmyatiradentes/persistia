@@ -2,11 +2,15 @@
 // POST {topico_id, tipo:'podcast'|'musica'} → {audio_base64, mime:'audio/wav'}
 // Usa o TTS do Gemini (mesma GEMINI_API_KEY). Guarda em cache no Turso quando couber.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, falhaIA, ehAdmin } = require('./_lib');
+const { faltaAcento, consertarAcentos, paraFala, paraMp3, cantar, somDaResposta } = require('./_fala');
 
 const VOZ_A = process.env.GEMINI_VOZ_A || 'Kore';   // ANA
 const VOZ_B = process.env.GEMINI_VOZ_B || 'Puck';   // LÉO
-// Modelos de TTS em ordem de preferência (o mais barato primeiro).
-// Se o Google aposentar um deles, o próximo assume sem precisar mexer no código.
+// Áudio gravado antes desta data tem roteiro sem acento ou lei lida ao pé da letra: grava de novo no próximo play.
+const VOZ_NOVA_EM = '2026-12-28T23:54:00.000Z';
+// Modelos de voz atuais, pela Interactions API.
+const TTS_NOVOS = (process.env.GEMINI_TTS_NOVO || 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts').split(',').map(s => s.trim()).filter(Boolean);
+// Reserva: o Google desliga estes dois em 30/01/2027.
 const TTS_MODELS = (process.env.GEMINI_TTS_MODEL ||
   'gemini-2.5-flash-preview-tts,gemini-3.1-flash-tts-preview'
 ).split(',').map(s => s.trim()).filter(Boolean);
@@ -114,9 +118,57 @@ function juntarWav(lista) {
 // Cortando nós mesmos, sobra tempo para responder direito e guardar o que deu.
 const TTS_TIMEOUT_MS = Number(process.env.TTS_TIMEOUT_MS) || 35000;
 
-async function falar(texto, doisLocutores, limiteMs) {
+// O texto é lido como está; o jeito de falar vai em "estilo", nunca no meio do texto.
+// Com dois locutores, cada linha começa por "ANA: " ou "LEO: ".
+async function falarNovo(texto, doisLocutores, teto, estilo, key) {
+  const falas = doisLocutores
+    ? texto.split('\n').map(l => l.match(/^(ANA|LEO):\s*(.+)$/)).filter(Boolean)
+      .map(m => ({ type: 'text', text: m[2], annotations: [{ type: 'speech_metadata', speaker: m[1], style: estilo }] }))
+    : [{ type: 'text', text: texto, annotations: [{ type: 'speech_metadata', style: estilo }] }];
+  const vozes = doisLocutores ? { speakers: [{ speaker: 'ANA', voice: VOZ_A }, { speaker: 'LEO', voice: VOZ_B }] } : [{ voice: VOZ_A }];
+  let erro = '';
+  for (const model of TTS_NOVOS) {
+    let r;
+    try {
+      r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        method: 'POST', signal: AbortSignal.timeout(teto),
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ model, input: [{ type: 'user_input', content: falas }], response_format: { type: 'audio' }, generation_config: { speech_config: vozes } })
+      });
+      if (r.ok) {
+        const som = somDaResposta(await r.json());
+        if (som) return wavPadrao(som);
+        erro = model + ': sem áudio';
+      } else erro = model + ' HTTP ' + r.status + ': ' + (await r.text()).slice(0, 300);
+    } catch (e) {
+      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw Object.assign(new Error('A voz demorou demais neste trecho'), { lento: true });
+      erro = model + ': ' + String(e && e.message).slice(0, 200);
+    }
+    console.error('[voz nova]', erro);
+  }
+  return null;
+}
+// O WAV que chega pode trazer blocos extras no cabeçalho; aqui sai sempre com os 44 bytes de costume.
+function wavPadrao(som) {
+  const b = Buffer.from(som.data, 'base64');
+  if (b.toString('latin1', 0, 4) !== 'RIFF') return pcmParaWav(som.data, Number((String(som.mime_type || '').match(/rate=(\d+)/) || [])[1]) || 24000);
+  let p = 12, taxa = 24000;
+  while (p + 8 <= b.length) {
+    const nome = b.toString('latin1', p, p + 4), tam = b.readUInt32LE(p + 4);
+    if (nome === 'fmt ') taxa = b.readUInt32LE(p + 12);
+    if (nome === 'data') return pcmParaWav(b.subarray(p + 8, Math.min(b.length, p + 8 + tam)).toString('base64'), taxa);
+    p += 8 + tam + (tam % 2);
+  }
+  throw new Error('Áudio em formato inesperado');
+}
+
+async function falar(texto, doisLocutores, limiteMs, estilo) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY não configurada');
+  estilo = estilo || 'conversa natural e animada, com dicção clara';
+  const novo = await falarNovo(texto, doisLocutores, Math.max(6000, Math.min(60000, Number(limiteMs) || 60000)), estilo, key);
+  if (novo) return novo;
+  texto = 'Leia em voz alta, em português do Brasil, com sotaque brasileiro (' + estilo + ')' + (doisLocutores ? ', esta conversa entre ANA e LEO, cada fala na voz de quem a diz' : '') + ':\n\n' + texto;
 
   const speechConfig = doisLocutores
     ? {
@@ -203,13 +255,11 @@ module.exports = async (req, res) => {
     const roteiro = 'ANA: Oi! Aqui é a Ana, e esta é a minha voz.\nLEO: E eu sou o Leo. Se você ouviu duas vozes diferentes, está tudo certo.';
     try {
       const t0 = Date.now();
-      const wav = await falar(
-        'Leia em voz alta esta conversa de podcast em português do Brasil, entre ANA e LEO, ' +
-        'cada fala na voz de quem a diz:\n\n' + roteiro, true);
+      const wav = await falar(roteiro, true);
       return res.status(200).json({
         ok: true, audio_base64: wav, mime: 'audio/wav',
         vozes: 2, voz_ana: VOZ_A, voz_leo: VOZ_B,
-        modelos: TTS_MODELS, segundos: Math.round((Date.now() - t0) / 100) / 10,
+        modelos: TTS_NOVOS.concat(TTS_MODELS), segundos: Math.round((Date.now() - t0) / 100) / 10,
         kb: Math.round(Buffer.from(wav, 'base64').length / 1024)
       });
     } catch (e) {
@@ -217,7 +267,43 @@ module.exports = async (req, res) => {
     }
   }
 
+  /* ---------- acentos nos assuntos já gerados (só gestora) ----------
+     Anda pela tabela em porções: {consertar:true, depois:0} → repete com o "depois" devolvido até fim:true. */
+  if (body.consertar === true) {
+    if (!ehAdmin(aluno.email)) return res.status(403).json({ erro: 'Só a gestora' });
+    const bd = getDb(), t0 = Date.now(), ate = Date.now() + 60000;
+    let depois = Number(body.depois) || 0, vistos = 0, consertados = 0;
+    while (Date.now() < ate) {
+      const r = await bd.execute({ sql: 'SELECT rowid AS n, topico_id, json FROM conteudos WHERE rowid > ? ORDER BY rowid LIMIT 12', args: [depois] });
+      if (!r.rows.length) return res.status(200).json({ fim: true, vistos, consertados, segundos: Math.round((Date.now() - t0) / 1000) });
+      await Promise.all(r.rows.map(async x => {
+        let p; try { p = JSON.parse(x.json); } catch (_) { return; }
+        if (!await consertarAcentos(p)) return;
+        // só grava se ninguém mexeu no assunto enquanto a IA trabalhava
+        const g = await bd.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ? AND json = ?', args: [JSON.stringify(p), x.topico_id, x.json] });
+        if (g.rowsAffected) consertados++;
+      }));
+      vistos += r.rows.length; depois = Number(r.rows[r.rows.length - 1].n);
+    }
+    return res.status(200).json({ fim: false, depois, vistos, consertados });
+  }
+
   if (!topico_id) return res.status(400).json({ erro: 'topico_id é obrigatório' });
+
+  // Guardado como arquivo ("url:…") ou, sem o Blob, dentro do banco. App antigo ainda aberto recebe os bytes.
+  const entregar = async (dados, extra) => {
+    if (!String(dados).startsWith('url:')) return res.status(200).json(Object.assign({ audio_base64: dados, mime: 'audio/wav' }, extra));
+    const url = dados.slice(4).split(' ')[0], cantada = / cantada$/.test(dados);
+    if (body.aceita_url || q.get('aceita_url')) return res.status(200).json(Object.assign({ url, cantada, mime: 'audio/mpeg' }, extra));
+    const b = Buffer.from(await (await fetch(url)).arrayBuffer());
+    return res.status(200).json(Object.assign({ audio_base64: b.toString('base64'), mime: 'audio/mpeg' }, extra));
+  };
+  const arquivar = async mp3 => {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
+    const { put } = require('@vercel/blob');
+    const b = await put('voz/' + kind + '.mp3', mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: true, cacheControlMaxAge: 31536000 });
+    return 'url:' + b.url;
+  };
 
   const comecou = Date.now();
   const db = getDb();
@@ -231,11 +317,11 @@ module.exports = async (req, res) => {
     // gera a voz de estúdio (POST) se o aluno pedir.
     if (req.method === 'GET') {
       const c = await db.execute({
-        sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ?',
-        args: [chave, kind]
+        sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?',
+        args: [chave, kind, VOZ_NOVA_EM]
       });
       return c.rows.length
-        ? res.status(200).json({ audio_base64: c.rows[0].dados, mime: 'audio/wav', cache: true })
+        ? await entregar(c.rows[0].dados, { cache: true })
         : res.status(200).json({ cache: false });
     }
 
@@ -250,11 +336,11 @@ module.exports = async (req, res) => {
       await db.execute({ sql: "DELETE FROM audios WHERE topico_id = ? AND tipo LIKE ?", args: [chave, kind + ':%'] });
     } else {
       const cache = await db.execute({
-        sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ?',
-        args: [chave, kind]
+        sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?',
+        args: [chave, kind, VOZ_NOVA_EM]
       });
       if (cache.rows.length) {
-        return res.status(200).json({ audio_base64: cache.rows[0].dados, mime: 'audio/wav', cache: true });
+        return await entregar(cache.rows[0].dados, { cache: true });
       }
     }
 
@@ -268,35 +354,41 @@ module.exports = async (req, res) => {
     }
     if (!c.rows.length) return res.status(404).json({ erro: 'Conteúdo do tópico ainda não foi gerado' });
     const pacote = JSON.parse(c.rows[0].json);
+    if (faltaAcento(pacote.podcast) || faltaAcento((pacote.musica || {}).letra)) {
+      if (await consertarAcentos(pacote)) {
+        await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id IN (?, ?) AND json = ?', args: [JSON.stringify(pacote), chave, chave + '::midia', c.rows[0].json] });
+      }
+    }
 
-    let texto, dois, aviso = null;
+    // Música de verdade, cantada e com instrumentos. Se não sair, a letra é recitada como antes.
+    if (kind === 'musica' && process.env.BLOB_READ_WRITE_TOKEN && (process.env.MUSICA_CANTADA === '1' || ehAdmin(aluno.email))) {
+      try {
+        const m = await cantar(pacote.musica, 140000 - (Date.now() - comecou));
+        const dados = await arquivar(m.mp3) + ' cantada';
+        await db.execute({ sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)', args: [chave, kind, dados, agora()] });
+        return await entregar(dados, { modelo: m.modelo });
+      } catch (e) {
+        console.error('[musica]', String(e && e.message).slice(0, 300));
+        if (ehAdmin(aluno.email)) return res.status(503).json({ erro: String(e && e.message).slice(0, 300) });
+      }
+    }
+
+    let texto, dois, aviso = null, estilo = 'conversa natural e animada entre dois professores, com dicção clara';
     if (kind === 'podcast') {
       const r = normalizarRoteiro(String(pacote.podcast || '').slice(0, 9000));
       // duas vozes só quando há mesmo dois locutores no roteiro; com um só,
       // pedir multi-locutor faz o modelo devolver tudo numa voz de qualquer jeito
       dois = r.anas > 0 && r.leos > 0;
       if (!dois) aviso = 'roteiro_sem_dialogo';
-      texto = dois
-        ? 'Leia em voz alta esta conversa de podcast de estudos em português do Brasil, entre ANA e LEO, ' +
-          'com naturalidade e ritmo de conversa — cada fala na voz de quem a diz:\n\n' + r.texto
-        : 'Leia este roteiro de podcast de estudos em português do Brasil, com naturalidade:\n\n' + r.texto;
+      texto = paraFala(dois ? r.texto : r.texto.replace(/^(ANA|LEO):\s*/gm, ''));
     } else {
       dois = false;
-      const letra = String((pacote.musica || {}).letra || '').slice(0, 1800);
-      const estilo = String((pacote.musica || {}).estilo || 'ritmo animado');
-      texto = 'Recite esta letra mnemônica de estudos em português do Brasil, com muita energia e cadência de ' +
-              estilo + ', marcando bem o refrão:\n\n' + letra;
+      estilo = 'recitando com muita energia, na cadência de ' + String((pacote.musica || {}).estilo || 'um ritmo animado').slice(0, 40);
+      texto = paraFala(String((pacote.musica || {}).letra || '').slice(0, 1800));
     }
 
-    // Roteiro grande vira 2 ou 3 chamadas e volta como um áudio só. Cada pedaço
-    // leva a instrução junto: antes só o primeiro levava, e os seguintes
-    // chegavam ao modelo como texto solto, sem dizer que era uma conversa.
-    const cabecalho = texto.split('\n\n')[0] + '\n\n';
-    const corpo = texto.slice(cabecalho.length);
-    // Pedaços menores. Com 2400 caracteres, um único trecho de diálogo já
-    // passava de 60 s na API de voz e derrubava a função inteira (504). Com
-    // ~1100, cada trecho fica na casa dos 15 a 25 s, bem dentro do limite.
-    const blocos = pedacos(corpo, 1100).slice(0, 12).map(b => cabecalho + b);
+    // Um trecho por vez (~1100 caracteres, de 15 a 25 s cada), sem cortar fala no meio.
+    const blocos = pedacos(texto, 1100).slice(0, 12);
     const total = blocos.length;
 
     // ============ UM PEDAÇO POR REQUISIÇÃO ============
@@ -313,8 +405,8 @@ module.exports = async (req, res) => {
     const gravados = [];
     for (let i = 0; i < total; i++) {
       const r = await db.execute({
-        sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ?',
-        args: [chave, chavePedaco(i)]
+        sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?',
+        args: [chave, chavePedaco(i), VOZ_NOVA_EM]
       });
       gravados.push(r.rows.length ? r.rows[0].dados : null);
     }
@@ -328,7 +420,7 @@ module.exports = async (req, res) => {
       }
       let pedacoWav;
       try {
-        pedacoWav = await falar(blocos[proximo], dois, sobra);
+        pedacoWav = await falar(blocos[proximo], dois, sobra, estilo);
       } catch (e) {
         // Trecho lento não é erro do aluno: devolvemos o que já existe e o app
         // pede de novo. O que já foi gravado continua salvo — nada se perde.
@@ -356,7 +448,9 @@ module.exports = async (req, res) => {
       });
     }
 
-    const wav = total > 1 ? juntarWav(gravados) : gravados[0];
+    let wav = total > 1 ? juntarWav(gravados) : gravados[0];
+    // vira MP3 em arquivo: 3 minutos de WAV são 12 MB dentro da resposta
+    try { wav = (await arquivar(await paraMp3(wav))) || wav; } catch (e) { console.error('[audio mp3]', String(e && e.message).slice(0, 200)); }
 
     // cache best-effort (áudio grande pode não caber numa linha)
     try {
@@ -367,11 +461,7 @@ module.exports = async (req, res) => {
       await db.execute({ sql: "DELETE FROM audios WHERE topico_id = ? AND tipo LIKE ?", args: [chave, kind + ':%'] });
     } catch (_) {}
 
-    return res.status(200).json({
-      audio_base64: wav, mime: 'audio/wav',
-      vozes: dois ? 2 : 1, aviso,
-      voz_ana: VOZ_A, voz_leo: dois ? VOZ_B : null
-    });
+    return await entregar(wav, { vozes: dois ? 2 : 1, aviso, voz_ana: VOZ_A, voz_leo: dois ? VOZ_B : null });
   } catch (e) {
     const f = falhaIA(e, 'Falha ao gerar o áudio');
     return res.status(f.status).json(f.corpo);

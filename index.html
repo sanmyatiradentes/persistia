@@ -1804,7 +1804,8 @@
   .hn-anel{flex:none; background:var(--card); border-radius:50%}
   .hn-comecar{font-size:1rem !important; padding:12px 18px !important}
   .ringwrap.caminho{display:block; margin:0 0 14px}
-  .cm-tit{font-size:.78rem; color:var(--muted); margin:0 0 8px 2px}
+  .cm-tit{font-size:.86rem; color:var(--muted); margin:0 0 12px 2px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px}
+  .cm-toque{background:#FFC960; color:#10201A; font-weight:700; font-size:.92rem; padding:7px 14px; border-radius:999px}
   .cm-tit b{color:var(--ink)}
   .caminho .verbs{display:grid; grid-template-columns:repeat(4,1fr); gap:7px}
   .caminho .verbs .chip{font:inherit; font-size:.8rem; padding:9px 2px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; text-align:center; justify-content:center}
@@ -2797,7 +2798,7 @@
     <div class="ringwrap caminho so-depois">
       <p class="cm-guia so-primeiro">Mais jeitos de estudar esta mesma aula</p>
       <div class="ringlbl">
-        <p class="cm-tit"><b>0 de 8 verbos nesta aula</b> · toque para abrir</p>
+        <p class="cm-tit"><b>0 de 8 verbos nesta aula</b><span class="cm-toque">👇 Toque em um verbo para abrir</span></p>
         <button class="assunto-feito" id="assuntoFeito" style="display:none" onclick="reabrirAssunto()">✓ Assunto concluído <span>· toque para desfazer</span></button>
         <div class="verbs">
           <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Raciocinar</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Treinar</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
@@ -3163,7 +3164,7 @@
             </div>
           </div>
           <audio id="audMus" preload="none" style="width:100%; margin:10px 0 0; display:none" controls></audio>
-          <p class="muted" style="font-size:.72rem; margin-top:8px">A letra é <b>recitada</b> pela voz de estúdio, no ritmo do estilo sugerido — ainda sem instrumental. O primeiro play grava o áudio do assunto.</p>
+          <p class="muted" id="musNota" style="font-size:.72rem; margin-top:8px">O primeiro play grava a música deste assunto e pode levar até 2 minutos. Depois ela toca na hora.</p>
           <div class="lyrics" id="musLyr">
             ♪ É <b>L</b> de Legalidade, só faço o que a lei mandar<br>
             <b>I</b> de Impessoal, não é pra se promover<br>
@@ -6785,12 +6786,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(GERANDO_VOZ){ toast('Já estou gerando um áudio — espere ele ficar pronto'); return; }
 
     var q = '?topico_id=' + encodeURIComponent(it.topico_id) + '&tipo=' + tipo +
-            '&parte=' + (it.parte || 1) + '&partes=' + (it.partes || 1);
+            '&parte=' + (it.parte || 1) + '&partes=' + (it.partes || 1) + '&aceita_url=1';
     if(tipo === 'podcast') $('ptime').textContent = 'buscando…';
     apiFetch('/api/audio' + q)
       .then(function(r){ return r.json(); })
       .then(function(d){
-        if(d && d.audio_base64){ aplicarAudio(tipo, d.audio_base64, el, d); return; }
+        if(d && (d.url || d.audio_base64)){ aplicarAudio(tipo, d.audio_base64, el, d); return; }
         gerarVoz(tipo, it, el);
       })
       .catch(function(){ gerarVoz(tipo, it, el); });
@@ -6865,7 +6866,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         falhou('a gravação está demorando demais — tente de novo em instantes');
       }, 180000);
 
-      var carga = { topico_id: it.topico_id, tipo: tipo, parte: it.parte || 1, partes: it.partes || 1 };
+      var carga = { aceita_url: true, topico_id: it.topico_id, tipo: tipo, parte: it.parte || 1, partes: it.partes || 1 };
       if(refazer && n === 0) carga.refazer = true;   // só a primeira ida limpa o que havia
 
       apiFetch('/api/audio', carga)
@@ -6875,7 +6876,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           if(!GERANDO_VOZ) return;
           clearTimeout(VOZ_TIMER);
 
-          if(x.s === 200 && x.d && x.d.audio_base64){
+          if(x.s === 200 && x.d && (x.d.url || x.d.audio_base64)){
             GERANDO_VOZ = false;
             aplicarAudio(tipo, x.d.audio_base64, el, x.d);
             return;
@@ -6912,10 +6913,19 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
   }
 
+  // O áudio vem como endereço de um MP3 (leve) ou, nos antigos, como bytes na resposta.
+  function fonteAudio(d, b64){
+    return (d && d.url) || 'data:' + ((d && d.mime) || 'audio/wav') + ';base64,' + (b64 || (d && d.audio_base64) || '');
+  }
+
   function aplicarAudio(tipo, b64, el, meta){
     pararTodosOsSons();
     if(tipo === 'podcast') mostrarVozes(meta || null);
-    AUD[tipo] = 'data:audio/wav;base64,' + b64;
+    AUD[tipo] = fonteAudio(meta, b64);
+    if(tipo === 'musica'){
+      $('musNota').textContent = meta && meta.cantada ? 'Música cantada e tocada por IA, com a letra deste assunto.' : 'Letra recitada pela voz de estúdio.';
+      $('musDur').textContent = 'ouvir';
+    }
     el = el || $(tipo === 'musica' ? 'audMus' : 'audPod');
     el.src = AUD[tipo]; el.style.display = 'block';
     el.play().catch(function(){});
@@ -7203,8 +7213,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
                fala: 'Guarde estes números: ' + d.numeros.map(function(n){ return n.valor + ', ' + n.rotulo; }).join('. ') + '.' });
     }
     d.ramos.forEach(function(r, i){
-      s.push({ tipo: 'ramo', cor: PAL_INFO[i % PAL_INFO.length], titulo: r.titulo, itens: (r.itens || []).slice(0, 4),
-               fala: r.titulo + '. ' + (r.itens || []).slice(0, 4).join('. ') + '.' });
+      s.push({ tipo: 'ramo', cor: PAL_INFO[i % PAL_INFO.length], titulo: r.titulo, itens: r.itens || [],
+               fala: r.titulo + '. ' + (r.itens || []).join('. ') + '.' });
     });
     if(d.trecho) s.push({ tipo: 'trecho', titulo: 'Trecho-chave', texto: d.trecho, fala: d.trecho });
     if(d.sigla) s.push({ tipo: 'sigla', titulo: d.sigla, itens: d.itensSigla,
@@ -7232,7 +7242,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
 
     if(sl.tipo === 'capa' || sl.tipo === 'fim'){
-      var y0 = H/2 - 200;
+      var y0 = String(sl.titulo).length > 110 ? 420 : H/2 - 200;   // título longo começa mais alto
       y0 = txt(sl.titulo, W/2, y0, '800 92px "Bricolage Grotesque", "Albert Sans", sans-serif', '#FFFFFF', W - pad*2, 108, 'center');
       txt(sl.sub || '', W/2, y0 + 60, '500 42px "Albert Sans", sans-serif', 'rgba(255,255,255,.86)', W - pad*2, 54, 'center');
       c.font = '700 34px "Albert Sans", sans-serif'; c.fillStyle = 'rgba(255,255,255,.7)'; c.textAlign = 'center';
@@ -7252,8 +7262,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } else if(sl.tipo === 'numeros'){
       y = txt(sl.titulo, pad, y, '800 76px "Bricolage Grotesque", "Albert Sans", sans-serif', '#E7F0EA', W - pad*2, 92) + 70;
       (sl.itens || []).forEach(function(n){
-        c.font = '800 82px "Bricolage Grotesque", "Albert Sans", sans-serif'; c.fillStyle = '#14C08E'; c.textAlign = 'left';
-        c.fillText(String(n.valor).slice(0, 12), pad, y);
+        y = txt(String(n.valor), pad, y, '800 82px "Bricolage Grotesque", "Albert Sans", sans-serif', '#14C08E', W - pad*2, 88) - 88;
         y = txt(String(n.rotulo), pad, y + 54, '400 40px "Albert Sans", sans-serif', '#B9CCC2', W - pad*2, 50) + 56;
       });
     } else if(sl.tipo === 'trecho' || sl.tipo === 'pega'){
@@ -7262,8 +7271,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       y = txt(sl.titulo, pad, y, '700 52px "Albert Sans", sans-serif', cor, W - pad*2, 64) + 60;
       txt(sl.texto, pad, y, '600 56px "Albert Sans", sans-serif', '#E7F0EA', W - pad*2, 74);
     } else if(sl.tipo === 'sigla'){
-      c.font = '800 140px "Bricolage Grotesque", "Albert Sans", sans-serif'; c.fillStyle = '#14C08E'; c.textAlign = 'left';
-      c.fillText(String(sl.titulo).slice(0, 10), pad, y + 40);
+      // sigla comprida diminui a letra até caber inteira
+      for(var tam = 140; tam > 50; tam -= 6){
+        c.font = '800 ' + tam + 'px "Bricolage Grotesque", "Albert Sans", sans-serif';
+        if(c.measureText(String(sl.titulo)).width <= W - pad*2) break;
+      }
+      c.fillStyle = '#14C08E'; c.textAlign = 'left';
+      c.fillText(String(sl.titulo), pad, y + 40);
       y += 160;
       (sl.itens || []).forEach(function(it){
         y = txt(it, pad, y, '400 46px "Albert Sans", sans-serif', '#B9CCC2', W - pad*2, 58) + 26;
@@ -7669,9 +7683,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
                              : 'Gravando com as vozes da IA — leva até 2 minutos, só na primeira vez…')
       : 'Buscando o áudio…';
 
-    var pronto = function(b64){
+    var pronto = function(d){
       pararTodosOsSons();
-      au.src = 'data:audio/wav;base64,' + b64;
+      au.src = fonteAudio(d);
       au.style.display = 'block';
       est.innerHTML = 'Pronto — use ▶ para ouvir. A barra mostra o tempo.' +
         (tipo === 'podcast' ? ' <button class="lg-alt" style="display:inline;margin:0 0 0 4px;font-size:.74rem" ' +
@@ -7691,12 +7705,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     };
 
     var q = '?topico_id=' + encodeURIComponent(it.topico_id) + '&tipo=' + tipo +
-            '&parte=' + (it.parte || 1) + '&partes=' + (it.partes || 1);
+            '&parte=' + (it.parte || 1) + '&partes=' + (it.partes || 1) + '&aceita_url=1';
 
     // Sem gerar: só pergunta se o áudio já existe (GET, custo zero).
     if(!gerar){
       apiFetch('/api/audio' + q).then(function(r){ return r.json(); })
-        .then(function(d){ if(d && d.audio_base64) return pronto(d.audio_base64); semAudio(); })
+        .then(function(d){ if(d && (d.url || d.audio_base64)) return pronto(d); semAudio(); })
         .catch(function(){ semAudio('Sem conexão para buscar o áudio.'); });
       return;
     }
@@ -7706,12 +7720,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var MAX = 24;
     (function passo(n){
       if(n >= MAX){ semAudio('A gravação está demorando demais — tente de novo em instantes.'); return; }
-      var carga = { topico_id: it.topico_id, tipo: tipo, parte: it.parte || 1, partes: it.partes || 1 };
+      var carga = { aceita_url: true, topico_id: it.topico_id, tipo: tipo, parte: it.parte || 1, partes: it.partes || 1 };
       if(n === 0 && gerar === 'refazer') carga.refazer = true;
       apiFetch('/api/audio', carga)
         .then(function(r){ return r.json().catch(function(){ return null; }); })
         .then(function(d){
-          if(d && d.audio_base64) return pronto(d.audio_base64);
+          if(d && (d.url || d.audio_base64)) return pronto(d);
           if(d && d.parcial){
             est.textContent = 'Gravando… parte ' + d.feito + ' de ' + d.total;
             return setTimeout(function(){ passo(n + 1); }, d.lento ? 1200 : 0);
