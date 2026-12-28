@@ -8,6 +8,7 @@
 //    com todas as letras o que ficou de fora. Nada é empilhado nem some.
 // 3) A fila segue a ordem do plano (o que mais cai primeiro): o corte cai no fim.
 const { hojeLocal, id } = require('./_lib');
+const { assuntosRepetidos } = require('./_repetidos');
 
 const HORAS_MIN = 0.5, HORAS_MAX = 14;
 const EPS = 0.011;                       // só o arredondamento de centésimos (3 × 0,67 h)
@@ -49,9 +50,11 @@ const antesDaProva = (data, dataProva, hoje) => !provaVale(dataProva, hoje) || d
 // A mesma sessão gravada duas vezes (dois pedidos de plano ao mesmo tempo) conta uma
 // vez só. Nada é apagado: a cópia só deixa de aparecer. Sessão longa repartida em
 // dois dias tem "~" no id e não é cópia.
-function semRepetidas(linhas) {
+// ocultos: assuntos que o edital repete (assuntosRepetidos, em _repetidos.js).
+function semRepetidas(linhas, ocultos) {
   const fica = new Map(), saida = [];
   for (const r of linhas) {
+    if (ocultos && ocultos.has(r.topico_id)) continue;
     const ident = String(r.id || r.cron_id || '');
     if (ident.includes('~')) { saida.push(r); continue; }
     const k = (r.edital_id || '') + '|' + r.topico_id + '|' + (Number(r.parte) || 1);
@@ -149,7 +152,7 @@ async function replanejar(db, alunoId, edital, op = {}) {
   const linhas = semRepetidas((await db.execute({
     sql: 'SELECT id, topico_id, data, ordem, status, parte, partes, horas FROM cronograma WHERE aluno_id = ? AND edital_id = ? ORDER BY ordem, parte',
     args: [alunoId, edital.id]
-  })).rows.map(r => Object.assign({}, r)));
+  })).rows.map(r => Object.assign({}, r)), await assuntosRepetidos(db, alunoId));
   let fila = linhas.filter(r => r.status !== 'concluido');
   if (!fila.length) return null;
 

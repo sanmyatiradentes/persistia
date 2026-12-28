@@ -83,82 +83,14 @@ async function registrarErro(db, alunoId, erroId, acertou) {
   if (!r.rows.length) return;
   const seguidos = acertou ? Number(r.rows[0].acertos_seguidos) + 1 : 0;
   const dominado = seguidos >= 2 ? 1 : 0;
-  await db.execute({
+  // a mesma questão guardada com outras palavras anda junto, senão voltava como se fosse outra
+  const copias = await require('./_numeros').copiasDoErro(db, alunoId, erroId);
+  await db.batch(copias.map(cid => ({
     sql: `UPDATE erros SET acertos_seguidos = ?, dominado = ?, proxima = ?, atualizado_em = ?,
             vezes_errada = vezes_errada + ? WHERE id = ? AND aluno_id = ?`,
-    args: [seguidos, dominado, maisDias(acertou ? 3 : 1), new Date().toISOString(), acertou ? 0 : 1, erroId, alunoId]
-  });
+    args: [seguidos, dominado, maisDias(acertou ? 3 : 1), new Date().toISOString(), acertou ? 0 : 1, cid, alunoId]
+  })), 'write');
 }
 
-// Cartão entra na fila quando o assunto dele foi concluído, quando a pessoa já revisou
-// aquele cartão ou quando ela mesma o criou. Abrir a aula grava os cartões dela, e sem
-// este filtro a fila cobrava centenas de cartões de assunto ainda não estudado.
-const CARTAO_ESTUDADO = `(COALESCE(flashcards.origem, '') NOT LIKE 'topico:%' OR flashcards.intervalo_dias > 0 OR EXISTS (
-  SELECT 1 FROM cronograma ce WHERE ce.aluno_id = flashcards.aluno_id AND ce.topico_id = substr(flashcards.origem, 8) AND ce.status = 'concluido'))`;
-
-// Fila de cartões, uma só para todas as telas e para o lembrete (27/12/2026). Antes cada
-// tela contava de um jeito, e a fila trazia o mesmo cartão duas vezes e assuntos de outro
-// concurso no meio. Regras: só o edital em estudo (e a cópia dele) mais os cartões que a
-// pessoa criou; cartão repetido aparece uma vez; os do mesmo assunto vêm juntos.
-const DOSE_CARTOES = 20;
-// negrito, aspas e a pontuação do fim não fazem outro cartão (na tela são idênticos); acento e sinais do meio, sim
-const igualar = s => String(s || '').toLowerCase().replace(/\*\*|\*|`|["“”«»]/g, '').replace(/\s+/g, ' ').trim().replace(/[ .,;:!?…]+$/, '');
-
-// iguais: mesma pergunta com a mesma resposta, ou mesma pergunta no mesmo assunto
-function chavesDoCartao(c) {
-  const frente = igualar(c.frente), chaves = [frente + '|v|' + igualar(c.verso)];
-  if (String(c.origem || '').startsWith('topico:')) chaves.push(frente + '|o|' + c.origem);
-  return chaves;
-}
-
-// O mesmo cartão gravado mais de uma vez: fica a cópia que a pessoa já revisou.
-function semCartoesRepetidos(linhas) {
-  const ordem = linhas.slice().sort((a, b) =>
-    (Number(b.intervalo_dias) > 0) - (Number(a.intervalo_dias) > 0) || String(b.proxima_revisao).localeCompare(String(a.proxima_revisao)));
-  const vistos = new Set(), fica = new Set();
-  for (const c of ordem) {
-    const chaves = chavesDoCartao(c);
-    if (!chaves.some(k => vistos.has(k))) fica.add(c);
-    chaves.forEach(k => vistos.add(k));
-  }
-  return linhas.filter(c => fica.has(c));
-}
-
-// Uma disciplina de cada vez e, dentro dela, um assunto de cada vez; o mais atrasado abre.
-function porAssunto(lista) {
-  const disc = c => c.disciplina || '', ass = c => disc(c) + '|' + (c.topico || '');
-  const inicio = {};
-  for (const c of lista) for (const k of ['d' + disc(c), 'a' + ass(c)]) if (!inicio[k] || c.proxima_revisao < inicio[k]) inicio[k] = c.proxima_revisao;
-  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  return lista.slice().sort((a, b) => cmp(inicio['d' + disc(a)], inicio['d' + disc(b)]) || cmp(disc(a), disc(b)) ||
-    cmp(inicio['a' + ass(a)], inicio['a' + ass(b)]) || cmp(ass(a), ass(b)) || cmp(a.proxima_revisao, b.proxima_revisao));
-}
-
-/** { todos: baralho sem repetição, devidos: a fila de agora, na ordem de revisar }. */
-async function filaDeCartoes(db, alunoId, editalId, { baralho = false } = {}) {
-  const r = await db.execute({
-    sql: `SELECT f.id, f.frente, f.verso, f.origem, f.intervalo_dias, f.proxima_revisao, t.nome AS topico, d.nome AS disciplina, d.edital_id,
-                 ${CARTAO_ESTUDADO.replace(/flashcards\./g, 'f.')} AS estudado
-          FROM flashcards f
-          LEFT JOIN topicos t ON t.id = CASE WHEN f.origem LIKE 'topico:%' THEN substr(f.origem, 8) END
-          LEFT JOIN disciplinas d ON d.id = t.disciplina_id
-          WHERE f.aluno_id = ?${baralho ? '' : ' AND ' + CARTAO_ESTUDADO.replace(/flashcards\./g, 'f.')}
-          ORDER BY f.proxima_revisao, f.id`,
-    args: [alunoId]
-  });
-  const suspensos = await require('./_normas').topicosSuspensos(db, alunoId);
-  const copias = editalId ? await require('./_repetidos').repetidos(db, alunoId, editalId) : {};
-  const doTopico = c => String(c.origem || '').startsWith('topico:');
-  const doEdital = c => !editalId || !doTopico(c) || c.edital_id === editalId || copias[c.edital_id] === editalId;
-  const vale = r.rows.map(c => Object.assign({}, c)).filter(c => !(doTopico(c) && suspensos.has(c.origem.slice(7))));
-  const agoraIso = new Date().toISOString();
-  const devidos = porAssunto(semCartoesRepetidos(vale.filter(c => Number(c.estudado) && doEdital(c))).filter(c => String(c.proxima_revisao) <= agoraIso));
-  if (!baralho) return { todos: [], devidos };
-  // no baralho a marca "para revisar" é a mesma da fila, ainda que a cópia mostrada seja outra
-  const naFila = new Set(devidos.flatMap(chavesDoCartao));
-  const todos = porAssunto(semCartoesRepetidos(vale)).map(c => Object.assign(c, { estudado: !!Number(c.estudado), devido: chavesDoCartao(c).some(k => naFila.has(k)) }));
-  return { todos, devidos };
-}
-
-module.exports = {
-  DOSE_CARTOES, igualar, chavesDoCartao, semCartoesRepetidos, filaDeCartoes, CARTAO_ESTUDADO, INTERVALOS, META, hojeISO, maisDias, agendarRevisao, registrarRevisao, anotarErro, registrarErro, chaveDaQuestao };
+// A fila de cartões, o caderno e as contagens ficam em _numeros.js.
+module.exports = { INTERVALOS, META, hojeISO, maisDias, agendarRevisao, registrarRevisao, anotarErro, registrarErro, chaveDaQuestao };

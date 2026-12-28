@@ -3,6 +3,7 @@
 // recebe menos teoria e menos questões que um de 2 h, e um tópico grande é
 // dividido em partes (parte 2 de 3), cada uma com seu próprio pacote.
 // GET ?topico_id=...&parte=2  → {subtitulo, resumo, acronimo, trecho_chave, questoes, ...}
+const { semRepetidosNaAula } = require('./_semelhanca');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA, MODELO_LEVE } = require('./_lib');
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
@@ -387,7 +388,7 @@ module.exports = async (req, res) => {
     const contextoAula = `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n`;
     // Questão ainda sem conferência não sai do servidor: a tela recebe a aula e pede ?conferir=1.
     const mostrar = p => (p && (p.questoes || p.questoes_me) && faltaConferir(p, contextoAula))
-      ? Object.assign({}, p, { questoes: [], questoes_me: [], conferido_em: null, questoes_em_conferencia: true }) : p;
+      ? Object.assign({}, p, { questoes: [], questoes_me: [], conferido_em: null, questoes_em_conferencia: true }) : semRepetidosNaAula(p);
 
     // ?conferir=1 — conferência do assunto inteiro, uma vez só (ver _questoes.js).
     // O site chama depois que a aula chegou; as questões só aparecem depois dela.
@@ -403,13 +404,13 @@ module.exports = async (req, res) => {
         // conferido antes da checagem contra a lei (26/12/2026): faz agora só ela, uma vez
         await reconferirGabaritos(db, p, Object.assign({ topicoId }, ctx));
         await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
-        return res.status(200).json(semDenunciadas(limpar(p), await denunciadas(db)));
+        return res.status(200).json(semRepetidosNaAula(semDenunciadas(limpar(p), await denunciadas(db))));
       } else if (Array.isArray(p.alertas_aula) && p.alertas_aula.length && !p.corrigido_em) {
         // aula conferida antes do conserto automático (até 27/11/2026): conserta agora, uma vez
         p = await corrigirAula(p, Object.assign({}, ctx, { anexo: (ctx.anexo || '') + anexoDasLeis(p, ctx.contexto).anexo }));
         await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
       }
-      return res.status(200).json(limpar(p));
+      return res.status(200).json(semRepetidosNaAula(limpar(p)));
     }
 
     // ?refazer=1 joga fora o conteúdo guardado e gera outro do zero

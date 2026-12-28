@@ -8,6 +8,7 @@ const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, acessoD
 const { topicosSuspensos } = require('./_normas');
 const { denunciadas, chaveDaQuestao, soConferidas } = require('./_questoes');
 const R = require('./_revisao');
+const { gruposDeQuestoes, primeiros, chaveDoAssunto } = require('./_semelhanca');
 
 const MIN_QUESTOES = 5;
 const MAX_QUESTOES = 80;
@@ -32,7 +33,7 @@ async function acervo(db, alunoId, editalId, formato) {
           WHERE c.aluno_id = ? AND c.edital_id = ? AND c.status = 'concluido'`,
     args: [alunoId, editalId]
   });
-  const porDisc = {}, vistas = new Set();
+  const porDisc = {}, achadas = [];
   for (const x of r.rows) {
     if (suspensos.has(x.topico_id)) continue;
     const entra = (lista, tipo) => {
@@ -40,16 +41,18 @@ async function acervo(db, alunoId, editalId, formato) {
       // só entra na prova questão com o gabarito já conferido
       qs = soConferidas({ questoes: qs, conferido_em: x.conferido_em, gabarito_v: x.gabarito_v }, x.disciplina + '\n' + x.topico).questoes;
       for (const q of qs) {
-        if (!q || !q.enunciado || vistas.has(q.enunciado) || fora.has(chaveDaQuestao(q))) continue;
+        if (!q || !q.enunciado || fora.has(chaveDaQuestao(q))) continue;
         if (tipo === 'me' && !Array.isArray(q.alternativas)) continue;
-        vistas.add(q.enunciado);
-        const o = porDisc[x.disciplina] = porDisc[x.disciplina] || { peso: Number(x.peso) || 1, itens: [] };
-        o.itens.push({ conferida: true, tipo, enunciado: q.enunciado, alternativas: q.alternativas, correta: q.correta, gabarito: q.gabarito,
+        achadas.push({ peso: Number(x.peso) || 1, conferida: true, tipo, enunciado: q.enunciado, alternativas: q.alternativas, correta: q.correta, gabarito: q.gabarito,
           comentario: q.comentario, topico_id: x.topico_id, parte: x.parte || 1, partes: x.partes || 1, topico: x.topico, disciplina: x.disciplina });
       }
     };
     if (formato !== 'me') entra(x.ce, 'ce');
     if (formato !== 'ce') entra(x.me, 'me');
+  }
+  // a mesma questão em dois assuntos, ou reescrita no mesmo, entra uma vez
+  for (const { peso, ...q } of primeiros(achadas, gruposDeQuestoes(achadas, q => chaveDoAssunto(q.disciplina, q.topico)))) {
+    (porDisc[q.disciplina] = porDisc[q.disciplina] || { peso, itens: [] }).itens.push(q);
   }
   return porDisc;
 }

@@ -6,9 +6,10 @@
 //   GET  /api/push?disparar=1  (Cron da Vercel a cada 5 min) → envia quem chegou no horário e ainda não recebeu hoje
 // Guardamos só o endereço de entrega do aparelho, o fuso e os horários.
 const webpush = require('web-push');
-const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo, diasAte } = require('./_lib');
-const { filaDeCartoes } = require('./_revisao');
+const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo, diasAte, hojeLocal } = require('./_lib');
+const { numerosDoAluno, sequenciaDoAluno } = require('./_numeros');
 const { semRepetidas } = require('./_plano');
+const { assuntosRepetidos } = require('./_repetidos');
 
 const TIPOS = ['estudo', 'revisao', 'sequencia', 'prova'];
 const PADRAO = { estudo: '19:00', revisao: '07:00', sequencia: '21:00', prova: '08:00' };
@@ -45,9 +46,6 @@ function agoraLocal(fuso) {
 function dataLocal(iso, tz) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 }
-function menosDias(data, n) {
-  const d = new Date(data + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10);
-}
 const horaOk = h => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h || ''));
 const curto = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
@@ -60,9 +58,9 @@ async function msgEstudo(db, i, a) {
   const r = await db.execute({
     sql: `SELECT c.id, c.topico_id, c.parte, t.nome, d.nome AS disc, c.status FROM cronograma c JOIN topicos t ON t.id = c.topico_id
           JOIN disciplinas d ON d.id = t.disciplina_id
-          WHERE c.aluno_id = ? AND c.edital_id = ? AND c.data = ? ORDER BY c.ordem LIMIT 30`, args: [i.aluno_id, ed ? ed.id : '', a.data] });
-  const pend = semRepetidas(r.rows).filter(x => x.status !== 'concluido');
-  if (r.rows.length && !pend.length) return null;  // já estudou o assunto do dia
+          WHERE c.aluno_id = ? AND c.edital_id = ? AND c.data = ? ORDER BY c.ordem LIMIT 30`, args: [i.aluno_id, ed ? ed.id : '', hojeLocal()] });   // o dia do plano é o das telas
+  const sessoes = semRepetidas(r.rows, await assuntosRepetidos(db, i.aluno_id)), pend = sessoes.filter(x => x.status !== 'concluido');
+  if (sessoes.length && !pend.length) return null;  // já estudou o assunto do dia
   const x = pend[0];
   return {
     title: '⏰ Hora de estudar',
@@ -74,29 +72,21 @@ async function msgEstudo(db, i, a) {
 
 async function msgRevisao(db, i, a) {
   // só o edital em estudo, como na tela Hoje
-  const ed = await editalAtivo(db, i.aluno_id).catch(() => null), edId = ed ? ed.id : null;
-  const [fc, er, rv] = await Promise.all([
-    filaDeCartoes(db, i.aluno_id, edId),
-    db.execute({ sql: 'SELECT COUNT(*) AS n FROM erros WHERE aluno_id = ? AND dominado = 0 AND proxima <= ? AND (edital_id = ? OR edital_id IS NULL OR ? IS NULL)', args: [i.aluno_id, a.data, edId, edId] }).catch(() => ({ rows: [{ n: 0 }] })),
-    db.execute({ sql: 'SELECT COUNT(*) AS n FROM revisoes WHERE aluno_id = ? AND proxima <= ? AND (edital_id = ? OR ? IS NULL)', args: [i.aluno_id, a.data, edId, edId] }).catch(() => ({ rows: [{ n: 0 }] }))
-  ]);
-  const nfc = fc.devidos.length, ner = Number(er.rows[0].n), nrv = Number(rv.rows[0].n);
-  if (!nfc && !ner && !nrv) return null;  // nada vence hoje: não incomoda
+  const ed = await editalAtivo(db, i.aluno_id).catch(() => null);
+  const { numeros: n } = await numerosDoAluno(db, i.aluno_id, ed ? ed.id : null);
+  if (!n.cartoes.total && !n.erros.total && !n.assuntos.total) return null;  // nada vence hoje: não incomoda
   const partes = [];
-  if (nrv) partes.push(nrv + (nrv === 1 ? ' assunto para relembrar' : ' assuntos para relembrar'));
-  if (ner) partes.push(ner + (ner === 1 ? ' erro do caderno' : ' erros do caderno'));
-  if (nfc) partes.push(nfc + (nfc === 1 ? ' cartão vencido' : ' cartões vencidos'));
+  if (n.assuntos.total) partes.push(n.textos.assuntos + ' para relembrar');
+  if (n.erros.total) partes.push(n.textos.erros);
+  if (n.cartoes.total) partes.push(n.textos.cartoes + (n.cartoes.total === 1 ? ' vencido' : ' vencidos'));
   return { title: '🔁 Revisões do dia', body: partes.join(' · ') + '.\nPoucos minutos agora evitam o esquecimento.',
     url: '/?app=1#estudo-revisao', tag: 'persisteia-revisao-' + a.data };
 }
 
 async function msgSequencia(db, i, a) {
-  const r = await db.execute({ sql: 'SELECT criado_em FROM eventos WHERE aluno_id = ? AND criado_em >= ? ORDER BY criado_em DESC LIMIT 400',
-    args: [i.aluno_id, new Date(Date.now() - 62 * 86400000).toISOString()] });
-  const dias = new Set(r.rows.map(x => dataLocal(x.criado_em, a.tz)));
-  if (dias.has(a.data)) return null;  // já estudou hoje
-  let seq = 0;
-  while (dias.has(menosDias(a.data, seq + 1))) seq++;
+  // a mesma sequência da tela Hoje
+  const { dias: seq, estudou_hoje } = await sequenciaDoAluno(db, i.aluno_id);
+  if (estudou_hoje) return null;
   return {
     title: seq >= 2 ? `🔥 ${seq} dias seguidos: não quebre agora` : '🔥 Ainda dá tempo hoje',
     body: seq >= 2 ? 'Dez minutos de revisão já contam. Sua sequência continua amanhã.' : 'Um assunto curto ou uma revisão rápida já começa uma sequência.',
@@ -124,7 +114,7 @@ async function msgVerbo(db, i, a, v) {
   const r = await db.execute({
     sql: `SELECT t.nome FROM cronograma c JOIN topicos t ON t.id = c.topico_id
           WHERE c.aluno_id = ? AND c.edital_id = (SELECT edital_ativo FROM config WHERE aluno_id = c.aluno_id)
-            AND c.data = ? AND c.status <> 'concluido' ORDER BY c.ordem LIMIT 1`, args: [i.aluno_id, a.data] });
+            AND c.data = ? AND c.status <> 'concluido' ORDER BY c.ordem LIMIT 1`, args: [i.aluno_id, hojeLocal()] });
   const assunto = r.rows[0] ? r.rows[0].nome : '';
   return {
     title: `${V.ic} Hora de ${V.nome.toLowerCase()}`,

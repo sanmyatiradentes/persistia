@@ -5,7 +5,7 @@
 //   quem apaga é a pessoa, em Meus editais.
 const crypto = require('crypto');
 
-const norma = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const { norma } = require('./_semelhanca');
 
 function semelhanca(a, b) {
   if (!a.size || !b.size) return 0;
@@ -73,7 +73,9 @@ async function editaisComTopicos(db, alunoId) {
  * { id da cópia → id do que vale }. Vale o que está em estudo; senão, o que tem mais
  * sessões concluídas; senão, o mais antigo.
  */
-async function repetidos(db, alunoId, ativoId) {
+// outraData: também junta o mesmo concurso com outra data de prova (prova remarcada ou data lida
+// errado). Serve para não cobrar nem somar em dobro; em Meus editais os dois seguem à vista, com aviso.
+async function repetidos(db, alunoId, ativoId, { outraData = false } = {}) {
   const n = (await db.execute({ sql: 'SELECT COUNT(*) AS n FROM editais WHERE aluno_id = ?', args: [alunoId] })).rows[0];
   if (Number(n.n) < 2) return {};
   const eds = await editaisComTopicos(db, alunoId);
@@ -84,10 +86,32 @@ async function repetidos(db, alunoId, ativoId) {
   eds.sort((a, b) => (b.id === ativoId) - (a.id === ativoId) || (feitas[b.id] || 0) - (feitas[a.id] || 0) || (a.criado_em < b.criado_em ? -1 : 1));
   const principais = [], mapa = {};
   for (const e of eds) {
-    const p = principais.find(x => mesmoEdital(x, e));
+    const p = principais.find(x => mesmoEdital(x, e) || (outraData && mesmoConcursoOutraData(x, e)));
     if (p) mapa[e.id] = p.id; else principais.push(e);
   }
   return mapa;
 }
 
-module.exports = { norma, mesmoEdital, datasEmConflito, conjunto, idDoEdital, editaisComTopicos, repetidos };
+/**
+ * Assunto que o edital traz duas vezes na mesma disciplina (nome igual): os ids que não se
+ * mostram nem se contam. Fica o que já tem estudo; senão, o primeiro. Nada é apagado.
+ */
+async function assuntosRepetidos(db, alunoId) {
+  const r = await db.execute({
+    sql: `SELECT t.id, t.nome, d.nome AS disciplina, d.edital_id,
+                 (SELECT COUNT(*) FROM cronograma c WHERE c.topico_id = t.id AND c.aluno_id = e.aluno_id AND c.status = 'concluido') AS feitas
+          FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id JOIN editais e ON e.id = d.edital_id
+          WHERE e.aluno_id = ? ORDER BY d.ordem, t.ordem`, args: [alunoId]
+  });
+  const vale = new Map(), fora = new Set();
+  for (const t of r.rows) {
+    const n = norma(t.nome); if (!n) continue;
+    const k = t.edital_id + '|' + norma(t.disciplina) + '|' + n, ja = vale.get(k);
+    if (!ja) vale.set(k, t);
+    else if (Number(t.feitas) > Number(ja.feitas)) { fora.add(ja.id); vale.set(k, t); }
+    else fora.add(t.id);
+  }
+  return fora;
+}
+
+module.exports = { assuntosRepetidos, norma, mesmoEdital, datasEmConflito, conjunto, idDoEdital, editaisComTopicos, repetidos };

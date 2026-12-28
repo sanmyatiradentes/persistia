@@ -4,7 +4,8 @@
 // POST {revisar: id, nota: 0|1|2}           → 0 errei · 1 quase · 2 fácil
 const crypto = require('crypto');
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo } = require('./_lib');
-const { filaDeCartoes, igualar, chavesDoCartao, DOSE_CARTOES } = require('./_revisao');
+const { igualar } = require('./_semelhanca');
+const { filaDeCartoes, copiasDoCartao, DOSE_CARTOES } = require('./_numeros');
 
 function proxima(intervaloAtual, nota) {
   // dias: errei → 10 min; quase → 1 dia; fácil → dobra (mín. 4 dias)
@@ -28,7 +29,7 @@ module.exports = async (req, res) => {
       // com o nome do tópico de origem e a marca de quem já está vencido.
       const edital = await editalAtivo(db, aluno.id), editalId = edital ? edital.id : null;
       if (url.searchParams.get('tudo')) {
-        const { todos, devidos } = await filaDeCartoes(db, aluno.id, editalId, { baralho: true });
+        const { todos, devidos } = await filaDeCartoes(db, aluno.id, editalId);
         return res.status(200).json({ todos, devidos, total: devidos.length });
       }
       const { devidos } = await filaDeCartoes(db, aluno.id, editalId);
@@ -49,7 +50,7 @@ module.exports = async (req, res) => {
       }
       if (b.revisar) {
         const card = await db.execute({
-          sql: 'SELECT frente, verso, origem, intervalo_dias FROM flashcards WHERE id = ? AND aluno_id = ?',
+          sql: 'SELECT intervalo_dias FROM flashcards WHERE id = ? AND aluno_id = ?',
           args: [String(b.revisar), aluno.id]
         });
         if (!card.rows.length) return res.status(404).json({ erro: 'Cartão não encontrado' });
@@ -57,10 +58,8 @@ module.exports = async (req, res) => {
         const quando = new Date(Date.now() + dias * 86400000).toISOString();
         // as cópias do mesmo cartão andam juntas, pela mesma regra que tira as repetidas da fila:
         // senão a outra voltava no mesmo dia
-        const chaves = new Set(chavesDoCartao(card.rows[0]));
-        const copias = (await db.execute({ sql: 'SELECT id, frente, verso, origem FROM flashcards WHERE aluno_id = ?', args: [aluno.id] })).rows
-          .filter(c => c.id === String(b.revisar) || chavesDoCartao(c).some(k => chaves.has(k)));
-        await db.batch(copias.map(c => ({ sql: 'UPDATE flashcards SET intervalo_dias = ?, proxima_revisao = ? WHERE id = ? AND aluno_id = ?', args: [dias, quando, c.id, aluno.id] })), 'write');
+        const copias = await copiasDoCartao(db, aluno.id, String(b.revisar));
+        await db.batch(copias.map(cid => ({ sql: 'UPDATE flashcards SET intervalo_dias = ?, proxima_revisao = ? WHERE id = ? AND aluno_id = ?', args: [dias, quando, cid, aluno.id] })), 'write');
         return res.status(200).json({ ok: true, proxima_revisao: quando });
       }
 

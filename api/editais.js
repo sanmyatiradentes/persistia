@@ -11,7 +11,7 @@
 // POST {renomear: id, titulo}
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, marcarEditalAtivo, definirDataProva, dataValida, diasAte } = require('./_lib');
 const { semRepetidas } = require('./_plano');
-const { repetidos, datasEmConflito } = require('./_repetidos');
+const { repetidos, datasEmConflito, assuntosRepetidos } = require('./_repetidos');
 
 function pct(feito, total) {
   return total > 0 ? Math.round((feito / total) * 100) : 0;
@@ -121,12 +121,11 @@ module.exports = async (req, res) => {
 
     // números de todos os editais de uma vez só: uma consulta por métrica,
     // em vez de uma por edital (a conta pode ter muitos)
+    const ocultos = await assuntosRepetidos(db, aluno.id);
     const conteudo = await db.execute({
-      sql: `SELECT d.edital_id AS eid, COUNT(DISTINCT d.id) AS discs, COUNT(t.id) AS tops,
-                   COALESCE(SUM(t.peso), 0) AS horas
+      sql: `SELECT d.edital_id AS eid, d.id AS disc, t.id AS topico_id, t.peso
             FROM disciplinas d LEFT JOIN topicos t ON t.disciplina_id = d.id
-            WHERE d.edital_id IN (SELECT id FROM editais WHERE aluno_id = ?)
-            GROUP BY d.edital_id`,
+            WHERE d.edital_id IN (SELECT id FROM editais WHERE aluno_id = ?)`,
       args: [aluno.id]
     });
     const plano = await db.execute({
@@ -137,11 +136,13 @@ module.exports = async (req, res) => {
 
     const porId = {};
     for (const r of conteudo.rows) {
-      porId[r.eid] = { discs: Number(r.discs) || 0, tops: Number(r.tops) || 0, horas: Number(r.horas) || 0 };
+      const p = porId[r.eid] = porId[r.eid] || { vistas: new Set(), discs: 0, tops: 0, horas: 0 };
+      p.vistas.add(r.disc); p.discs = p.vistas.size;
+      if (r.topico_id && !ocultos.has(r.topico_id)) { p.tops++; p.horas += Number(r.peso) || 0; }
     }
     const planoPorId = {};
     // a mesma sessão gravada duas vezes conta uma vez só
-    for (const r of semRepetidas(plano.rows)) {
+    for (const r of semRepetidas(plano.rows, ocultos)) {
       const p = planoPorId[r.edital_id] = planoPorId[r.edital_id] || { sessoes: 0, feitas: 0, horas_plano: 0, horas_feitas: 0, datas: new Set(), termina_em: null };
       const h = Number(r.horas) || 0;
       p.sessoes++; p.horas_plano += h; p.datas.add(r.data);

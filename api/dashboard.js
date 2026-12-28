@@ -9,9 +9,9 @@
 // pelo assunto (o tópico pertence a um edital) e, se não der, pela data: vale o edital
 // cadastrado mais recentemente antes daquele evento.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, hojeLocal, diaLocal } = require('./_lib');
-const { filaDeCartoes } = require('./_revisao');
+const { numerosDoAluno, seguidos } = require('./_numeros');
 const { semRepetidas } = require('./_plano');
-const { repetidos } = require('./_repetidos');
+const { repetidos, assuntosRepetidos } = require('./_repetidos');
 
 const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '').trim().toLowerCase();
 
@@ -65,8 +65,9 @@ module.exports = async (req, res) => {
       return pd;
     };
     const conta = edId => todos || edId === alvo;
-    // "todos juntos": o mesmo edital cadastrado duas vezes soma o cronograma uma vez só
-    const copias = todos ? await repetidos(db, aluno.id, ativo ? ativo.id : null) : {};
+    // "todos juntos": o mesmo edital cadastrado duas vezes, ou o mesmo concurso com outra data
+    // de prova, soma o cronograma uma vez só
+    const copias = todos ? await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true }) : {};
     const contaPlano = edId => conta(edId) && !copias[edId];
 
     // ----- cobertura do cronograma -----
@@ -76,7 +77,7 @@ module.exports = async (req, res) => {
             WHERE c.aluno_id = ?`,
       args: [aluno.id]
     });
-    const sessoes = semRepetidas(cron.rows);
+    const sessoes = semRepetidas(cron.rows, await assuntosRepetidos(db, aluno.id));
     const porDisc = {};
     let total = 0, concl = 0;
     for (const r of sessoes) {
@@ -131,10 +132,8 @@ module.exports = async (req, res) => {
       sql: `SELECT tipo, assunto, verbo, detalhe, criado_em, edital_id FROM eventos WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 20000`,
       args: [aluno.id]
     });
-    const eventos = [], diasGeral = [];
+    const eventos = [];
     for (const r of evs.rows) {
-      const diaG = diaLocal(r.criado_em);
-      if (!diasGeral.includes(diaG)) diasGeral.push(diaG);
       let d = {}; try { d = JSON.parse(r.detalhe || '{}') || {}; } catch (_) {}
       const a = String(r.assunto || ''), corte = a.lastIndexOf(' — ');
       const topico = r.tipo === 'questao_revisao' ? d.topico : (corte > 0 ? a.slice(0, corte) : a);
@@ -148,13 +147,6 @@ module.exports = async (req, res) => {
     const contVerbo = {};
     for (const e of eventos) if (e.verbo) contVerbo[e.verbo] = (contVerbo[e.verbo] || 0) + 1;
 
-    let qTotal = 0, qCertas = 0, vistas = 0;
-    for (const e of eventos) {
-      if (e.tipo !== 'questao' || typeof e.d.respondeu_certo !== 'boolean') continue;
-      if (vistas++ >= 200) break;                           // as 200 respostas mais recentes
-      qTotal++; if (e.d.respondeu_certo) qCertas++;
-    }
-
     // Acerto por disciplina e por assunto: questões da aula, da revisão e dos simulados.
     const acertoDisc = {}, acertoTema = {};
     const somar = (disciplina, topico, certa) => {
@@ -166,40 +158,33 @@ module.exports = async (req, res) => {
         t.total++; if (certa) t.certas++;
       }
     };
-    let nResp = 0;
+    // Uma lista só de respostas (aula, revisão e simulado): o acerto geral, por disciplina,
+    // por semana e por dia saem dela. Antes o total contava só a aula e não batia com as disciplinas.
+    const respostas = [];
     for (const e of eventos) {
       if ((e.tipo !== 'questao' && e.tipo !== 'questao_revisao') || typeof e.d.respondeu_certo !== 'boolean') continue;
-      if (nResp++ >= 3000) break;
-      somar(e.disciplina, e.topico, e.d.respondeu_certo);
+      respostas.push({ quando: e.criado_em, disciplina: e.disciplina || 'Sem disciplina', topico: e.topico, certa: e.d.respondeu_certo });
     }
     const sims = await db.execute({ sql: 'SELECT edital_id, detalhe, criado_em FROM simulados WHERE aluno_id = ? ORDER BY criado_em DESC LIMIT 50', args: [aluno.id] });
     for (const s of sims.rows) {
       if (!conta(s.edital_id || porData(s.criado_em))) continue;
-      try { for (const i of JSON.parse(s.detalhe || '[]')) if (i.respondeu) somar(i.disciplina, i.topico, i.certa); } catch (_) {}
+      try { for (const i of JSON.parse(s.detalhe || '[]')) if (i.respondeu) respostas.push({ quando: s.criado_em, disciplina: i.disciplina || 'Sem disciplina', topico: i.topico, certa: !!i.certa }); } catch (_) {}
     }
+    respostas.sort((a, b) => (a.quando < b.quando ? 1 : a.quando > b.quando ? -1 : 0));
+    respostas.splice(3000);
+    respostas.forEach(r => somar(r.disciplina, r.topico, r.certa));
+    const qTotal = respostas.length, qCertas = respostas.filter(r => r.certa).length;
     const comPct = o => Object.assign({}, o, { pct: Math.round(100 * o.certas / o.total) });
 
     // ----- constância (dias com estudo neste edital) -----
     const diasSet = [];
     for (const e of eventos) { const dia = diaLocal(e.criado_em); if (diasSet[diasSet.length - 1] !== dia && !diasSet.includes(dia)) diasSet.push(dia); }
     const diasAtivos = diasSet.sort().reverse().slice(0, 60);
-    const seguidos = lista => {
-      let n = 0;
-      const hoje = new Date();
-      for (let i = 0; i < lista.length; i++) {
-        const esperado = diaLocal(hoje.getTime() - n * 86400000);
-        const anterior = diaLocal(hoje.getTime() - (n + 1) * 86400000);
-        if (lista[i] === esperado || (n === 0 && lista[i] === anterior)) n++;
-        else break;
-      }
-      return n;
-    };
-    const streak = seguidos(diasAtivos);
-    // a sequência de dias da tela Hoje é da pessoa: conta qualquer edital
-    const streakGeral = seguidos(diasGeral.sort().reverse());
+    const streak = seguidos(diasAtivos, hojeISO);
 
-    // a mesma fila da tela Hoje e do baralho
-    const fila = (await filaDeCartoes(db, aluno.id, ativo ? ativo.id : null)).devidos;
+    // os mesmos números da tela Hoje, do baralho e da notificação
+    const { numeros, cartoes } = await numerosDoAluno(db, aluno.id, ativo ? ativo.id : null);
+    const fila = cartoes.devidos;
 
     // série semanal de acerto (8 semanas)
     const semanas = [];
@@ -207,10 +192,9 @@ module.exports = async (req, res) => {
     for (let w = 7; w >= 0; w--) {
       const ini = hojeMs - (w + 1) * 7 * 86400000, fim = hojeMs - w * 7 * 86400000;
       let t = 0, c = 0;
-      for (const e of eventos) {
-        if (e.tipo !== 'questao' || typeof e.d.respondeu_certo !== 'boolean') continue;
-        const ts = Date.parse(e.criado_em);
-        if (ts > ini && ts <= fim) { t++; if (e.d.respondeu_certo) c++; }
+      for (const e of respostas) {
+        const ts = Date.parse(e.quando);
+        if (ts > ini && ts <= fim) { t++; if (e.certa) c++; }
       }
       semanas.push({ semana: 8 - w, total: t, pct: t ? Math.round(100 * c / t) : null });
     }
@@ -224,8 +208,12 @@ module.exports = async (req, res) => {
       const d = mapaDia[dia] || (mapaDia[dia] = { dia, eventos: 0, verbos: {}, questoes: 0, certas: 0, sessoes: 0 });
       d.eventos++;
       if (e.verbo) d.verbos[e.verbo] = (d.verbos[e.verbo] || 0) + 1;
-      if (e.tipo === 'questao' && typeof e.d.respondeu_certo === 'boolean') { d.questoes++; if (e.d.respondeu_certo) d.certas++; }
       if (e.tipo === 'sessao_concluida' || e.tipo === 'topico_concluido') d.sessoes++;
+    }
+    for (const r of respostas) {
+      if (r.quando < desde) break;
+      const dia = diaLocal(r.quando), d = mapaDia[dia] || (mapaDia[dia] = { dia, eventos: 0, verbos: {}, questoes: 0, certas: 0, sessoes: 0 });
+      d.questoes++; if (r.certa) d.certas++;
     }
     const porDia = [];
     for (let i = 29; i >= 0; i--) {
@@ -263,8 +251,9 @@ module.exports = async (req, res) => {
       acerto_disciplinas: Object.values(acertoDisc).map(comPct).sort((a, b) => a.pct - b.pct),
       temas_fracos: Object.values(acertoTema).filter(t => t.total >= 3).map(comPct).filter(t => t.pct < 70).sort((a, b) => a.pct - b.pct).slice(0, 5),
       constancia_dias: streak,
-      constancia_geral: streakGeral,
-      flashcards_devidos: fila.length,
+      constancia_geral: numeros.sequencia,
+      flashcards_devidos: numeros.cartoes.total,
+      numeros,
       dias_ativos: diasAtivos,
       por_dia: porDia,
       semanas,

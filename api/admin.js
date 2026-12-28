@@ -10,6 +10,7 @@
 // POST {acao:'testar_email', para?}             → confere se o Resend está ligado
 const { getDb, ensureSchema, agora, emDias, alunoDoToken, cors, ehAdmin, hashSenha, PRECO, TRIAL_DIAS, fimTesteLimite, confirmarPendentes, editalAtivo } = require('./_lib');
 const { semRepetidas } = require('./_plano');
+const { assuntosRepetidos } = require('./_repetidos');
 const { enviarEmail, remetente, remetenteProprio } = require('./_email');
 const crypto = require('crypto');
 const { conferirMercadoPago } = require('./_mp');
@@ -331,7 +332,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({
         aluno: dono.rows[0],
         edital: { id: ed.id, titulo: ed.titulo, banca: ed.banca, data_prova: ed.data_prova },
-        itens: semRepetidas(itens.rows).map(r => ({
+        itens: semRepetidas(itens.rows, await assuntosRepetidos(db, alunoId)).map(r => ({
           cron_id: r.cron_id, data: r.data, status: r.status,
           parte: Number(r.parte) || 1, partes: Number(r.partes) || 1, horas: r.horas,
           topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina,
@@ -401,9 +402,9 @@ module.exports = async (req, res) => {
              (SELECT detalhe FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'espera_aula' ORDER BY criado_em LIMIT 1) AS primeira_espera,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'saiu_esperando') AS saidas_esperando,
              (SELECT titulo FROM editais ed WHERE ed.aluno_id = a.id ORDER BY ed.criado_em DESC LIMIT 1) AS edital,
-             (SELECT COUNT(*) FROM cronograma c WHERE c.aluno_id = a.id) AS sessoes,
-             (SELECT COUNT(*) FROM cronograma c WHERE c.aluno_id = a.id AND c.status = 'concluido') AS concluidas,
-             (SELECT COUNT(DISTINCT substr(e.criado_em, 1, 10)) FROM eventos e WHERE e.aluno_id = a.id) AS dias_ativos,
+             (SELECT COUNT(DISTINCT CASE WHEN c.id LIKE '%~%' THEN c.id ELSE COALESCE(c.edital_id, '') || c.topico_id || ':' || COALESCE(c.parte, 1) END) FROM cronograma c WHERE c.aluno_id = a.id) AS sessoes,
+             (SELECT COUNT(DISTINCT CASE WHEN c.id LIKE '%~%' THEN c.id ELSE COALESCE(c.edital_id, '') || c.topico_id || ':' || COALESCE(c.parte, 1) END) FROM cronograma c WHERE c.aluno_id = a.id AND c.status = 'concluido') AS concluidas,
+             (SELECT COUNT(DISTINCT date(e.criado_em, '-4 hours')) FROM eventos e WHERE e.aluno_id = a.id) AS dias_ativos,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'revisao_concluida') AS revisoes
       FROM alunos a LEFT JOIN assinaturas s ON s.aluno_id = a.id
       ORDER BY a.criado_em DESC LIMIT 500`);

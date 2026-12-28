@@ -1,7 +1,8 @@
 // GET: perfil + config do aluno logado (401 sem token — sinaliza que a API existe).
 // POST: salva config {data_prova, horas_dia, dias_semana}. Só muda o campo que vier no pedido.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, editalAtivo, definirDataProva, dataValida, diasAte } = require('./_lib');
-const { filaDeCartoes } = require('./_revisao');
+const { numerosDoAluno } = require('./_numeros');
+const { assuntosRepetidos } = require('./_repetidos');
 const { limitarHoras, limitarDias, replanejar } = require('./_plano');
 
 module.exports = async (req, res) => {
@@ -18,7 +19,7 @@ module.exports = async (req, res) => {
       // o edital em estudo é o ATIVO, não simplesmente o último cadastrado:
       // a conta pode guardar vários e o aluno escolhe qual está seguindo
       const editalAtual = await editalAtivo(db, aluno.id);
-      const fila = await filaDeCartoes(db, aluno.id, editalAtual ? editalAtual.id : null);
+      const { numeros } = await numerosDoAluno(db, aluno.id, editalAtual ? editalAtual.id : null);
       // lida depois do edital ativo, que acerta a data da prova quando ela estava em dois lugares
       const c = await db.execute({ sql: 'SELECT data_prova, horas_dia, dias_semana FROM config WHERE aluno_id = ?', args: [aluno.id] });
       let nTopicos = 0, horasEdital = 0, editalData = null, editalTitulo = null;
@@ -26,11 +27,12 @@ module.exports = async (req, res) => {
         editalData = editalAtual.data_prova || null;
         editalTitulo = editalAtual.titulo || null;
         const nt = await db.execute({
-          sql: `SELECT COUNT(*) AS n, SUM(t.peso) AS h FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id WHERE d.edital_id = ?`,
+          sql: `SELECT t.id, t.peso FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id WHERE d.edital_id = ?`,
           args: [editalAtual.id]
         });
-        nTopicos = Number(nt.rows[0].n);
-        horasEdital = Number(nt.rows[0].h) || 0;
+        const ocultos = await assuntosRepetidos(db, aluno.id), tops = nt.rows.filter(t => !ocultos.has(t.id));
+        nTopicos = tops.length;
+        horasEdital = tops.reduce((n, t) => n + (Number(t.peso) || 0), 0);
       }
       const acesso = await acessoDoAluno(aluno);
       return res.status(200).json({
@@ -45,7 +47,7 @@ module.exports = async (req, res) => {
         dias_para_prova: diasAte(editalAtual ? editalData : (c.rows[0] || {}).data_prova),
         n_topicos: nTopicos, horas_edital: horasEdital,
         eventos: Number(ev.rows[0].n),
-        flashcards_devidos: fila.devidos.length
+        flashcards_devidos: numeros.cartoes.total, numeros
       });
     }
 

@@ -2,6 +2,7 @@
 // o candidato quer aprofundar. O lote entra no pacote já guardado, então serve
 // todos os alunos daquele assunto — e o aluno decide quando gastar.
 // POST {topico_id, parte, partes, tipo:'questoes'|'questoes_me'|'flashcards'}
+const { soIneditos } = require('./_semelhanca');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA } = require('./_lib');
 const { normaLocal, registroDaNorma, regrasDaNorma } = require('./_normas');
 const { conferirLote, conferirPacote } = require('./_questoes');
@@ -182,7 +183,8 @@ Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" u
       } else {
         lote = (await conferirPacote({ flashcards: lote }, { contexto, anexo: regraNorma ? regraNorma.anexo : '' })).flashcards || [];
       }
-      novos = novos.concat(lote);
+      // a IA às vezes reescreve com outras palavras o que a aula já tem
+      novos = novos.concat(soIneditos(lote, (pacote[tipo] || []).concat(novos), tipo));
       if (tipo === 'flashcards') break;
     }
     novos = novos.slice(0, Math.max(META, cfg.n));

@@ -5,6 +5,7 @@
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, hojeLocal, diasAte } = require('./_lib');
 const { agendarRevisao } = require('./_revisao');
 const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, cobertura, replanejar } = require('./_plano');
+const { assuntosRepetidos } = require('./_repetidos');
 
 const hojeISO = hojeLocal;
 
@@ -107,6 +108,9 @@ module.exports = async (req, res) => {
               WHERE d.edital_id = ? ORDER BY d.ordem, t.ordem`,
         args: [edital.id]
       });
+      // assunto que o edital traz duas vezes na mesma disciplina entra uma vez no plano
+      const ocultos = await assuntosRepetidos(db, aluno.id);
+      tops.rows = tops.rows.filter(t => !ocultos.has(t.topico_id));
       if (!tops.rows.length) return res.status(422).json({ erro: 'Edital sem tópicos' });
 
       // ---- ORDEM DE ESTUDO ----------------------------------------------
@@ -356,7 +360,7 @@ module.exports = async (req, res) => {
     });
     if (!rows.rows.length) return res.status(200).json({ sem_cronograma: true, edital: edital.titulo });
 
-    const todos = semRepetidas(rows.rows);
+    const todos = semRepetidas(rows.rows, await assuntosRepetidos(db, aluno.id));
     const hoje = todos.find(r => r.status !== 'concluido') || todos[todos.length - 1];
     const proximos = todos.filter(r => r.ordem > hoje.ordem).slice(0, 12);
 

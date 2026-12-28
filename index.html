@@ -11551,7 +11551,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '27/12/2026 · aviso de versão nova, cartões sem repetição e contadores que acompanham cada revisão';
+  var VERSAO = '27/12/2026 · perguntas repetidas aparecem uma vez e os números são os mesmos em todas as telas';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -12137,6 +12137,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       .then(function(r){ return r.json(); }).then(function(d){
         if(!d || !d.ok){ toast('Não consegui enviar agora'); return; }
         toast('Obrigada! A questão foi retirada para todos.');
+        recontarCartoes();
         evento('questao_denunciada');
         if(depois) depois();
       }).catch(function(){ toast('Sem conexão. Tente de novo.'); });
@@ -12162,7 +12163,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     RESP[k] = !!acertou;
     var it = itemAtivo();
     if(!acertou && it && API && TOKEN){
-      apiFetch('/api/revisao', { erro: { topico_id: it.topico_id, parte: it.parte || 1, partes: it.partes || 1, questao: item } }).catch(function(){});
+      apiFetch('/api/revisao', { erro: { topico_id: it.topico_id, parte: it.parte || 1, partes: it.partes || 1, questao: item } }).then(recontarCartoes).catch(function(){});   // o caderno cresceu: o número acompanha
     }
   }
   function notaSessao(){
@@ -12199,8 +12200,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!nq && !fc && !cad){ box.style.display = 'none'; return; }
     box.style.display = 'block';
     var partes = [];
-    if((REV.assuntos || []).length) partes.push(REV.assuntos.length + (REV.assuntos.length === 1 ? ' assunto' : ' assuntos'));
-    if(REV.erros_vencidos) partes.push(REV.erros_vencidos + (REV.erros_vencidos === 1 ? ' erro do caderno' : ' erros do caderno'));
+    // os textos vêm prontos do servidor (api/_numeros.js), iguais aos da notificação
+    var tx = (REV.numeros || {}).textos || {};
+    if((REV.assuntos || []).length) partes.push(tx.assuntos || REV.assuntos.length + (REV.assuntos.length === 1 ? ' assunto' : ' assuntos'));
+    if(REV.erros_vencidos) partes.push(tx.erros || REV.erros_vencidos + (REV.erros_vencidos === 1 ? ' erro do caderno' : ' erros do caderno'));
     if(fc) partes.push(qtdCartoes(fc) + ' para hoje');   // a dose e o total, iguais aos da Evolução
     if(nq){
       $('rvTit').textContent = 'Revisão de hoje · ~' + REV.minutos + ' min';
@@ -12820,7 +12823,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     FC_HOJE = cartoesDaAula(c.flashcards);
     if(FC_MODO === 'hoje'){ fcHoje(); $('fcSub').textContent = 'Cartões do assunto que você está estudando'; }
     var it = itemAtivo();
-    if(it && c.conferido_em) apiFetch('/api/flashcard', { lote: c.flashcards, topico_id: it.topico_id, partes: it.partes || 1 }).catch(function(){});
+    if(it && c.conferido_em) apiFetch('/api/flashcard', { lote: c.flashcards, topico_id: it.topico_id, partes: it.partes || 1 }).then(recontarCartoes).catch(function(){});
   }
 
   // A IA numera os textos de apoio ("o texto 0", "no texto 2"), mas cada item já traz o seu texto: tira o número (13/12/2026).
@@ -13484,7 +13487,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('tAcertoV').textContent = (dd.questoes.pct == null) ? '—' : dd.questoes.pct + '%';
     $('tAcertoD').textContent = dd.questoes.total ? (dd.questoes.certas + ' de ' + dd.questoes.total + ' questões') : 'responda questões';
     $('tStreakV').textContent = dd.constancia_dias + (dd.constancia_dias === 1 ? ' dia' : ' dias');
-    $('tStreakD').textContent = 'de estudo seguido';
+    // a sequência do topo é da pessoa, com qualquer edital; aqui é a do edital mostrado
+    $('tStreakD').textContent = sg !== dd.constancia_dias ? 'seguidos só neste edital' : 'de estudo seguido';
     pintarDevidos(dd.flashcards_devidos);
 
     var html = '';

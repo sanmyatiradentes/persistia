@@ -17,7 +17,7 @@
 // Sem "etapa" o caminho antigo continua valendo (páginas abertas antes da
 // atualização, e editais pequenos, seguem funcionando).
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, chamarGeminiPartes, acessoDoAluno, falhaIA, marcarEditalAtivo, definirDataProva, dataValida } = require('./_lib');
-const { mesmoEdital, conjunto, idDoEdital, editaisComTopicos } = require('./_repetidos');
+const { norma, mesmoEdital, conjunto, idDoEdital, editaisComTopicos } = require('./_repetidos');
 const { pdfsDoCatalogo } = require('./_catalogo');
 const { SCHEMA_FORMATO, REGRA_FORMATO, normalizarFormato } = require('./_formato');
 
@@ -216,6 +216,12 @@ async function tentar(sistema, partes, schema, vezes) {
 async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, formato, outroMesmoAssim }) {
   const db = getDb();
   const tituloFinal = (String(titulo || 'Meu edital') + (cargo ? ' — ' + cargo : '')).slice(0, 220);
+  // a IA às vezes devolve o mesmo assunto duas vezes na mesma disciplina: grava uma vez
+  const jaTem = new Set();
+  disciplinas = disciplinas.map(d => d && d.nome ? Object.assign({}, d, { topicos: (d.topicos || []).filter(t => {
+    const n = norma(typeof t === 'string' ? t : t && t.nome), k = norma(d.nome) + '|' + n;
+    return !n || (!jaTem.has(k) && jaTem.add(k));
+  }) }) : d);
   const novo = { titulo: tituloFinal, cargo: cargo || null, data_prova: dataProva || null, topicos: conjunto(disciplinas) };
 
   const adotar = async existente => {
