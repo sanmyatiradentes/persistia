@@ -9,6 +9,7 @@ const { topicosSuspensos } = require('./_normas');
 const { denunciadas, chaveDaQuestao, soConferidas } = require('./_questoes');
 const R = require('./_revisao');
 const { gruposDeQuestoes, primeiros, chaveDoAssunto } = require('./_semelhanca');
+const { fontesDaQuestao } = require('./_escrita');
 
 const MIN_QUESTOES = 5;
 const MAX_QUESTOES = 80;
@@ -75,7 +76,7 @@ function montar(porDisc, n) {
     const filas = Object.values(porTopico); let i = 0, tirados = 0;
     while (tirados < vagas[k]) { const f = filas[i++ % filas.length]; if (f.length) { prova.push(f.shift()); tirados++; } }
   });
-  return embaralhar(prova);
+  return embaralhar(prova).map(q => Object.assign({}, q, { fontes: fontesDaQuestao(q, q.disciplina + '\n' + q.topico) }));
 }
 
 module.exports = async (req, res) => {

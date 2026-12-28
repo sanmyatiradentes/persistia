@@ -704,9 +704,15 @@
     position:fixed; bottom:88px; left:50%; transform:translateX(-50%) translateY(20px);
     background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:999px;
     font-size:.82rem; font-weight:600; opacity:0; pointer-events:none; transition:all .3s; z-index:120;
-    max-width:90%; text-align:center;
+    max-width:90%; text-align:center; visibility:hidden;
   }
-  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .toast.show{opacity:1; visibility:visible; pointer-events:auto; transform:translateX(-50%) translateY(0)}
+  /* trecho que a checagem por código apontou: o texto gravado não muda, só leva o aviso */
+  .rev-tr{border-left:4px solid var(--warm); padding-left:12px}
+  .rev-tr::after{content:'⚠ A conferir: ' attr(data-rev); display:block; margin-top:6px; font:600 .76rem/1.5 "Albert Sans",sans-serif; color:var(--warm)}
+  .fonte-aula{margin-top:10px; font-size:.74rem; color:var(--muted); line-height:1.55}
+  .fc-exp{margin:10px 0 0; padding:10px 12px; border-radius:12px; background:var(--card2); font-size:.8rem; line-height:1.55}
+  .q-obs{font-size:.72rem; color:var(--muted); margin:6px 0 0; line-height:1.5}
   /* primeiro assunto guiado: o caminho curto vem no topo, mas os 8 verbos
      ficam todos à vista desde o início (antes ficavam escondidos até concluir
      o primeiro assunto, e a maioria nunca chegava a vê-los) */
@@ -2791,14 +2797,14 @@
     <div class="ringwrap caminho so-depois">
       <p class="cm-guia so-primeiro">Mais jeitos de estudar esta mesma aula</p>
       <div class="ringlbl">
-        <p class="cm-tit"><b>0 de 8 verbos hoje</b> · toque para abrir</p>
+        <p class="cm-tit"><b>0 de 8 verbos nesta aula</b> · toque para abrir</p>
         <button class="assunto-feito" id="assuntoFeito" style="display:none" onclick="reabrirAssunto()">✓ Assunto concluído <span>· toque para desfazer</span></button>
         <div class="verbs">
           <button class="chip now" data-v="ler" onclick="focoVerbo('ler')">Ler</button><button class="chip" data-v="ouvir" onclick="focoVerbo('ouvir')">Ouvir</button><button class="chip" data-v="raciocinar" onclick="focoVerbo('raciocinar')">Raciocinar</button><button class="chip" data-v="treinar" onclick="focoVerbo('treinar')">Treinar</button><button class="chip" data-v="falar" onclick="focoVerbo('falar')">Falar</button><button class="chip" data-v="digitar" onclick="focoVerbo('digitar')">Digitar</button><button class="chip" data-v="escrever" onclick="focoVerbo('escrever')">Escrever</button><button class="chip" data-v="perguntar" onclick="focoVerbo('perguntar')">Perguntar</button>
         </div>
         <!-- 13/12/2026: o anel saiu da caixa do título e ficou maior, abaixo dos verbos; cada fatia tem a cor do seu verbo -->
         <div class="anel-dia">
-          <svg id="ring" width="150" height="150" viewBox="0 0 108 108" role="img" aria-label="Verbos feitos no dia" class="anel-svg"></svg>
+          <svg id="ring" width="150" height="150" viewBox="0 0 108 108" role="img" aria-label="Verbos feitos nesta aula" class="anel-svg"></svg>
           <div class="anel-leg" id="anelLeg"></div>
         </div>
       </div>
@@ -2885,6 +2891,7 @@
           </div>
           <p class="muted" style="font-size:.72rem; margin-top:6px">Leitura silenciosa ou em voz alta com teleprompter — a teoria vem antes da prática.</p>
           <div id="alertasAula" class="nl-nota" style="display:none; margin-top:10px"></div>
+          <div id="fonteAula" class="fonte-aula"></div>
           <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line)">
             <label class="linkbtn" style="font-size:.8rem">Quer melhorar esta aula? Envie sua apostila ou PDF deste assunto
               <input type="file" style="display:none" onchange="mtArquivo(this)"></label>
@@ -3115,6 +3122,7 @@
               <div class="fc-b" id="fcB">Toque para virar o cartão.</div>
             </div>
           </div>
+          <details class="fc-exp" id="fcExp" style="display:none"><summary style="cursor:pointer; font-weight:700">Ver a explicação (mostra a resposta)</summary><div id="fcExpT" style="margin-top:6px"></div></details>
           <div class="fc-acts">
             <button onclick="fcNext(0)"><span class="e">Errei</span><small>ver em 10 min</small></button>
             <button onclick="fcNext(1)">Quase<small>ver em 1 dia</small></button>
@@ -3989,10 +3997,18 @@
   var $ = function(id){ return document.getElementById(id); };
 
   /* ---------- toast ---------- */
-  var toastT;
+  // Some sozinho, some ao tocar e some quando a pessoa volta ao app: com o celular em segundo
+  // plano o relógio parava e o aviso ficava preso. O texto também sai, não só a cor.
+  var toastT, toastAte = 0;
+  function toastFim(){ clearTimeout(toastT); toastAte = 0; var t = $('toast'); t.classList.remove('show'); setTimeout(function(){ if(!toastAte) t.textContent = ''; }, 350); }
+  function toastVencido(){ if(toastAte && Date.now() >= toastAte) toastFim(); }
+  document.addEventListener('visibilitychange', toastVencido);
+  window.addEventListener('pageshow', toastVencido);
+  document.addEventListener('click', function(ev){ if(ev.target && ev.target.id === 'toast') toastFim(); else toastVencido(); }, true);
   function toast(msg){
-    var t = $('toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+    var t = $('toast'), dura = Math.min(6000, 2600 + Math.max(0, String(msg).length - 60) * 40);
+    t.textContent = msg; t.classList.add('show'); toastAte = Date.now() + dura - 50;
+    clearTimeout(toastT); toastT = setTimeout(toastFim, dura);
   }
 
   /* ---------- modo real: API + login + eventos ---------- */
@@ -5670,7 +5686,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if($('edQuantos')) $('edQuantos').textContent = EDITAIS.length === 1
         ? '1 edital nesta conta'
         : EDITAIS.length + ' editais nesta conta — o progresso de cada um fica guardado separadamente';
-      pai.innerHTML = EDITAIS.map(function(e){
+      // o mesmo concurso cadastrado de novo não é outro plano: fica guardado embaixo, fechado
+      var cartao = function(e){
         var prova = e.data_prova
           ? (e.dias_para_prova !== null && e.dias_para_prova >= 0
               ? 'prova ' + emDias(e.dias_para_prova) + ' · ' + e.data_prova.split('-').reverse().join('/')
@@ -5702,7 +5719,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
             '<button class="btn ghost small" onclick="editalApagar(\'' + e.id + '\')">Apagar</button>' +
           '</div>' +
         '</div>';
-      }).join('');
+      };
+      var guardados = EDITAIS.filter(function(e){ return e.copia_de && !e.ativo; }), principais = EDITAIS.filter(function(e){ return guardados.indexOf(e) < 0; });
+      if(guardados.length && $('edQuantos')) $('edQuantos').textContent = (principais.length === 1 ? '1 edital em uso' : principais.length + ' editais em uso') + ' · ' + (guardados.length === 1 ? '1 cópia guardada' : guardados.length + ' cópias guardadas');
+      pai.innerHTML = principais.map(cartao).join('') + (guardados.length ? '<details class="ed-copias" style="margin-top:10px"><summary style="cursor:pointer; font-size:.82rem; font-weight:700">' +
+        (guardados.length === 1 ? 'Cópia guardada do mesmo concurso' : 'Cópias guardadas do mesmo concurso (' + guardados.length + ')') + '</summary>' +
+        '<p class="muted" style="font-size:.76rem; margin:8px 0">Vale um plano só: o que você está estudando. O outro cadastro fica aqui, fora do plano e das somas, com o progresso dele. Você pode deixar guardado, passar a estudar por ele ou apagar.</p>' + guardados.map(cartao).join('') + '</details>' : '');
     }).catch(function(){
       pai.innerHTML = '<p class="muted" style="font-size:.8rem">Sem conexão para ler seus editais.</p>';
     });
@@ -6929,6 +6951,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       .then(function(x){
         if(btn){ btn.disabled = false; btn.textContent = tipo === 'flashcards' ? 'Quero mais flashcards' : 'Gerar mais 10 questões'; }
         if(x.s !== 200 || !x.d.novos){ if(!completar) toast(x.d.erro || 'Não consegui gerar agora'); if(tipo !== 'flashcards' && !completar) pintarPlacar(); return; }
+        // o servidor numera "parecida" dentro do lote: na lista da aula o número anda junto
+        var antesDoLote = (CONT[alvo] || []).length;
+        x.d.novos.forEach(function(q){ if(q.parecida) q.parecida += antesDoLote; });
         CONT[alvo] = (CONT[alvo] || []).concat(x.d.novos);
         if(tipo === 'flashcards'){
           FC_HOJE = cartoesDaAula(CONT.flashcards);
@@ -6976,10 +7001,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       disciplina: String(C.disciplina || it.disciplina || ''),
       subtitulo: String(C.subtitulo || ''),
       parte: Number(C.partes) > 1 ? ('parte ' + C.parte + ' de ' + C.partes) : '',
-      ramos: ((C.mapa || {}).ramos || []).slice(0, 6),
+      ramos: ((C.mapa || {}).ramos || []),
       centro: String((C.mapa || {}).centro || C.topico || ''),
       sigla: String((C.acronimo || {}).sigla || ''),
-      itensSigla: ((C.acronimo || {}).itens || []).slice(0, 6),
+      itensSigla: ((C.acronimo || {}).itens || []),
       trecho: String(C.trecho_chave || C.lei_seca || '').replace(/\[\[|\]\]/g, ''),
       numeros: (C.numeros || []).slice(0, 4),
       pegadinhas: (C.pegadinhas || []).slice(0, 3)
@@ -7056,8 +7081,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       y += 34;
       d.ramos.forEach(function(r, i){
         var cor = PAL_INFO[i % PAL_INFO.length];
-        var itens = (r.itens || []).slice(0, 4).join(' · ');
-        var li = tspans(itens, 108, y + 74, fP, W - 200, 32, 2);
+        var itens = (r.itens || []).join(' · ');
+        var li = tspans(itens, 108, y + 74, fP, W - 200, 32);
         var alt = 62 + li.linhas * 32;
         corpo += '<rect x="64" y="' + y + '" width="' + (W - 128) + '" height="' + alt + '" rx="18" fill="' + cartao + '"/>';
         corpo += '<rect x="64" y="' + y + '" width="8" height="' + alt + '" rx="4" fill="' + cor + '"/>';
@@ -7071,7 +7096,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
     // trecho-chave
     if(d.trecho){
-      var tq = tspans('“' + d.trecho + '”', 108, y + 62, '600 28px "Albert Sans", sans-serif', W - 216, 38, 5);
+      var tq = tspans('“' + d.trecho + '”', 108, y + 62, '600 28px "Albert Sans", sans-serif', W - 216, 38);
       var altT = 40 + tq.linhas * 38 + 34;
       corpo += '<rect x="64" y="' + y + '" width="' + (W - 128) + '" height="' + altT + '" rx="20" fill="none" stroke="' + verde + '" stroke-width="3"/>';
       corpo += '<text font-family="Albert Sans, sans-serif" font-size="28" font-weight="600" fill="' + ink + '">' + tq.svg + '</text>';
@@ -7109,7 +7134,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       corpo += '<text x="64" y="' + y + '" font-family="Albert Sans, sans-serif" font-size="24" font-weight="700" letter-spacing="3" fill="' + mut + '">ONDE A BANCA DERRUBA</text>';
       y += 36;
       d.pegadinhas.forEach(function(pg){
-        var pl = tspans(pg, 112, y + 34, fP, W - 210, 32, 3);
+        var pl = tspans(pg, 112, y + 34, fP, W - 210, 32);
         var alt = 18 + pl.linhas * 32;
         corpo += '<circle cx="80" cy="' + (y + 22) + '" r="9" fill="#C24A3A"/>';
         corpo += '<text font-family="Albert Sans, sans-serif" font-size="26" fill="' + ink + '">' + pl.svg + '</text>';
@@ -7417,26 +7442,32 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       BIB.gravacoes = d.gravacoes || [];
       var r2 = d.resumo || {};
       $('bibResumo').textContent = BIB.assuntos.length
-        ? r2.assuntos + ' assuntos prontos para revisar · ' + r2.com_audio + ' com áudio · ' + r2.gravacoes + ' gravações suas'
+        ? r2.assuntos + ' assuntos prontos para revisar · ' + r2.com_audio + ' com áudio · ' + r2.gravacoes + ' gravações suas' +
+          (r2.automaticos ? '. ' + (r2.automaticos === 1 ? 'Um deles foi gerado automaticamente' : r2.automaticos + ' deles foram gerados automaticamente') + ', sem você pedir: enquanto você estuda uma aula, a próxima do plano é escrita em segundo plano. ' + (r2.automaticos === 1 ? 'Foi em ' : 'A última foi em ') + diaEHora(r2.automatico_em) + '.' : '')
         : 'Assim que você estudar o primeiro assunto, ele aparece aqui com mapa, resumo visual, vídeo e podcast.';
-      var discs = ['todas'].concat(BIB.assuntos.map(function(a){ return a.disciplina; })
-        .filter(function(v, i, arr){ return v && arr.indexOf(v) === i; }));
-      $('bibDiscs').innerHTML = discs.map(function(dd){
-        return '<button class="bib-chip' + (BIB.disc === dd ? ' sel' : '') + '" onclick="bibFiltrar(\'' + dd.replace(/'/g, "\\'") + '\')">' +
-          (dd === 'todas' ? 'Todas' : esc(dd)) + '</button>';
-      }).join('');
+      bibChips();
       bibRender();
       bibGravacoes();
     }).catch(function(){ $('bibLista').innerHTML = '<p class="bib-vazio">Não consegui carregar agora.</p>'; });
   }
 
-  function bibFiltrar(d){ BIB.disc = d; bibCarregar(); }
+  // O filtro vale pelo nome sem acento nem maiúscula, não recarrega a lista e, se a disciplina
+  // escolhida saiu daqui (trocou de edital), volta para "Todas" em vez de mostrar lista vazia.
+  function bibChips(){
+    var nomes = {}; BIB.assuntos.forEach(function(a){ if(a.disciplina && !nomes[norm(a.disciplina)]) nomes[norm(a.disciplina)] = a.disciplina; });
+    if(BIB.disc !== 'todas' && !nomes[BIB.disc]) BIB.disc = 'todas';
+    $('bibDiscs').innerHTML = ['todas'].concat(Object.keys(nomes)).map(function(k){
+      return '<button class="bib-chip' + (BIB.disc === k ? ' sel' : '') + '" aria-pressed="' + (BIB.disc === k) + '" data-k="' + esc(k).replace(/"/g, '&quot;') + '" onclick="bibFiltrar(this.dataset.k)">' + (k === 'todas' ? 'Todas' : esc(nomes[k])) + '</button>';
+    }).join('');
+  }
+  function bibFiltrar(d){ BIB.disc = d; bibChips(); bibRender(); }
+  function diaEHora(v){ var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { timeZone: 'America/Manaus' }) + ' às ' + d.toLocaleTimeString('pt-BR', { timeZone: 'America/Manaus', hour: '2-digit', minute: '2-digit' }); }
 
   function bibRender(){
     var q = norm(($('bibBusca') || {}).value || '');
     var lista = BIB.assuntos.filter(function(a){
-      if(BIB.disc !== 'todas' && a.disciplina !== BIB.disc) return false;
-      return !q || norm(a.topico + ' ' + (a.subtitulo || '')).indexOf(q) > -1;
+      if(BIB.disc !== 'todas' && norm(a.disciplina) !== BIB.disc) return false;
+      return !q || norm(a.topico + ' ' + (a.subtitulo || '') + ' ' + a.disciplina).indexOf(q) > -1;
     });
     if(!lista.length){
       $('bibLista').innerHTML = '<p class="bib-vazio">' +
@@ -7451,6 +7482,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<div class="dsc">' + esc(a.disciplina) + '</div>' +
         '<div class="met">' + (a.subtitulo ? esc(a.subtitulo) + ' · ' : '') +
           a.n_questoes + ' questões · ' + a.n_flashcards + ' flashcards' + (audio ? ' · podcast pronto' : '') + '</div>' +
+        '<div class="met">' + (a.automatico ? 'Gerada automaticamente em ' + diaEHora(a.criado_em) + ', antes de você abrir' : a.criado_em ? 'Aula criada em ' + fmtData(String(a.criado_em).slice(0, 10)) : 'Sem data de criação gravada') +
+          (a.concluido ? '' : a.fora_da_prova ? ' · sem data no plano: não cabe até a prova' : a.data ? ' · no plano para ' + fmtData(a.data) : '') + '</div>' +
         '<div class="bib-acoes">' +
           '<button class="pri" onclick="bibAbrir(\'' + a.topico_id + '\',' + a.parte + ',' + a.partes + ',\'mapa\')">Mapa mental</button>' +
           '<button onclick="bibAbrir(\'' + a.topico_id + '\',' + a.parte + ',' + a.partes + ',\'info\')">Resumo visual</button>' +
@@ -7466,8 +7499,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function bibGravacoes(){
     var pai = $('bibGrav'); if(!pai) return;
     vozListar().then(function(locais){
+      // todas as gravações deste aparelho de cada assunto, da mais nova para a mais antiga
       var porTitulo = {};
-      (locais || []).forEach(function(r){ porTitulo[norm(r.titulo)] = r; });
+      (locais || []).forEach(function(r){ (porTitulo[norm(r.titulo)] = porTitulo[norm(r.titulo)] || []).push(r); });
       if(!BIB.gravacoes.length && !(locais || []).length){
         pai.innerHTML = '<p class="bib-vazio">Nenhuma gravação ainda. No Leitor, toque em "🎙 Gravar" e leia a teoria — a faixa fica salva aqui.</p>';
         return;
@@ -7475,15 +7509,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       pai.innerHTML = '';
       var vistos = {};
       BIB.gravacoes.forEach(function(g){
-        var chave = norm(String(g.assunto).split(' — ')[0]);
+        var chave = norm(String(g.assunto).split(' — ')[0].replace(/ \(parte \d+\)$/, ''));
+        var local = vistos[chave] ? null : (porTitulo[chave] || [])[0];
         vistos[chave] = true;
-        var local = porTitulo[chave];
         var min = g.segundos ? Math.floor(g.segundos / 60) + ':' + ('0' + (g.segundos % 60)).slice(-2) : '';
         pai.appendChild(linhaDeGravacao({
           titulo: String(g.assunto).slice(0, 60),
-          legenda: fmtData(String(g.quando).slice(0, 10)) + (min ? ' · ' + min : '') + (g.ppm ? ' · ' + g.ppm + ' ppm' : ''),
+          legenda: fmtData(String(g.quando).slice(0, 10)) + (min ? ' · ' + min : '') + (g.ppm ? ' · ' + g.ppm + ' ppm' : '') + (g.vezes > 1 ? ' · a mais nova de ' + g.vezes + ' leituras' : ''),
           reg: local
         }));
+        // outra gravação do mesmo assunto guardada aqui aparece com o próprio áudio, sem repetir o da linha de cima
+        if(local) porTitulo[chave].slice(1).forEach(function(r){ pai.appendChild(linhaDeGravacao({ titulo: r.titulo + ' · leitura anterior', legenda: vozQuando(r.quando) + ' · ' + r.dur + (r.ppm ? ' · ' + r.ppm + ' ppm' : ''), reg: r })); });
       });
       // gravações locais que ainda não têm ficha no servidor
       (locais || []).forEach(function(r){
@@ -7688,13 +7724,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function abrirSimplesDaBiblioteca(c){
     var t = String((c && c.explicacao_simples) || '').trim();
+    var rev = ((c && c.revisar) || []).filter(function(e){ return e.campo === 'simples'; });
     VISOR = null;
     $('visorTit').textContent = 'Como se tivesse 12 anos · ' + ((c && c.topico) || (c && c.subtitulo) || 'Assunto');
     $('visorBaixar').style.display = 'none';
     $('visorBody').innerHTML =
       '<div style="padding:14px 16px 24px; max-width:640px; margin:0 auto; font-size:.95rem; line-height:1.8">' +
       (t ? t.split(/\n+/).filter(function(x){ return x.trim(); })
-            .map(function(pp){ return '<p style="margin-bottom:13px">' + md(pp) + '</p>'; }).join('')
+            .map(function(pp){ return '<p style="margin-bottom:13px">' + md(pp) + '</p>'; }).join('') +
+           rev.map(function(e){ return '<p class="q-obs">⚠ A conferir: “' + esc(e.trecho) + '”, ' + esc(e.motivo) + '.</p>'; }).join('')
          : '<p class="muted">Este assunto foi gerado antes desta explicação existir. Abra-o em <b>Estudar de novo</b> e toque em <b>↻ Gerar este assunto de novo</b> para criá-la.</p>') +
       '</div>';
     $('visor').classList.add('show');
@@ -8480,7 +8518,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     return lista.filter(function(c){
       var k = semMd(c.frente).toLowerCase().replace(/["“”«»]/g, '').replace(/\s+/g, ' ').replace(/^ |[ .,;:!?…]+$/g, '');
       return vistos['_' + k] ? false : (vistos['_' + k] = true);
-    }).map(function(c){ return [c.frente, c.verso]; });
+    }).map(function(c){ return [c.frente, c.verso, c.explicacao, c.revisar]; });
   }
   // Cada cartão avaliado muda a fila: o número da tela Hoje e o da Evolução acompanham
   function recontarCartoes(){ clearTimeout(recontarCartoes.relogio); recontarCartoes.relogio = setTimeout(carregarRevisao, 1200); }
@@ -8530,7 +8568,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         $('fcSub').textContent = 'Nenhuma revisão pendente';
         return;
       }
-      fcs = FC_REV.map(function(x){ return [x.frente, x.verso]; });
+      fcs = FC_REV.map(function(x){ return [x.frente, x.verso, x.explicacao, x.revisar]; });
       fcI = 0; fcMostra();
       $('fcSub').textContent = qtdCartoes(FC_TOTAL) + ' para revisar, um assunto de cada vez';
     }).catch(function(){ $('fcSub').textContent = 'Não consegui carregar as revisões'; });
@@ -8592,7 +8630,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         (c.devido ? '<span class="dv">para revisar</span>' : '') +
         '<span class="tp">' + esc(tp) + (iguais[norm(c.frente)] > 1 ? ' · mesma pergunta, outra resposta' : '') + '</span>' +
         '<div class="fr">' + md(c.frente) + '</div>' +
-        '<div class="vs">' + md(c.verso) + '</div></div>';
+        '<div class="vs">' + md(c.verso) + '<div class="fc-exp">' + explicacaoDoCartao(c.explicacao, c.revisar) + '</div></div></div>';
     }).join('');
   }
   function bkAbrirTudo(){
@@ -8608,6 +8646,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     setTimeout(irRevisar, 200);
   }
 
+  // A explicação é a frase da própria aula que trata do cartão; sem ela, diz que não há
+  function explicacaoDoCartao(exp, rev){
+    return (rev ? '<b style="color:var(--warm)">A conferir:</b> ' + esc(rev) + '<br>' : '') + (exp ? '<b>Na aula:</b> ' + md(exp) : 'Este cartão não tem explicação gravada.');
+  }
+  function pintarExplicacao(c){
+    var el = $('fcExp'); if(!el) return;
+    el.open = false; el.style.display = c ? '' : 'none';
+    if(c) $('fcExpT').innerHTML = explicacaoDoCartao(c[2], c[3]);
+  }
   function fcMostra(){
     var fc = $('fc'); fc.classList.remove('flip'); FC_VIRANDO = false;
     if(!fcs.length) return;
@@ -8619,6 +8666,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
     $('fcF').textContent = semMd(fcs[fcI][0]);
     $('fcB').textContent = semMd(fcs[fcI][1]);
+    if(typeof pintarExplicacao === 'function') pintarExplicacao(fcs[fcI]);
   }
   function fcNext(grade){
     if(!fcs.length || FC_VIRANDO) return;     // dois toques seguidos avaliavam um cartão que nem apareceu
@@ -8636,6 +8684,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(grade === 0) fcs.push(atual); else FC_SAIU[atual[0]] = true;
       if(!fcs.length){
         $('fc').classList.remove('flip');
+        if(typeof pintarExplicacao === 'function') pintarExplicacao(null);
         $('fcF').textContent = 'Treino concluído ✓';
         $('fcB').textContent = 'Você passou por todos os cartões do assunto. Os que você marcou voltam na revisão no dia certo.';
         $('fcSub').textContent = feitos + ' cartão(ões) treinado(s) hoje · toque em "Assunto de hoje" para treinar de novo';
@@ -8654,6 +8703,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       FC_REV.splice(fcI, 1); fcs.splice(fcI, 1); FC_TOTAL = Math.max(FC_REV.length, FC_TOTAL - 1);
       if(!fcs.length){
         $('fc').classList.remove('flip'); $('fcDe').style.display = 'none';
+        if(typeof pintarExplicacao === 'function') pintarExplicacao(null);
         $('fcF').textContent = FC_TOTAL ? 'Dose de hoje feita ✓' : 'Revisões em dia ✓';
         $('fcB').textContent = FC_TOTAL ? 'Ainda há cartões esperando. Toque em "Revisões pendentes" para seguir agora, ou continue amanhã.' : 'Você zerou a fila de hoje. Os cartões voltam no momento certo.';
         $('fcSub').textContent = FC_TOTAL ? 'Restam ' + FC_TOTAL + (FC_TOTAL === 1 ? ' cartão' : ' cartões') : 'Nenhuma revisão pendente';
@@ -9622,6 +9672,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       }
 
       // 3. macete
+      if((C.revisar || []).length){
+        cabe(12); y += 2;
+        paragrafo([{ t: 'Trechos a conferir', b: true }], { cor: [224, 104, 31], justificar: false, depois: 1.5 });
+        C.revisar.filter(function(e){ return e.campo !== 'podcast' && e.campo !== 'musica'; }).slice(0, 8).forEach(function(e){ paragrafo([{ t: '- “' + e.trecho + '”: ' + e.motivo + '.', b: false }], { recuo: 3, depois: 1.6 }); });
+      }
       var ac = C.acronimo || {};
       if(ac.sigla){
         secao('Macete');
@@ -9641,29 +9696,30 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var ce = C.questoes || [], me = C.questoes_me || [], n = 0, gab = [];
       if(ce.length || me.length){
         secao('Questões');
-        if(C.conferido_em) paragrafo([{ t: 'Questões conferidas: cada uma foi resolvida de novo sem ver o gabarito e, quando envolve lei, comparada com o texto oficial.', b: false }], { tam: 9, justificar: false, depois: 3 });
+        var semSelo = me.concat(ce).filter(function(q){ return q.conferida !== true; }).length;
+        if(C.conferido_em) paragrafo([{ t: 'Gabaritos conferidos: outra leitura resolveu cada questão sem ver a resposta e, quando envolve lei, comparou com o texto oficial. Isso não vale para a teoria da aula.' + (semSelo ? ' Sem essa conferência: ' + semSelo + (semSelo === 1 ? ' questão, marcada' : ' questões, marcadas') + ' com (sem selo).' : ''), b: false }], { tam: 9, justificar: false, depois: 3 });
         me.forEach(function(q){
           n++;
           cabe(14);
-          paragrafo([{ t: 'Questão ' + n + ' (múltipla escolha)', b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
+          paragrafo([{ t: 'Questão ' + n + ' (múltipla escolha)' + (q.conferida === true ? '' : ' (sem selo)'), b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
           String(q.enunciado || '').split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
           (q.alternativas || []).forEach(function(a, i){
             paragrafo([{ t: '(' + 'ABCDE'.charAt(i) + ') ', b: true }].concat(runsMd(String(a).replace(/^\s*\(?[A-Ea-e][\).]\s*/, ''))), { recuo: 4, depois: 1 });
           });
           y += 3;
-          gab.push({ n: n, r: 'Letra ' + 'ABCDE'.charAt(Number(q.correta) || 0), c: q.comentario });
+          gab.push({ n: n, r: 'Letra ' + 'ABCDE'.charAt(Number(q.correta) || 0), c: q.comentario, f: q.fontes });
         });
         ce.forEach(function(q){
           n++;
           cabe(14);
-          paragrafo([{ t: 'Questão ' + n + ' (certo ou errado)', b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
+          paragrafo([{ t: 'Questão ' + n + ' (certo ou errado)' + (q.conferida === true ? '' : ' (sem selo)'), b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
           String(q.enunciado || '').split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
           paragrafo([{ t: '(   ) Certo      (   ) Errado', b: false }], { justificar: false, depois: 4 });
-          gab.push({ n: n, r: q.gabarito ? 'Certo' : 'Errado', c: q.comentario });
+          gab.push({ n: n, r: q.gabarito ? 'Certo' : 'Errado', c: q.comentario, f: q.fontes });
         });
         secao('Gabarito comentado');
         gab.forEach(function(g){
-          paragrafo([{ t: g.n + '. ' + g.r + '. ', b: true }].concat(runsMd(g.c || '')), { tam: 10, depois: 2.4 });
+          paragrafo([{ t: g.n + '. ' + g.r + '. ', b: true }].concat(runsMd((g.c || '') + ' (Fonte: ' + ((g.f || []).map(function(f){ return f.texto; }).join('; ') || 'sem fonte indicada') + '.)')), { tam: 10, depois: 2.4 });
         });
       }
 
@@ -9691,7 +9747,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('recapFim').classList.remove('show');
       $('recapQs').innerHTML = qs.map(function(q, i){
         return '<div class="rq" id="rq' + i + '">' +
-          (CONT.conferido_em ? '<p class="q-src">' + SELO_Q + '</p>' : '') + '<p>' + md(q.enunciado) + '</p>' +
+          '<p class="q-src">' + seloDaQuestao(q) + '</p>' + '<p>' + md(q.enunciado) + '</p>' +
           '<div class="q-btns">' +
             '<button class="btn ghost small" onclick="rqA(' + i + ',true)">Certo</button>' +
             '<button class="btn ghost small" onclick="rqA(' + i + ',false)">Errado</button>' +
@@ -10729,7 +10785,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       }).join('');
 
       var partes = [];
-      if(a.verbos.length) partes.push('<b>' + a.verbos.length + '</b> de 8 verbos');
+      if(a.verbos.length) partes.push('praticou <b>' + a.verbos.length + '</b> de 8 verbos');
       if(a.questoes) partes.push('<b>' + a.questoes + '</b> ' + (a.questoes === 1 ? 'questão' : 'questões'));
       if(!partes.length) partes.push(passou ? 'sem estudo registrado' : 'ainda não estudado');
 
@@ -11188,7 +11244,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(sb){ sb.className = 'stbadge wait num'; sb.textContent = 'a fazer'; }
     var n = Object.keys(FEITOS).length;
     if($('ring')) drawRing(n);
-    var lbl = document.querySelector('.ringlbl b'); if(lbl) lbl.textContent = n + ' de 8 verbos hoje';
+    var lbl = document.querySelector('.ringlbl b'); if(lbl) lbl.textContent = n + ' de 8 verbos nesta aula';
     if($('hnProgTxt')) $('hnProgTxt').textContent = n + ' de 8 verbos feitos';
     if(window.progressoHero) progressoHero(n);
     pintarBotaoConcluir();
@@ -11324,7 +11380,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
     document.querySelectorAll('.ringlbl .chip').forEach(function(c, i){ c.className = 'chip' + (i === 0 ? ' now' : ''); });
     if($('ring')) drawRing(0);
-    var lbl = document.querySelector('.ringlbl b'); if(lbl) lbl.textContent = '0 de 8 verbos hoje';
+    var lbl = document.querySelector('.ringlbl b'); if(lbl) lbl.textContent = '0 de 8 verbos nesta aula';
     if(window.progressoHero) progressoHero(0);
     // mesmo assunto (refazer o conteúdo): o que já estava feito volta a aparecer
     var ja = Object.keys(FEITOS); FEITOS = {};
@@ -11420,10 +11476,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden') avisarSaidaNaEspera(); });
 
   function juntarBloco(b, d){
+    // cada bloco traz os avisos do seu pedaço: juntam-se aos da aula, em vez de trocar por eles
+    var rev = (CONT.revisar || []).concat(d.revisar || []), dataAula = CONT.gerado_em;
     Object.keys(d).forEach(function(k){
       if(k !== 'bloco' && k !== 'parcial') CONT[k] = d[k];
     });
+    CONT.revisar = rev.filter(function(e, i){ return rev.findIndex(function(x){ return x.campo === e.campo && x.trecho === e.trecho && x.motivo === e.motivo; }) === i; });
+    if(dataAula) CONT.gerado_em = dataAula;
     aplicarBloco(b, CONT);
+    mostrarAlertasAula(CONT);
   }
 
   /* ---------- espera da aula, com o que já ficou pronto ----------
@@ -11449,7 +11510,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     box.classList.add('pronta'); box.style.display = 'block';
     box.innerHTML = falhou
       ? '<b>Aula pronta · 80%</b><div class="muted" style="margin-top:4px">A conferência das questões não terminou. Você pode ler a aula agora e tentar a conferência de novo na parte das questões.</div>'
-      : '<b>✓ Assunto pronto · 100%</b><div class="espera-b"><i style="width:100%"></i></div><div class="muted">Aula, questões e cartões conferidos. Da próxima vez, abre na hora.</div>';
+      : '<b>✓ Assunto pronto · 100%</b><div class="espera-b"><i style="width:100%"></i></div><div class="muted">Questões e cartões conferidos. A teoria não leva selo: se algo parecer errado, confira na fonte. Da próxima vez, abre na hora.</div>';
     esperaPilula(box, falhou ? 'Aula pronta · questões sem conferência' : '✓ Assunto pronto · 100%');
     x.relogio = setInterval(function(){ if(ESPERA_AULA === x) esperaFim(); else clearInterval(x.relogio); }, 12000);
   }
@@ -11567,7 +11628,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '27/12/2026 · pergunta repetida entre editais aparece uma vez, etapas do Painel em ordem e fila de cartões explicada';
+  var VERSAO = '27/12/2026 · selo só no gabarito conferido, trecho a conferir marcado, fonte à vista, um plano por concurso e mapa inteiro';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -12127,7 +12188,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       CONFERINDO = false;
       if(x.s !== 200 || !x.d || !x.d.conferido_em){ conferenciaFalhou(); return; }
       clearTimeout(conferirAssunto.relogio);
-      ['questoes','questoes_me','questoes_em_conferencia','gabarito_v','acronimo','numeros','pegadinhas','flashcards','mapa','trecho_chave','lei_seca',
+      ['revisar','fontes','questoes','questoes_me','questoes_em_conferencia','gabarito_v','acronimo','numeros','pegadinhas','flashcards','mapa','trecho_chave','lei_seca',
        'trecho_retirado','alertas_aula','conferido_em','conferencia','feynman',
        'resumo','explicacao_simples','correcoes_aula','corrigido_em'].forEach(function(k){ if(k in x.d) CONT[k] = x.d[k]; });
       aplicarBloco('apoio', CONT);
@@ -12135,9 +12196,37 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       mostrarAlertasAula(CONT);
     }).catch(function(){ conferenciaFalhou(); });
   }
+  // Põe o aviso no parágrafo que tem o trecho, na aula, na explicação simples e no macete
+  function marcarTrechos(c){
+    var rev = ((c && c.revisar) || []).concat(((c && c.alertas_aula) || []).map(function(a){ return { campo: 'aula', trecho: a.trecho, motivo: a.motivo }; }));
+    var limpo = function(t){ return norm(String(t || '').replace(/\*\*|__|\*/g, '').replace(/\s+/g, ' ')); };
+    [['#lBody p', 'aula'], ['#simplesBox p', 'simples'], ['#mnemBox li, #mnemBox .sig', 'macete']].forEach(function(par){
+      document.querySelectorAll(par[0]).forEach(function(p){
+        var t = limpo(p.textContent), achou = rev.filter(function(e){
+          if(e.campo !== par[1]) return false;
+          var alvo = limpo(e.trecho); if(par[1] === 'macete') alvo = alvo.replace(/^\s*[a-z0-9]\s*[—–:.)-]\s*/, '').replace(/^([^:—–]{2,40})[:—–]\s*/, '');
+          return alvo && t.indexOf(alvo) >= 0;
+        });
+        p.classList.toggle('rev-tr', !!achou.length);
+        if(achou.length) p.setAttribute('data-rev', achou.map(function(e){ return e.motivo; }).filter(function(m, i, l){ return l.indexOf(m) === i; }).join('; ')); else p.removeAttribute('data-rev');
+      });
+    });
+  }
+  function pintarFonteDaAula(c){
+    var el = $('fonteAula'); if(!el) return;
+    if(!c || !c.resumo){ el.innerHTML = ''; return; }
+    var fs = c.fontes || [];
+    el.innerHTML = (c.gerado_em ? 'Aula criada em ' + fmtData(String(c.gerado_em).slice(0, 10)) : 'Sem data de criação gravada') + ', escrita por inteligência artificial. Fonte: ' +
+      (fs.length ? fonteLinha(fs) : 'sem fonte indicada. Na dúvida, confira num livro ou no material oficial') + '.';
+  }
   function mostrarAlertasAula(c){
     var box = $('alertasAula'); if(!box) return;
-    var al = (c && c.alertas_aula) || [];
+    var al = ((c && c.alertas_aula) || []).slice();
+    // o que o código achou agora, ao mostrar (o texto gravado não muda)
+    ((c && c.revisar) || []).forEach(function(e){
+      if((e.campo === 'aula' || e.campo === 'simples' || e.campo === 'trecho') && !al.some(function(a){ return a.trecho === e.trecho; })) al.push({ trecho: e.trecho, motivo: e.motivo + (e.certo ? '. O certo é “' + e.certo + '”' : '') });
+    });
+    marcarTrechos(c); pintarFonteDaAula(c);
     box.style.display = al.length ? 'block' : 'none';
     box.innerHTML = al.length ? '<b>A conferência automática apontou possível erro nesta aula.</b> Leia com atenção e, na dúvida, confira na fonte:' +
       al.map(function(a){ return '<div style="margin-top:6px">“' + esc(a.trecho) + '” — <i>' + esc(a.motivo) + '</i></div>'; }).join('') : '';
@@ -12158,11 +12247,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(depois) depois();
       }).catch(function(){ toast('Sem conexão. Tente de novo.'); });
   }
+  // a questão n saiu da lista: quem apontava para ela perde o aviso, quem apontava para depois recua um
+  function acertarParecidas(lista, n){
+    lista.forEach(function(q){ if(q.parecida === n) delete q.parecida; else if(q.parecida > n) q.parecida--; });
+  }
   function denunciarDaAula(fmt, i){
     var lista = fmt === 'me' ? (CONT.questoes_me || []) : (CONT.questoes || []), it = itemAtivo();
     var q = lista[i]; if(!q) return;
     denunciarQuestao(q, it && it.topico_id, function(){
       lista.splice(i, 1);
+      acertarParecidas(lista, i + 1);
       Q_INICIO = Math.max(0, Math.min(i, lista.length - 1));
       renderQuestoes();
     });
@@ -12201,7 +12295,23 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }).catch(function(){});
   }
   // Só chega à tela questão que passou pela conferência; o selo diz isso a quem estuda.
-  var SELO_Q = '<span class="q-selo" title="Resolvida de novo sem ver o gabarito e, quando envolve lei, comparada com o texto oficial">✓ questão conferida</span>';
+  // O selo é do gabarito da questão. A teoria da aula não tem selo: nenhuma conferência garante o texto inteiro.
+  var SELO_Q = '<span class="q-selo" title="Outra leitura resolveu esta questão sem ver o gabarito e chegou à mesma resposta; quando envolve lei, comparou com o texto oficial. Não vale para a teoria da aula.">✓ gabarito conferido</span>';
+  // quem decide é o servidor, questão por questão (api/_escrita.js): conferência aprovada e nenhum erro achado no texto dela
+  function seloDaQuestao(q){
+    if(!q) return '';
+    if(q.conferida === true) return SELO_Q;
+    return '<span class="q-selo sem">sem selo: ' + esc(q.sem_selo || 'ainda não passou pela conferência') + '</span>';
+  }
+  function fonteLinha(fs){
+    return fs.map(function(f){ return f.url ? '<a class="fonte-link" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.texto) + ' ↗</a>' : esc(f.texto); }).join(' · ');
+  }
+  // antes da resposta a fonte não aparece por inteiro, porque o artigo às vezes entrega o gabarito
+  function fonteDaQuestao(q, respondida){
+    var fs = (q && q.fontes) || [], par = q && q.parecida ? 'Parecida com a questão ' + q.parecida + '. ' : '';
+    if(respondida) return '<small style="display:block; margin-top:6px">Fonte: ' + (fs.length ? fonteLinha(fs) : 'sem fonte indicada') + '</small>';
+    return '<p class="q-obs">' + par + (fs.length ? 'A fonte aparece junto com o gabarito.' : 'Sem fonte indicada.') + '</p>';
+  }
   // Questão antiga do caderno, de aula refeita ou ainda não reconferida: diz isso, em vez de só faltar o selo
   var SEM_SELO_Q = '<span class="q-selo sem">sem selo: a aula desta questão mudou ou ainda não foi reconferida</span>';
   function desenharRevisao(){
@@ -12285,7 +12395,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     evento('questao_revisao', null, { origem: q.origem, respondeu_certo: acertou, disciplina: q.disciplina, topico: q.topico });
     var fb = $('rvFb');
     fb.className = 'fb ' + (acertou ? 'ok' : 'no');
-    fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : gab) + '</b>' + md(q.comentario || '') +
+    fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : gab) + '</b>' + md(q.comentario || '') + fonteDaQuestao(q, true) +
       (q.origem === 'erro' ? '<small class="muted" style="display:block; margin-top:6px">' +
         (acertou ? '↳ acerte mais uma vez, em outro dia, e ela sai do caderno' : '↳ continua no caderno e volta amanhã') + '</small>' : '');
     var ult = RV.i + 1 >= RV.qs.length;
@@ -12473,7 +12583,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return '<div class="rv-res"><b>' + (k + 1) + '. ' + esc(i.enunciado) + '</b>' + selo +
           '<small style="display:block; margin-top:4px; color:' + (i.resposta === null ? 'var(--muted)' : (i.certa ? 'var(--good)' : 'var(--crit)')) + '">' +
           (i.resposta === null ? 'Sem resposta' : (i.certa ? 'Acertou' : 'Errou')) + ' · Gabarito: ' + gab + '</small>' +
-          (i.comentario ? '<small style="display:block; margin-top:4px">' + esc(i.comentario) + '</small>' : '') +
+          (i.comentario ? '<small style="display:block; margin-top:4px">' + esc(i.comentario) + '</small>' : '') + fonteDaQuestao(i, true) +
           '<button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="simDenunciar(' + k + ', this)">Esta questão está errada?</button></div>';
       }).join('') + '<button class="btn small" style="margin-top:8px" onclick="simFechar()">Fechar</button>';
     $('simBody').scrollTop = 0;
@@ -12517,7 +12627,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<span class="cad-st' + (e.dominado ? ' ok' : '') + '">' + (e.dominado ? 'dominada ✓' : (e.devido ? 'volta hoje' : 'errada ' + e.vezes_errada + 'x')) + '</span>' +
         '<span class="tp">' + esc(tp) + '</span>' + (e.conferida ? SELO_Q : SEM_SELO_Q) +
         '<div class="fr">' + esc(q.enunciado) + '</div>' +
-        '<div class="vs"><b>' + resp + '</b><br>' + md(q.comentario || '') +
+        '<div class="vs"><b>' + resp + '</b><br>' + md(q.comentario || '') + fonteDaQuestao({ fontes: e.fontes }, true) +
         '<br><button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="event.stopPropagation(); cadDenunciar(\'' + e.id + '\')">Esta questão está errada?</button></div></div>';
     }).join('');
   }
@@ -12554,8 +12664,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var ring = $('ring');
     if(ring){ drawRing(n); }
     var lbl = document.querySelector('.ringlbl b');
-    if(lbl) lbl.textContent = n + ' de 8 verbos hoje';
-    if($('hnProgTxt')) $('hnProgTxt').textContent = n + ' de 8 verbos';
+    if(lbl) lbl.textContent = n + ' de 8 verbos nesta aula';
+    if($('hnProgTxt')) $('hnProgTxt').textContent = n + ' de 8 verbos feitos';
     if(window.progressoHero) progressoHero(n);
   }
 
@@ -12612,6 +12722,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     aplicarModoPrimeiro(d);
     if(it.cron_id === d.hoje.cron_id){
       (d.verbos_hoje || []).forEach(function(v){ if(v.status === 'concluido') marcaVerbo(v.verbo); });
+    } else {
+      // aula aberta pelo Plano ou pela Biblioteca: o que já foi feito nela também aparece
+      (((d.itens || []).filter(function(x){ return x.cron_id === it.cron_id; })[0] || {}).verbos || []).forEach(marcaVerbo);
     }
     var parteTxt = (Number(it.partes) > 1) ? ' · parte ' + it.parte + ' de ' + it.partes : '';
     ASSUNTO = it.topico + (Number(it.partes) > 1 ? ' (parte ' + it.parte + ')' : '') + ' — ' + it.disciplina;
@@ -12668,7 +12781,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function desenharMapa(m){
     var svg = svgMapa(m);
     if(!svg){ $('mapaBox').innerHTML = ''; return; }
-    var ramos = (m.ramos || []).slice(0, 6).length;
+    var ramos = (m.ramos || []).length;
     $('mapaBox').innerHTML =
       '<ol class="mm-passos"><li>Feche o app e, <b>sem olhar a aula</b>, desenhe no caderno um mapa com <b>' + esc(String(m.centro || 'o assunto')) + '</b> no centro e os ramos que você lembrar (o mapa pronto tem ' + ramos + ').</li>' +
       '<li>Só depois abra o mapa abaixo, compare e complete com outra cor o que faltou — o que faltou é o que você mais precisa revisar.</li></ol>' +
@@ -12676,43 +12789,47 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function svgMapa(m){
     if(!m || !m.ramos || !m.ramos.length){ return ''; }
-    var ramos = m.ramos.slice(0, 6), n = ramos.length;
-    var W = 720, H = n > 4 ? 460 : 380, cx = W/2, cy = H/2;
-    var rx = W*0.33, ry = H*0.32;
-    var svg = '<svg class="mm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Mapa mental de ' + esc(m.centro) + '">';
-    var pos = [];
-    for(var i = 0; i < n; i++){
-      var ang = -Math.PI/2 + i * 2*Math.PI/n;
-      pos.push([cx + rx*Math.cos(ang), cy + ry*Math.sin(ang)]);
+    // tudo o que a aula trouxe, por inteiro: o texto quebra em linhas e a caixa cresce
+    // (antes cortava em 30 letras, 4 itens e 6 ramos)
+    var ramos = m.ramos.filter(function(r){ return r && (r.titulo || (r.itens || []).length); });
+    var W = 720, larg = 250, topo = 10, esp = 14, cols = [{ y: topo, l: [] }, { y: topo, l: [] }];
+    function linhas(t, max){
+      var s = [], a = '';
+      String(t || '').split(/\s+/).forEach(function(w){
+        while(w.length > max){ if(a){ s.push(a); a = ''; } s.push(w.slice(0, max - 1) + '-'); w = w.slice(max - 1); }
+        if(a && (a + ' ' + w).length > max){ s.push(a); a = w; } else a = (a + ' ' + w).trim();
+      });
+      if(a) s.push(a);
+      return s;
     }
-    pos.forEach(function(p){
-      svg += '<line x1="'+cx+'" y1="'+cy+'" x2="'+p[0].toFixed(1)+'" y2="'+p[1].toFixed(1)+'" stroke="var(--line)" stroke-width="1.6"/>';
+    ramos.forEach(function(r){
+      var t = linhas(r.titulo, 28), its = (r.itens || []).map(function(it){ return linhas(it, 36); });
+      var h = 16 + t.length * 17 + its.reduce(function(n, l){ return n + l.length * 16 + 4; }, 0) + 6;
+      var c = cols[0].y <= cols[1].y ? cols[0] : cols[1];
+      c.l.push({ t: t, its: its, y: c.y, h: h }); c.y += h + esp;
     });
-    // centro em até 4 linhas, sem cortar palavra (antes saía "Interpretaçã")
-    var linhas = [], atual = '';
-    String(m.centro || '').split(/\s+/).forEach(function(w){
-      if(!w) return;
-      if((atual + ' ' + w).trim().length > 22 && atual){ linhas.push(atual); atual = w; } else atual = (atual + ' ' + w).trim();
-    });
-    if(atual) linhas.push(atual);
-    if(linhas.length > 4){ linhas = linhas.slice(0, 4); linhas[3] = linhas[3].replace(/\s*\S*$/, '') + '…'; }
-    var ch = 24 + linhas.length * 18;
-    svg += '<rect x="'+(cx-105)+'" y="'+(cy-ch/2)+'" width="210" height="'+ch+'" rx="14" fill="var(--accent)"/>';
-    linhas.forEach(function(l, k){
-      svg += '<text x="'+cx+'" y="'+(cy - ch/2 + 26 + k*18)+'" text-anchor="middle" fill="var(--on-accent)" font-size="14" font-weight="700">' + esc(l) + '</text>';
-    });
-    ramos.forEach(function(r, i){
-      var p = pos[i], itens = (r.itens || []).slice(0, 4);
-      var h = 28 + itens.length * 15, w = 168;
-      var x = Math.max(6, Math.min(W - w - 6, p[0] - w/2)), y = p[1] - h/2;
-      svg += '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'" rx="12" fill="var(--card2)" stroke="var(--line)"/>';
-      svg += '<text x="'+(x + w/2)+'" y="'+(y + 18)+'" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent)">' + esc(String(r.titulo).slice(0, 24)) + '</text>';
-      itens.forEach(function(it, j){
-        svg += '<text x="'+(x + w/2)+'" y="'+(y + 33 + j*15)+'" text-anchor="middle" font-size="10" fill="var(--ink)">' + esc(String(it).slice(0, 30)) + '</text>';
+    var H = Math.max(cols[0].y, cols[1].y, 130) - esp + topo, cx = W / 2, cy = H / 2, centro = linhas(m.centro, 17), ch = 24 + centro.length * 18, cw = 168;
+    var fios = '', caixas = '';
+    cols.forEach(function(c, k){
+      var x = k ? W - larg - 6 : 6, sobra = (H - topo * 2 - (c.y - esp - topo)) / 2;   // a coluna mais curta fica no meio
+      c.l.forEach(function(r){
+        var y = r.y + sobra, meio = y + r.h / 2, borda = k ? x : x + larg;
+        fios += '<path d="M' + (k ? cx + cw / 2 - 4 : cx - cw / 2 + 4) + ' ' + cy + ' C' + cx + ' ' + meio + ' ' + (k ? borda - 30 : borda + 30) + ' ' + meio + ' ' + borda + ' ' + meio + '" fill="none" stroke="var(--line)" stroke-width="1.6"/>';
+        caixas += '<rect x="' + x + '" y="' + y.toFixed(1) + '" width="' + larg + '" height="' + r.h + '" rx="12" fill="var(--card2)" stroke="var(--line)"/>';
+        var ty = y + 22;
+        r.t.forEach(function(l){ caixas += '<text x="' + (x + 12) + '" y="' + ty.toFixed(1) + '" font-size="14" font-weight="700" fill="var(--accent)">' + esc(l) + '</text>'; ty += 17; });
+        r.its.forEach(function(ls){
+          ls.forEach(function(l, q){ caixas += '<text x="' + (x + (q ? 21 : 12)) + '" y="' + ty.toFixed(1) + '" font-size="12.5" fill="var(--ink)">' + (q ? '' : '• ') + esc(l) + '</text>'; ty += 16; });
+          ty += 4;
+        });
       });
     });
-    svg += '</svg>';
-    return svg;
+    var svg = '<svg class="mm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H.toFixed(0) + '" role="img" aria-label="Mapa mental de ' + esc(m.centro) + '">' + fios + caixas +
+      '<rect x="' + (cx - cw / 2) + '" y="' + (cy - ch / 2) + '" width="' + cw + '" height="' + ch + '" rx="14" fill="var(--accent)"/>';
+    centro.forEach(function(l, k){
+      svg += '<text x="' + cx + '" y="' + (cy - ch / 2 + 26 + k * 18) + '" text-anchor="middle" fill="var(--on-accent)" font-size="14" font-weight="700">' + esc(l) + '</text>';
+    });
+    return svg + '</svg>';
   }
 
   /* ---------- pedaços do assunto, cada um desenhado por conta própria ----------
@@ -12963,13 +13080,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       for(var q = 0; q < me.length; q++){
         if(q < Q_INICIO) continue;
         html += '<div class="rq" id="rq_' + q + '">' +
-          '<p class="q-src">Questão ' + (q + 1) + ' · múltipla escolha' + (CONT.conferido_em ? SELO_Q : '') + '</p>' +
+          '<p class="q-src">Questão ' + (q + 1) + ' · múltipla escolha' + seloDaQuestao(me[q]) + '</p>' +
           '<p class="q-enun">' + esc(me[q].enunciado) + '</p><div class="q-btns" style="flex-direction:column; gap:8px">';
         (me[q].alternativas || []).forEach(function(alt, k){
           html += '<button class="btn ghost small" style="text-align:left; justify-content:flex-start" onclick="ansME(' + q + ',' + k + ')">' +
             String.fromCharCode(65 + k) + ') ' + esc(alt) + '</button>';
         });
-        html += '</div><div class="fb" id="rfb_' + q + '"></div>' +
+        html += '</div>' + fonteDaQuestao(me[q]) + '<div class="fb" id="rfb_' + q + '"></div>' +
           '<button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="denunciarDaAula(\'me\',' + q + ')">Esta questão está errada?</button></div>';
       }
     } else {
@@ -12978,18 +13095,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       for(var i = 0; i < qz.length; i++){
         if(i < Q_INICIO) continue;
         html += '<div class="rq" id="rq_' + i + '">' +
-          '<p class="q-src">Questão ' + (i + 1) + ' · certo/errado' + (CONT.conferido_em ? SELO_Q : '') + '</p>' +
+          '<p class="q-src">Questão ' + (i + 1) + ' · certo/errado' + seloDaQuestao(qz[i]) + '</p>' +
           '<p class="q-enun">' + esc(qz[i].enunciado) + '</p>' +
           '<div class="q-btns">' +
             '<button class="btn ghost small" onclick="ansReal(' + i + ',true)">Certo</button>' +
             '<button class="btn ghost small" onclick="ansReal(' + i + ',false)">Errado</button>' +
-          '</div><div class="fb" id="rfb_' + i + '"></div>' +
+          '</div>' + fonteDaQuestao(qz[i]) + '<div class="fb" id="rfb_' + i + '"></div>' +
           '<button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="denunciarDaAula(\'ce\',' + i + ')">Esta questão está errada?</button></div>';
       }
     }
     RODADA = { fmt: Q_FMT, ini: Q_INICIO, resp: {} };
     var tot = (Q_FMT === 'me' ? (CONT.questoes_me || []) : (CONT.questoes || [])).length - Q_INICIO;
-    $('quizBox').innerHTML = '<div class="q-placar" id="qPlacar"></div>' + html + '<div id="qResultado"></div>';
+    $('quizBox').innerHTML = '<div class="q-placar" id="qPlacar"></div><p class="q-obs">O selo “gabarito conferido” vale só para a questão, não para a teoria da aula.</p>' + html + '<div id="qResultado"></div>';
     pintarPlacar();
     completarDez();
   }
@@ -13041,7 +13158,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var acertou = (escolha === item.correta);
     var letra = String.fromCharCode(65 + item.correta);
     fb.className = 'fb ' + (acertou ? 'ok' : 'no');
-    fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : ('A correta é a ' + letra + ').')) + '</b>' + md(item.comentario) +
+    fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : ('A correta é a ' + letra + ').')) + '</b>' + md(item.comentario) + fonteDaQuestao(item, true) +
       (acertou ? '' : '<small class="muted" style="display:block; margin-top:6px">↳ foi para o seu caderno de erros e volta na revisão</small>');
     registrarResposta('me', q, item, acertou);
     anotarRodada(q, acertou);
@@ -13056,7 +13173,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var fb = $('rfb_' + q);
     var acertou = (escolha === !!item.gabarito);
     fb.className = 'fb ' + (acertou ? 'ok' : 'no');
-    fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : ('O gabarito é ' + (item.gabarito ? 'Certo' : 'Errado') + '.')) + '</b>' + md(item.comentario) +
+    fb.innerHTML = '<b>' + (acertou ? 'Você acertou!' : ('O gabarito é ' + (item.gabarito ? 'Certo' : 'Errado') + '.')) + '</b>' + md(item.comentario) + fonteDaQuestao(item, true) +
       (acertou ? '' : '<small class="muted" style="display:block; margin-top:6px">↳ foi para o seu caderno de erros e volta na revisão</small>');
     registrarResposta('ce', q, item, acertou);
     anotarRodada(q, acertou);
@@ -13412,6 +13529,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var eds = dd.editais || [];
     if(eds.length < 2){ box.style.display = 'none'; return; }
     box.style.display = '';
+    // cópia do mesmo concurso não é outra evolução, a não ser que esteja sendo mostrada
+    eds = eds.filter(function(e){ return !e.copia || e.ativo || e.id === EVO_EDITAL; });
+    if(eds.length < 2){ box.style.display = 'none'; return; }
     sel.innerHTML = eds.map(function(e){
       return '<option value="' + (e.ativo ? '' : esc(e.id)) + '">' + esc(e.titulo || 'Edital') + (e.ativo ? ' (estudando agora)' : '') + '</option>';
     }).join('') + '<option value="todos">Todos os editais juntos</option>';
@@ -13455,7 +13575,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } else if(CUMP_DIM === 'edital'){
       lista = (c.por_edital || []).map(function(o){ return { nome: o.nome, feito: o.concluidas_previstas, prev: o.previstas, pct: o.pct,
         extra: o.concluidas + ' de ' + o.total + ' no total' }; });
-      nota = 'Todos os seus editais, cada um com o seu cronograma.';
+      nota = 'Seus editais, cada um com o seu cronograma. Cadastro repetido do mesmo concurso não entra.';
     } else {
       lista = (c.por_mes || []).map(function(o){
         var a = o.nome.split('-'), futuro = !o.previstas;
@@ -13518,14 +13638,14 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(html) $('dvDiscList').innerHTML = html;
 
     var ordem = ['ler','ouvir','falar','digitar','escrever','raciocinar','treinar','perguntar'];
-    var mapa = {}; (dd.por_verbo || []).forEach(function(v){ mapa[v.verbo] = v.eventos; });
+    var mapa = {}, ativ = {}; (dd.por_verbo || []).forEach(function(v){ mapa[v.verbo] = v.aulas || 0; ativ[v.verbo] = v.eventos || 0; });
     var max = 1; ordem.forEach(function(v){ if((mapa[v] || 0) > max) max = mapa[v]; });
     var vhtml = '', vals = [];
     ordem.forEach(function(v){
       var nEv = mapa[v] || 0, pct = Math.round(100 * nEv / max);
       vals.push(pct);
       vhtml += '<div class="vrow"><span class="vn">' + v.charAt(0).toUpperCase() + v.slice(1) + '</span>' +
-        '<span class="db"><i style="width:' + pct + '%"></i></span><span class="dp num">' + nEv + '</span></div>';
+        '<span class="db"><i style="width:' + pct + '%"></i></span><span class="dp num" title="' + (ativ[v] || 0) + ' atividades registradas">' + nEv + '</span></div>';
     });
     $('dvVerboList').innerHTML = vhtml;
 
@@ -13540,12 +13660,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         th += '<p style="font-size:.82rem; margin:' + (kk > 1 ? '18px' : '0') + ' 0 4px"><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:' + cor + '; margin-right:6px"></span><b>' + esc(nome) + '</b></p>';
         porD[nome].slice(0, 6).forEach(function(x){
           var ehAtivo = x.cron_id === ativo.cron_id;
-          var feitosN = x.status === 'concluido' ? 8 : (ehAtivo ? Object.keys(FEITOS).length : 0);
+          // o que foi feito de verdade: aula concluída com 2 verbos mostra 2, e não 8
+          var fz = {}; (ehAtivo ? Object.keys(FEITOS) : (x.verbos || [])).forEach(function(v){ fz[v] = true; });
+          var feitosN = ordemV.filter(function(v){ return fz[v]; }).length;
           th += '<div class="trow"><div class="tn"><b>' + esc(x.topico) + '</b><span class="num">' + feitosN + '/8 · ' + (x.status === 'concluido' ? 'concluído' : (ehAtivo ? 'em estudo' : x.data ? fmtData(x.data) : 'não cabe até a prova')) + '</span></div><div class="vmx">';
           for(var vi = 0; vi < 8; vi++){
             var cls = '';
-            if(x.status === 'concluido') cls = 'on';
-            else if(ehAtivo && FEITOS[ordemV[vi]]) cls = 'on';
+            if(fz[ordemV[vi]]) cls = 'on';
             else if(ehAtivo && vi === 0) cls = 'now';
             th += '<i class="' + cls + '"></i>';
           }
@@ -13558,7 +13679,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('dvTemaList').innerHTML = th;
     }
     renderPorDia(dd.por_dia || []);
-    $('dvVerboNota').innerHTML = 'Atividades registradas por verbo — dados reais da sua conta. O verbo com menos atividade é o que o plano reforça a seguir.';
+    $('dvVerboNota').innerHTML = 'Em quantas aulas deste plano você concluiu cada verbo. É a mesma conta do anel da tela Hoje.';
     radarDrawn = false; drawRadar(vals);
   }
 
@@ -13571,6 +13692,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
 <script src="/js/programas.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=11" defer></script>
+<script src="/js/cartoes.js?v=12" defer></script>
 <script src="/js/leitura.js?v=6" defer></script>
 <script src="/rastreio.js?v=1" defer></script>

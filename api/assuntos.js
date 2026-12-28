@@ -16,6 +16,7 @@
 // do assunto, que é o mesmo para qualquer pessoa que o estude.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, ehAdmin } = require('./_lib');
 const { soConferidas } = require('./_questoes');
+const { revisarAula } = require('./_escrita');
 const { normaLocal } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
 const { fonteOficial } = require('./_fontes');
@@ -235,11 +236,15 @@ function paginaAssunto(item, p, relacionados) {
   const primeira = simples.split(/\n\s*\n/)[0] || p.subtitulo || '';
   const descricao = (assunto + ' para concurso: ' + primeira).replace(/\s+/g, ' ').slice(0, 155).replace(/\s\S*$/, '') + '…';
 
-  const sec = [];
+  const sec = [], revisar = revisarAula(p), macete = p.acronimo && !revisar.some(e => e.campo === 'macete') ? p.acronimo : null;
+  // trecho com possível erro não sai em página pública sem aviso
+  const avisos = revisar.filter(e => e.campo === 'aula' || e.campo === 'simples').slice(0, 5);
 
   sec.push(`<nav class="migalha"><a href="/assuntos">Assuntos</a> › <a href="/assuntos#${esc(slugDe(disciplina))}">${esc(disciplina)}</a></nav>
 <h1>${esc(assunto)}</h1>
 <p class="sub">${esc(p.subtitulo || '')}${p.subtitulo ? ' · ' : ''}resumo, macete e questões${banca ? ' no estilo ' + esc(banca) : ''} para concurso</p>`);
+
+  if (avisos.length) sec.push(`<section class="card"><span class="rotulo">A conferir</span><p>Trechos desta aula com possível erro:</p><ul class="lista">${avisos.map(e => `<li>“${esc(e.trecho)}”: ${esc(e.motivo)}</li>`).join('')}</ul></section>`);
 
   if (simples) {
     sec.push(`<section class="card"><span class="rotulo">Entenda primeiro</span>
@@ -247,11 +252,11 @@ function paginaAssunto(item, p, relacionados) {
 ${paragrafos(simples)}</section>`);
   }
 
-  if (p.acronimo && p.acronimo.sigla && Array.isArray(p.acronimo.itens) && p.acronimo.itens.length) {
+  if (macete && macete.sigla && Array.isArray(macete.itens) && macete.itens.length) {
     sec.push(`<section class="card"><span class="rotulo">Macete</span>
 <h2>Como memorizar</h2>
-<p class="macete">${esc(p.acronimo.sigla)}</p>
-<ul class="lista">${p.acronimo.itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`);
+<p class="macete">${esc(macete.sigla)}</p>
+<ul class="lista">${macete.itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`);
   }
 
   // página pública só mostra lei que bate, palavra por palavra, com o Planalto (ver _leis.js)

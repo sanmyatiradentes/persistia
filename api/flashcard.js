@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo } = require('./_lib');
 const { igualar } = require('./_semelhanca');
+const { comExplicacao } = require('./_escrita');
 const { filaDeCartoes, copiasDoCartao, DOSE_CARTOES } = require('./_numeros');
 
 function proxima(intervaloAtual, nota) {
@@ -30,10 +31,10 @@ module.exports = async (req, res) => {
       const edital = await editalAtivo(db, aluno.id), editalId = edital ? edital.id : null;
       if (url.searchParams.get('tudo')) {
         const { todos, devidos } = await filaDeCartoes(db, aluno.id, editalId);
-        return res.status(200).json({ todos, devidos, total: devidos.length });
+        return res.status(200).json({ todos: await comExplicacao(db, todos), devidos, total: devidos.length });
       }
       const { devidos } = await filaDeCartoes(db, aluno.id, editalId);
-      return res.status(200).json({ devidos: devidos.slice(0, DOSE_CARTOES), total: devidos.length });
+      return res.status(200).json({ devidos: await comExplicacao(db, devidos.slice(0, DOSE_CARTOES)), total: devidos.length });
     }
 
     if (req.method === 'POST') {

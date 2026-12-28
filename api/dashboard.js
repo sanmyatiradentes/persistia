@@ -68,8 +68,8 @@ module.exports = async (req, res) => {
     const conta = edId => todos || edId === alvo;
     // "todos juntos": o mesmo edital cadastrado duas vezes, ou o mesmo concurso com outra data
     // de prova, soma o cronograma uma vez só
-    const copias = todos ? await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true }) : {};
-    const contaPlano = edId => conta(edId) && !copias[edId];
+    const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true });
+    const contaPlano = edId => conta(edId) && !(todos && copias[edId]);
 
     // ----- cobertura do cronograma -----
     const cron = await db.execute({
@@ -112,10 +112,12 @@ module.exports = async (req, res) => {
     const prog = await db.execute({
       sql: `SELECT assunto, verbo, status FROM progresso WHERE aluno_id = ?`, args: [aluno.id]
     });
-    const cVerbo = {};
+    const cVerbo = {}, doPlano = new Set(sessoes.filter(r => contaPlano(r.edital_id)).map(r => (r.topico + (Number(r.partes) > 1 ? ' (parte ' + r.parte + ')' : '') + ' — ' + r.disciplina).trim().toLowerCase()));
+    const aulasPorVerbo = {};                               // em quantas aulas do plano o verbo foi concluído
     for (const v of ['ler', 'ouvir', 'raciocinar', 'treinar', 'falar', 'digitar', 'escrever', 'perguntar']) cVerbo[v] = { nome: v, previstas: assuntosDevidos.size, concluidas: 0 };
     for (const p of prog.rows) {
       if (p.status !== 'concluido' || !cVerbo[p.verbo]) continue;
+      if (doPlano.has(String(p.assunto || '').trim().toLowerCase())) aulasPorVerbo[p.verbo] = (aulasPorVerbo[p.verbo] || 0) + 1;
       if (assuntosDevidos.has(String(p.assunto || '').trim().toLowerCase())) cVerbo[p.verbo].concluidas++;
     }
     const pctC = o => Object.assign(o, { pct: o.previstas ? Math.min(100, Math.round(100 * (o.concluidas_previstas != null ? o.concluidas_previstas : o.concluidas) / o.previstas)) : null });
@@ -125,7 +127,7 @@ module.exports = async (req, res) => {
       por_disciplina: Object.values(cDisc).map(pctC).sort((a, b) => (a.pct == null) - (b.pct == null) || (a.pct || 0) - (b.pct || 0)),
       por_mes: Object.values(cMes).map(pctC).sort((a, b) => a.nome < b.nome ? -1 : 1),
       por_verbo: Object.values(cVerbo).map(pctC),
-      por_edital: Object.values(cEd).filter(o => nomeEd[o.nome]).map(o => Object.assign(pctC(o), { id: o.nome, nome: nomeEd[o.nome] }))
+      por_edital: Object.values(cEd).filter(o => nomeEd[o.nome] && !copias[o.nome]).map(o => Object.assign(pctC(o), { id: o.nome, nome: nomeEd[o.nome] }))
     };
 
     // ----- todos os eventos, já com o edital de cada um -----
@@ -146,7 +148,7 @@ module.exports = async (req, res) => {
     // eventos[] está do mais novo para o mais antigo
 
     const contVerbo = {};
-    for (const e of eventos) if (e.verbo) contVerbo[e.verbo] = (contVerbo[e.verbo] || 0) + 1;
+    for (const e of eventos) if (e.verbo && e.tipo !== 'verbo_desfeito') contVerbo[e.verbo] = (contVerbo[e.verbo] || 0) + 1;
 
     // Acerto por disciplina e por assunto: questões da aula, da revisão e dos simulados.
     const acertoDisc = {}, acertoTema = {};
@@ -210,7 +212,7 @@ module.exports = async (req, res) => {
       const dia = diaLocal(e.criado_em);
       const d = mapaDia[dia] || (mapaDia[dia] = { dia, eventos: 0, verbos: {}, questoes: 0, certas: 0, sessoes: 0 });
       d.eventos++;
-      if (e.verbo) d.verbos[e.verbo] = (d.verbos[e.verbo] || 0) + 1;
+      if (e.verbo && e.tipo !== 'verbo_desfeito') d.verbos[e.verbo] = (d.verbos[e.verbo] || 0) + 1;
       if (e.tipo === 'sessao_concluida' || e.tipo === 'topico_concluido') d.sessoes++;
     }
     for (const r of respostas) {
@@ -241,7 +243,7 @@ module.exports = async (req, res) => {
     const diaJornada = Math.max(1, Math.floor((Date.now() - Date.parse(inicio)) / 86400000) + 1);
 
     return res.status(200).json({
-      editais: eds.rows.map(e => ({ id: e.id, titulo: e.titulo, ativo: !!(ativo && ativo.id === e.id) })).reverse(),
+      editais: eds.rows.map(e => ({ id: e.id, titulo: e.titulo, copia: !!copias[e.id], ativo: !!(ativo && ativo.id === e.id) })).reverse(),
       edital_mostrado: todos ? 'todos' : alvo,
       cobertura: { total, concluidos: concl, pct: total ? Math.round(100 * concl / total) : 0 },
       cumprimento,
@@ -249,7 +251,7 @@ module.exports = async (req, res) => {
         nome, total: porDisc[nome].total, concluidos: porDisc[nome].concluidos,
         pct: Math.round(100 * porDisc[nome].concluidos / porDisc[nome].total)
       })),
-      por_verbo: Object.keys(contVerbo).map(v => ({ verbo: v, eventos: contVerbo[v] })),
+      por_verbo: [...new Set(Object.keys(contVerbo).concat(Object.keys(aulasPorVerbo)))].map(v => ({ verbo: v, eventos: contVerbo[v] || 0, aulas: aulasPorVerbo[v] || 0 })),
       questoes: { total: qTotal, certas: qCertas, pct: qTotal ? Math.round(100 * qCertas / qTotal) : null },
       acerto_disciplinas: Object.values(acertoDisc).map(comPct).sort((a, b) => a.pct - b.pct),
       temas_fracos: Object.values(acertoTema).filter(t => t.total >= 3).map(comPct).filter(t => t.pct < 70).sort((a, b) => a.pct - b.pct).slice(0, 5),

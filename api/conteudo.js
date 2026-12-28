@@ -8,7 +8,7 @@ const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGem
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
-const { conferirPacote, corrigirAula, denunciadas, semDenunciadas, faltaConferir, reconferirGabaritos, reconferirFila } = require('./_questoes');
+const { conferirPacote, corrigirAula, denunciadas, semDenunciadas, faltaConferir, comoMostrar, reconferirGabaritos, reconferirFila } = require('./_questoes');
 const { anexoDasLeis } = require('./_artigos');
 const { normalizarFormato, instrucaoDoFormato } = require('./_formato');
 
@@ -387,8 +387,8 @@ module.exports = async (req, res) => {
     const limpar = p => semDenunciadas(sanearSelos(p), fora);
     const contextoAula = `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n`;
     // Questão ainda sem conferência não sai do servidor: a tela recebe a aula e pede ?conferir=1.
-    const mostrar = p => (p && (p.questoes || p.questoes_me) && faltaConferir(p, contextoAula))
-      ? Object.assign({}, p, { questoes: [], questoes_me: [], conferido_em: null, questoes_em_conferencia: true }) : semRepetidosNaAula(p);
+    const mostrar = (p, criadoEm) => Object.assign((p && (p.questoes || p.questoes_me) && faltaConferir(p, contextoAula))
+      ? comoMostrar(Object.assign({}, p, { questoes: [], questoes_me: [], conferido_em: null, questoes_em_conferencia: true }), contextoAula) : comoMostrar(semRepetidosNaAula(p), contextoAula), { gerado_em: criadoEm || (p && p.resumo ? agora() : undefined) });
 
     // ?conferir=1 — conferência do assunto inteiro, uma vez só (ver _questoes.js).
     // O site chama depois que a aula chegou; as questões só aparecem depois dela.
@@ -404,24 +404,24 @@ module.exports = async (req, res) => {
         // conferido antes da checagem contra a lei (26/12/2026): faz agora só ela, uma vez
         await reconferirGabaritos(db, p, Object.assign({ topicoId }, ctx));
         await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
-        return res.status(200).json(semRepetidosNaAula(semDenunciadas(limpar(p), await denunciadas(db))));
+        return res.status(200).json(comoMostrar(semRepetidosNaAula(semDenunciadas(limpar(p), await denunciadas(db))), contextoAula));
       } else if (Array.isArray(p.alertas_aula) && p.alertas_aula.length && !p.corrigido_em) {
         // aula conferida antes do conserto automático (até 27/11/2026): conserta agora, uma vez
         p = await corrigirAula(p, Object.assign({}, ctx, { anexo: (ctx.anexo || '') + anexoDasLeis(p, ctx.contexto).anexo }));
         await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
       }
-      return res.status(200).json(semRepetidosNaAula(limpar(p)));
+      return res.status(200).json(comoMostrar(semRepetidosNaAula(limpar(p)), contextoAula));
     }
 
     // ?refazer=1 joga fora o conteúdo guardado e gera outro do zero
     if (url.searchParams.get('refazer')) {
       await db.execute({ sql: 'DELETE FROM conteudos WHERE topico_id = ? OR topico_id LIKE ?', args: [chave, chave + '::%'] });
     } else {
-      const cache = await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [chave] });
+      const cache = await db.execute({ sql: 'SELECT json, criado_em FROM conteudos WHERE topico_id = ?', args: [chave] });
       if (cache.rows.length) {
         const guardado = JSON.parse(cache.rows[0].json);
         // conteúdo antigo que ficou truncado no cache: refaz em vez de repetir o defeito
-        if (pacoteCompleto(guardado, 3)) return res.status(200).json(mostrar(limpar(guardado)));
+        if (pacoteCompleto(guardado, 3)) return res.status(200).json(mostrar(limpar(guardado), cache.rows[0].criado_em));
         await db.execute({ sql: 'DELETE FROM conteudos WHERE topico_id = ?', args: [chave] });
       }
       // O mesmo assunto, na mesma disciplina e banca, já escrito para outro edital:

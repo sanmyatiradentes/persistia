@@ -5,7 +5,7 @@
 const { soIneditos } = require('./_semelhanca');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA } = require('./_lib');
 const { normaLocal, registroDaNorma, regrasDaNorma } = require('./_normas');
-const { conferirLote, conferirPacote } = require('./_questoes');
+const { conferirLote, conferirPacote, loteParaMostrar } = require('./_questoes');
 const { anexoDasLeis } = require('./_artigos');
 
 const LOTES = {
@@ -197,11 +197,12 @@ Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" u
     }
     pacote[tipo] = (pacote[tipo] || []).concat(novos);
     await db.execute({
-      sql: 'INSERT OR REPLACE INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)',
+      // a data da aula continua a de quando ela foi criada
+      sql: 'INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?) ON CONFLICT(topico_id) DO UPDATE SET json = excluded.json',
       args: [alvo, JSON.stringify(pacote), agora()]
     });
 
-    return res.status(200).json({ ok: true, tipo, novos, total: pacote[tipo].length });
+    return res.status(200).json({ ok: true, tipo, novos: tipo === 'flashcards' ? novos : loteParaMostrar(novos, contexto), total: pacote[tipo].length });
   } catch (e) {
     const f = falhaIA(e, 'Não consegui gerar mais agora');
     return res.status(f.status).json(f.corpo);

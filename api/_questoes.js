@@ -19,6 +19,7 @@ const PENSAR_CURTO = { raciocinio: 4096, timeoutMs: 45000, orcamentoMs: 50000 };
 const crypto = require('crypto');
 const { anexoDasLeis, avisoFalsoDeExistencia } = require('./_artigos');
 const { normalizar, textoOficial } = require('./_leis');
+const { revisarAula, errosDaQuestao, marcarQuestoes, paraMostrar } = require('./_escrita');
 
 function chaveDaQuestao(q) {
   return crypto.createHash('sha1').update(String((q && q.enunciado) || '')).digest('hex').slice(0, 20);
@@ -133,8 +134,13 @@ function faltaConferir(p, contexto) {
   return !(p.gabarito_v >= GABARITO_V) && [].concat(p.questoes || [], p.questoes_me || []).some(q => q && falaDeLei(q, contexto));
 }
 // Revisão, simulado e páginas públicas: só o que já passou.
+// "Passou" é a conferência gravada; e o código não pode achar erro no texto da questão (ver _escrita.js).
+const passouNaConferencia = (p, contexto) => q => !!(q && q.enunciado && p.conferido_em && (p.gabarito_v >= GABARITO_V || !falaDeLei(q, contexto)));
+const comoMostrar = (p, contexto) => p ? paraMostrar(p, contexto, passouNaConferencia(p, contexto)) : p;
+// lote novo, que acabou de passar pelas duas checagens
+const loteParaMostrar = (lista, contexto) => marcarQuestoes(lista, { contexto, passou: () => true });
 function soConferidas(p, contexto) {
-  const ok = q => q && q.enunciado && p.conferido_em && (p.gabarito_v >= GABARITO_V || !falaDeLei(q, contexto));
+  const passou = passouNaConferencia(p, contexto), ok = q => passou(q) && !errosDaQuestao(q).length;
   return Object.assign({}, p, { questoes: (p.questoes || []).filter(ok), questoes_me: (p.questoes_me || []).filter(ok) });
 }
 // Assunto conferido antes da segunda checagem: refaz só ela. A questão reprovada sai
@@ -243,6 +249,10 @@ async function conferirPacote(p, { contexto, anexo } = {}) {
     .filter(a => a && a.trecho && resumo.includes(String(a.trecho).trim()))
     .filter(a => !avisoFalsoDeExistencia(a.motivo, leis.existem))
     .slice(0, 5);
+  // o que o código prova sozinho entra na mesma fila de conserto, e macete que contradiz a regra sai
+  const doCodigo = revisarAula(p);
+  for (const e of doCodigo) if (e.campo === 'aula' && p.alertas_aula.length < 8 && resumo.includes(e.trecho) && !p.alertas_aula.some(a => a.trecho.includes(e.trecho) || e.trecho.includes(a.trecho))) p.alertas_aula.push({ trecho: e.trecho, motivo: e.motivo });
+  if (p.acronimo && doCodigo.some(e => e.campo === 'macete')) { retiradas.afirmacoes.push('macete'); p.acronimo = null; }
   p.conferido_em = new Date().toISOString();
   p.conferencia = Object.assign(retiradas, { leis: leis.existem.map(e => `${e.lei}, art. ${e.numero}`) });
   return corrigirAula(p, { contexto, anexo });
@@ -344,4 +354,4 @@ async function reconferirFila(db, quantos) {
   return saida;
 }
 
-module.exports = { reconferirFila, conferirLote, reprovadasPelaLei, faltaConferir, soConferidas, reconferirGabaritos, falaDeLei, GABARITO_V, chaveDaQuestao, conferirQuestoes, conferirPacote, corrigirAula, denunciadas, semDenunciadas };
+module.exports = { comoMostrar, loteParaMostrar, reconferirFila, conferirLote, reprovadasPelaLei, faltaConferir, soConferidas, reconferirGabaritos, falaDeLei, GABARITO_V, chaveDaQuestao, conferirQuestoes, conferirPacote, corrigirAula, denunciadas, semDenunciadas };

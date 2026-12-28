@@ -390,6 +390,10 @@ module.exports = async (req, res) => {
       total: Number((incOk.rows[0] || {}).tudo) || 0
     };
 
+    // verbos concluídos de cada aula: a tela mostra o que foi feito, e não 8 de 8 porque a aula acabou
+    const nomeDaAula = r => r.topico + (Number(r.partes) > 1 ? ' (parte ' + r.parte + ')' : '') + ' — ' + r.disciplina, verbosDe = {};
+    for (const p of (await db.execute({ sql: "SELECT assunto, verbo FROM progresso WHERE aluno_id = ? AND status = 'concluido'", args: [aluno.id] })).rows) (verbosDe[p.assunto] = verbosDe[p.assunto] || []).push(p.verbo);
+
     const assuntoHoje = hoje.topico + (Number(hoje.partes) > 1 ? ' (parte ' + hoje.parte + ')' : '') + ' — ' + hoje.disciplina;
     const prog = await db.execute({
       sql: 'SELECT verbo, status FROM progresso WHERE aluno_id = ? AND assunto = ?',
@@ -436,7 +440,7 @@ module.exports = async (req, res) => {
       prioridade_pronta: prioridadePronta,
       verbos_hoje: prog.rows.map(r => ({ verbo: r.verbo, status: r.status })),
       // fora_da_prova: não cabe até a véspera. A tela mostra sem data, para não parecer aula marcada depois da prova
-      itens: todos.map(r => ({ fora_da_prova: foraDoPrazo(r), cron_id: r.cron_id, topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, ordem: r.ordem, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null, incidencia: r.incidencia == null ? null : Number(r.incidencia) })),
+      itens: todos.map(r => ({ verbos: verbosDe[nomeDaAula(r)] || [], fora_da_prova: foraDoPrazo(r), cron_id: r.cron_id, topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, ordem: r.ordem, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null, incidencia: r.incidencia == null ? null : Number(r.incidencia) })),
       hoje: { fora_da_prova: foraDoPrazo(hoje), cron_id: hoje.cron_id, topico_id: hoje.topico_id, topico: hoje.topico, disciplina: hoje.disciplina, data: hoje.data, parte: hoje.parte || 1, partes: hoje.partes || 1, horas: hoje.horas || null, atrasado: hoje.data < hojeISO() },
       dia_de_hoje: todos.filter(r => r.data === hoje.data).map(r => ({ cron_id: r.cron_id, topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null, status: r.status })),
       proximos: proximos.map(r => ({ topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null })),

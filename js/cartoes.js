@@ -276,7 +276,7 @@
     var fmt = (window.Q_FMT === 'me' && (C.questoes_me || []).length) ? 'me' : 'ce';
     var lista = fmt === 'me' ? (C.questoes_me || []) : (C.questoes || []);
     if (!lista.length && !conferindo) return null;
-    QZ = { fmt: fmt, lista: lista, conferida: !!C.conferido_em, i: 0, certas: 0, feitas: 0 };
+    QZ = { fmt: fmt, lista: lista, i: 0, certas: 0, feitas: 0 };
     return {
       classe: 'pc-c-quiz',
       html: '<span class="pc-tag" style="--tg:var(--d5)">✍️ Treinar · questões no estilo da banca</span>' +
@@ -298,8 +298,8 @@
     var alts = QZ.fmt === 'me'
       ? (q.alternativas || []).map(function (a, k) { return '<button class="pc-alt" data-pc-resp="' + k + '">' + String.fromCharCode(65 + k) + ') ' + e(a) + '</button>'; }).join('')
       : '<button class="pc-alt" data-pc-resp="1">Certo</button><button class="pc-alt" data-pc-resp="0">Errado</button>';
-    box.innerHTML = '<p class="pc-sub">Questão ' + (QZ.i + 1) + ' de ' + QZ.lista.length + ' · ' + (QZ.fmt === 'me' ? 'múltipla escolha' : 'certo ou errado') + (QZ.conferida && window.SELO_Q ? SELO_Q : '') + '</p>' +
-      '<h3 class="pc-enun">' + e(q.enunciado) + '</h3><div class="pc-alts' + (QZ.fmt === 'ce' ? ' ce' : '') + '">' + alts + '</div><div id="pcFb"></div>';
+    box.innerHTML = '<p class="pc-sub">Questão ' + (QZ.i + 1) + ' de ' + QZ.lista.length + ' · ' + (QZ.fmt === 'me' ? 'múltipla escolha' : 'certo ou errado') + (g('seloDaQuestao') ? seloDaQuestao(q) : '') + '</p>' +
+      '<h3 class="pc-enun">' + e(q.enunciado) + '</h3><div class="pc-alts' + (QZ.fmt === 'ce' ? ' ce' : '') + '">' + alts + '</div>' + (g('fonteDaQuestao') ? fonteDaQuestao(q) : '') + '<div id="pcFb"></div>';
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-pc-resp]');
@@ -314,7 +314,7 @@
       });
       if (!ok) b.classList.add('no');
       QZ.feitas++; if (ok) QZ.certas++;
-      $('pcFb').innerHTML = '<div class="pc-fb ' + (ok ? 'ok' : 'no') + '"><b>' + (ok ? 'Você acertou!' : certa) + '</b> ' + mdx(q.comentario || '') +
+      $('pcFb').innerHTML = '<div class="pc-fb ' + (ok ? 'ok' : 'no') + '"><b>' + (ok ? 'Você acertou!' : certa) + '</b> ' + mdx(q.comentario || '') + (g('fonteDaQuestao') ? fonteDaQuestao(q, true) : '') +
         (ok ? '' : '<small>↳ foi para o seu caderno de erros e volta na revisão</small>') + '</div>' +
         '<button class="pc-btn p" data-pc-qprox="1">' + (QZ.i + 1 < QZ.lista.length ? 'Próxima questão' : 'Ver resultado') + '</button>';
       try { if (g('registrarResposta')) registrarResposta(QZ.fmt, QZ.i, q, ok); } catch (x) {}
@@ -327,8 +327,14 @@
     if (ev.target.closest('[data-pc-qprox]') && QZ) { QZ.i++; pintarQuiz(); var c = ev.target.closest('.pc-card'); if (c) c.scrollTop = 0; }
   });
 
+  // parágrafo com trecho apontado pela checagem leva o aviso logo abaixo, também nesta janela
+  function comAviso(p, campo) {
+    var t = sem(p), l = ((window.CONT && CONT.revisar) || []).filter(function (x) { return x.campo === campo && t.indexOf(x.trecho) >= 0; });
+    return '<p' + (l.length ? ' class="rev-tr" data-rev="' + e(l.map(function (x) { return x.motivo; }).join('; ')) + '"' : '') + '>' + mdx(p) + '</p>';
+  }
   function macete(a) {
     a = a || {};
+    var rev = ((window.CONT && CONT.revisar) || []).filter(function (x) { return x.campo === 'macete'; });
     var itens = (a.itens || []).map(function (x) { return String(x || '').trim(); }).filter(Boolean);
     if (!a.sigla && !itens.length) return null;
     return {
@@ -336,7 +342,8 @@
       ouvir: 'Macete. ' + (a.sigla ? String(a.sigla).split('').join(', ') + '. ' : '') + itens.join('. '),
       html: '<span class="pc-tag" style="--tg:var(--d6)">💡 Macete</span>' +
         (a.sigla ? '<div class="pc-sigla">' + e(a.sigla) + '</div>' : '') +
-        '<ul class="pc-lista">' + itens.map(function (t) { return '<li>' + mdx(t) + '</li>'; }).join('') + '</ul>'
+        '<ul class="pc-lista">' + itens.map(function (t) { return '<li>' + mdx(t) + '</li>'; }).join('') + '</ul>' +
+        rev.map(function (x) { return '<p class="pc-sub">⚠ A conferir: “' + e(x.trecho) + '”, ' + e(x.motivo) + '.</p>'; }).join('')
     };
   }
 
@@ -366,14 +373,14 @@
       if (paras.length) cards.push({
         classe: 'pc-c-teoria', ouvir: topico + '. ' + sem(paras.join(' ')),
         html: '<span class="pc-tag" style="--tg:var(--accent)">📘 Ler · teoria</span><h3>' + e(topico) + '<small>' + e(parte) + '</small></h3>' +
-          '<div class="pc-texto">' + paras.map(function (p) { return '<p>' + mdx(p) + '</p>'; }).join('') + '</div>' +
+          '<div class="pc-texto">' + paras.map(function (p) { return comAviso(p, 'aula'); }).join('') + '</div>' +
           '<div class="pc-acoes"><button class="pc-btn" data-pc-acao="leitor">Abrir no Leitor (lei seca e palavras-chave)</button></div>'
       });
       var simp = String(C.explicacao_simples || '').trim();
       if (simp) cards.push({
         classe: 'pc-c-simples', ouvir: 'Explicando como se você tivesse doze anos. ' + sem(simp),
         html: '<span class="pc-tag" style="--tg:var(--warm)">🧒 Entender antes de decorar</span><h3>Como se você tivesse 12 anos</h3>' +
-          '<div class="pc-texto">' + simp.split(/\n+/).filter(function (x) { return x.trim(); }).map(function (p) { return '<p>' + mdx(p) + '</p>'; }).join('') + '</div>'
+          '<div class="pc-texto">' + simp.split(/\n+/).filter(function (x) { return x.trim(); }).map(function (p) { return comAviso(p, 'simples'); }).join('') + '</div>'
       });
       var m = macete(C.acronimo); if (m) cards.push(m);
       var cenas = (C.cenas || []).filter(function (c) { return c && c.rotulos && c.rotulos.length; });

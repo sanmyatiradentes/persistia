@@ -152,6 +152,8 @@ module.exports = async (req, res) => {
     Object.values(planoPorId).forEach(p => { p.dias = p.datas.size; });
     // o mesmo edital cadastrado duas vezes: a cópia aparece marcada e não entra na soma
     const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null);
+    // o mesmo concurso com outra data também sai da frente: um plano só na tela
+    const doConcurso = await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true });
     const outrasDatas = eds.rows.length > 1 ? await datasEmConflito(db, aluno.id) : {};
 
     const lista = eds.rows.map(e => {
@@ -160,7 +162,7 @@ module.exports = async (req, res) => {
       return {
         id: e.id, titulo: e.titulo, banca: e.banca || null, cargo: e.cargo || null,
         data_prova: dataValida(e.data_prova), dias_para_prova: diasAte(e.data_prova),
-        repetido: !!copias[e.id], outras_datas: outrasDatas[e.id] || [],
+        repetido: !!copias[e.id], copia_de: doConcurso[e.id] || null, outras_datas: outrasDatas[e.id] || [],
         criado_em: e.criado_em,
         ativo: !!(ativo && ativo.id === e.id),
         n_disciplinas: c.discs, n_topicos: c.tops,

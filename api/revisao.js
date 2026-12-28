@@ -8,6 +8,8 @@ const { getDb, ensureSchema, alunoDoToken, cors, editalAtivo } = require('./_lib
 const R = require('./_revisao');
 const { numerosDoAluno, chavePacote } = require('./_numeros');
 const { chaveDaQuestao, soConferidas } = require('./_questoes');
+const { fontesDaQuestao } = require('./_escrita');
+const fontes = (q, x) => fontesDaQuestao(q, x.disciplina + '\n' + x.topico);
 
 function embaralhar(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -85,7 +87,7 @@ module.exports = async (req, res) => {
         numeros: n.numeros,
         erros: n.caderno.map(x => ({
           id: x.id, questao: x.questao, topico: x.topico, disciplina: x.disciplina,
-          parte: x.parte, partes: x.partes, vezes_errada: x.vezes_errada, conferida: selo.has(chaveDaQuestao(x.questao)),
+          parte: x.parte, partes: x.partes, vezes_errada: x.vezes_errada, fontes: fontes(x.questao, x), conferida: selo.has(chaveDaQuestao(x.questao)),
           dominado: !!x.dominado, acertos_seguidos: x.acertos_seguidos, devido: !x.dominado && x.proxima <= hoje
         }))
       });
@@ -105,13 +107,13 @@ module.exports = async (req, res) => {
         questoes.push({
           origem: 'revisao', conferida: true, topico_id: v.topico_id, parte: v.parte, partes: v.partes, topico: v.topico, disciplina: v.disciplina,
           tipo: Array.isArray(q.alternativas) ? 'me' : 'ce', enunciado: q.enunciado, alternativas: q.alternativas,
-          correta: q.correta, gabarito: q.gabarito, comentario: q.comentario
+          correta: q.correta, gabarito: q.gabarito, comentario: q.comentario, fontes: fontes(q, v)
         });
       }
     }
     const selo = await comSelo(db, n.errosHoje);
     for (const e of n.errosHoje) {
-      questoes.push(Object.assign({}, e.questao, { origem: 'erro', erro_id: e.id, conferida: selo.has(chaveDaQuestao(e.questao)), topico_id: e.topico_id, parte: e.parte,
+      questoes.push(Object.assign({}, e.questao, { origem: 'erro', erro_id: e.id, fontes: fontes(e.questao, e), conferida: selo.has(chaveDaQuestao(e.questao)), topico_id: e.topico_id, parte: e.parte,
         partes: e.partes, topico: e.topico, disciplina: e.disciplina }));
     }
 

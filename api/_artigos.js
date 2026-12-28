@@ -151,4 +151,4 @@ function avisoFalsoDeExistencia(motivo, existem) {
   return false;
 }
 
-module.exports = { anexoDasLeis, recortarArtigo, artigosCitados, avisoFalsoDeExistencia, numeroNormalizado };
+module.exports = { nomeDaLei, anexoDasLeis, recortarArtigo, artigosCitados, avisoFalsoDeExistencia, numeroNormalizado };

@@ -5,7 +5,7 @@
 //   quem apaga é a pessoa, em Meus editais.
 const crypto = require('crypto');
 
-const { norma } = require('./_semelhanca');
+const { norma, chaveDoAssunto } = require('./_semelhanca');
 
 function semelhanca(a, b) {
   if (!a.size || !b.size) return 0;
@@ -93,7 +93,7 @@ async function repetidos(db, alunoId, ativoId, { outraData = false } = {}) {
 }
 
 /**
- * Assunto que o edital traz duas vezes na mesma disciplina (nome igual): os ids que não se
+ * Assunto que o edital traz duas vezes (o mesmo nome, sem contar a numeração): os ids que não se
  * mostram nem se contam. Fica o que já tem estudo; senão, o primeiro. Nada é apagado.
  */
 async function assuntosRepetidos(db, alunoId) {
@@ -106,7 +106,7 @@ async function assuntosRepetidos(db, alunoId) {
   const vale = new Map(), fora = new Set();
   for (const t of r.rows) {
     const n = norma(t.nome); if (!n) continue;
-    const k = t.edital_id + '|' + norma(t.disciplina) + '|' + n, ja = vale.get(k);
+    const k = t.edital_id + '|' + chaveDoAssunto(t.disciplina, t.nome), ja = vale.get(k);
     if (!ja) vale.set(k, t);
     else if (Number(t.feitas) > Number(ja.feitas)) { fora.add(ja.id); vale.set(k, t); }
     else fora.add(t.id);

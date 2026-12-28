@@ -7,7 +7,12 @@ const norma = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, 
 const igualar = s => String(s || '').toLowerCase().replace(/\*\*|\*|`|["“”«»]/g, '').replace(/\s+/g, ' ').trim().replace(/[ .,;:!?…]+$/, '');
 const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '');
 // o assunto pelo nome: o mesmo tópico em dois editais, ou repetido no edital, tem ids diferentes
-const chaveDoAssunto = (disciplina, topico) => topico ? norma(disciplina) + '|' + norma(semParte(topico)) : '';
+// "2.3 Redação oficial" em "Língua Portuguesa" e "Redação oficial" em "Redação Oficial" são o mesmo assunto:
+// tira a numeração do edital e trata as disciplinas de português como uma só. As outras ficam separadas
+// ("Responsabilidade civil" em Civil e em Administrativo são aulas diferentes).
+const semNumero = s => String(s || '').replace(/^\s*\d{1,2}(?:\.\d{1,2})*\s*[.)–—:-]?\s+(?=\S)/, '');
+const familia = d => { const n = norma(d); return /portugu|^redacao|gramatica|comunicacao (oficial|escrita)/.test(n) && !/ingles|espanhol/.test(n) ? 'portugues' : n; };
+const chaveDoAssunto = (disciplina, topico) => topico ? familia(disciplina) + '|' + norma(semNumero(semParte(topico))) : '';
 
 const VAZIAS = new Set(('a o as os um uma uns umas de do da dos das em no na nos nas por pelo pela pelos pelas para com e ou que se ao aos ate sobre entre ' +
   'qual quais e sao ser foi seja como isso esse essa este esta seu sua seus suas ha segundo conforme acordo ' +
@@ -130,4 +135,15 @@ function soIneditos(novos, existentes, tipo) {
   return novos.filter(x => ficam.has(x));
 }
 
-module.exports = { norma, igualar, chaveDoAssunto, gruposDeCartoes, gruposDeQuestoes, primeiros, semRepetidosNaAula, soIneditos };
+/** Quase iguais que não se juntam por certeza: a segunda leva parecida = número da primeira na lista.
+ *  É só um aviso, então basta a maior parte das palavras em comum, ainda que uma delas mude o gabarito. */
+function marcarParecidas(qs) {
+  const l = qs.map(q => questao(q)), parte = (a, b) => comuns(a, b) / (Math.min(a.size, b.size) || 1);
+  return qs.map((q, i) => {
+    const y = l[i], j = l.findIndex((x, k) => k < i && x.me === y.me && Math.min(x.p.termos.size, y.p.termos.size) >= 3 &&
+      parte(x.p.termos, y.p.termos) >= 0.75 && (!x.me || parte(x.r.termos, y.r.termos) >= 0.5));   // "Assinale a correta": decide a resposta
+    return j < 0 ? q : Object.assign({}, q, { parecida: j + 1 });
+  });
+}
+
+module.exports = { marcarParecidas, norma, igualar, chaveDoAssunto, gruposDeCartoes, gruposDeQuestoes, primeiros, semRepetidosNaAula, soIneditos };
