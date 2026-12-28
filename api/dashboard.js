@@ -12,6 +12,7 @@ const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, hojeLocal, 
 const { numerosDoAluno, seguidos } = require('./_numeros');
 const { semRepetidas } = require('./_plano');
 const { repetidos, assuntosRepetidos } = require('./_repetidos');
+const { norma } = require('./_semelhanca');
 
 const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '').trim().toLowerCase();
 
@@ -151,10 +152,12 @@ module.exports = async (req, res) => {
     const acertoDisc = {}, acertoTema = {};
     const somar = (disciplina, topico, certa) => {
       if (!disciplina) return;
-      const a = acertoDisc[disciplina] = acertoDisc[disciplina] || { nome: disciplina, total: 0, certas: 0 };
+      // "Direito Penal" e "DIREITO PENAL" são uma linha só
+      const kd = norma(disciplina), kt = norma(topico);
+      const a = acertoDisc[kd] = acertoDisc[kd] || { nome: disciplina, total: 0, certas: 0 };
       a.total++; if (certa) a.certas++;
       if (topico) {
-        const t = acertoTema[topico] = acertoTema[topico] || { topico, disciplina, total: 0, certas: 0 };
+        const t = acertoTema[kt] = acertoTema[kt] || { topico, disciplina, total: 0, certas: 0 };
         t.total++; if (certa) t.certas++;
       }
     };

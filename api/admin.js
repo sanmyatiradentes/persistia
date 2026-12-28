@@ -11,6 +11,8 @@
 const { getDb, ensureSchema, agora, emDias, alunoDoToken, cors, ehAdmin, hashSenha, PRECO, TRIAL_DIAS, fimTesteLimite, confirmarPendentes, editalAtivo } = require('./_lib');
 const { semRepetidas } = require('./_plano');
 const { assuntosRepetidos } = require('./_repetidos');
+const { semRepetidosNaAula } = require('./_semelhanca');
+const { funil, umaPorAssunto, umaPorQuestao } = require('./_painel');
 const { enviarEmail, remetente, remetenteProprio } = require('./_email');
 const crypto = require('crypto');
 const { conferirMercadoPago } = require('./_mp');
@@ -20,6 +22,9 @@ function siteUrl(req) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'persisteia.com.br';
   return 'https://' + host;
 }
+
+// um item do Painel pode juntar cópias da mesma aula
+const chavesDe = b => (Array.isArray(b.chaves) && b.chaves.length ? b.chaves.slice(0, 100) : [b.chave]).map(x => String(x || '')).filter(Boolean);
 
 module.exports = async (req, res) => {
   cors(res);
@@ -32,15 +37,18 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === 'POST' && (req.body || {}).acao === 'restaurar_questao') {
-      await db.execute({ sql: 'UPDATE questoes_denunciadas SET restaurada = 1 WHERE chave = ?', args: [String(req.body.chave || '')] });
+      // a mesma questão denunciada em cópias da aula é um item só no Painel: volta em todas
+      for (const ch of chavesDe(req.body)) await db.execute({ sql: 'UPDATE questoes_denunciadas SET restaurada = 1 WHERE chave = ?', args: [ch] });
       return res.status(200).json({ ok: true });
     }
     // aula com frase apontada: apaga o conteúdo guardado; a próxima abertura escreve de novo
     if (req.method === 'POST' && (req.body || {}).acao === 'refazer_aula') {
-      const ch = String(req.body.chave || '');
-      if (!ch) return res.status(400).json({ erro: 'chave é obrigatória' });
-      await db.execute({ sql: 'DELETE FROM conteudos WHERE topico_id = ? OR topico_id LIKE ?', args: [ch, ch + '::%'] });
-      try { await db.execute({ sql: 'DELETE FROM audios WHERE topico_id = ?', args: [ch] }); } catch (_) {}
+      const chaves = chavesDe(req.body);
+      if (!chaves.length) return res.status(400).json({ erro: 'chave é obrigatória' });
+      for (const ch of chaves) {
+        await db.execute({ sql: 'DELETE FROM conteudos WHERE topico_id = ? OR topico_id LIKE ?', args: [ch, ch + '::%'] });
+        try { await db.execute({ sql: 'DELETE FROM audios WHERE topico_id = ?', args: [ch] }); } catch (_) {}
+      }
       return res.status(200).json({ ok: true });
     }
     // conserta agora as aulas com aviso, sem esperar o aluno abrir (6 por vez: limite de 60 s)
@@ -94,8 +102,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true });
     }
     if (req.method === 'POST' && (req.body || {}).acao === 'manter_aula') {
-      const ch = String(req.body.chave || '');
-      await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.alertas_aula', json('[]')) WHERE topico_id = ?", args: [ch] });
+      for (const ch of chavesDe(req.body)) await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.alertas_aula', json('[]')) WHERE topico_id = ?", args: [ch] });
       return res.status(200).json({ ok: true });
     }
     if (req.method === 'POST') {
@@ -365,13 +372,13 @@ module.exports = async (req, res) => {
             try { Object.assign(pacote, JSON.parse(linha.json)); } catch (_) {}
             criado = criado || linha.criado_em;
           }
-          if (pacote.resumo) return res.status(200).json({ pacote, criado_em: criado, em_blocos: true });
+          if (pacote.resumo) return res.status(200).json({ pacote: semRepetidosNaAula(pacote), criado_em: criado, em_blocos: true });
         }
         return res.status(404).json({ erro: 'Este assunto ainda não foi gerado — o material nasce quando o aluno abre o dia.' });
       }
       let pacote = null;
       try { pacote = JSON.parse(r.rows[0].json); } catch (_) {}
-      return res.status(200).json({ pacote, criado_em: r.rows[0].criado_em });
+      return res.status(200).json({ pacote: semRepetidosNaAula(pacote), criado_em: r.rows[0].criado_em });
     }
 
     // Abrir o Painel já acerta as contas com o Mercado Pago: o que foi pago e
@@ -456,37 +463,9 @@ module.exports = async (req, res) => {
     /* ---------- funil: em qual degrau as pessoas param ----------
        Com poucas adesões, a pergunta que importa não é "quantos entraram" e sim
        "onde eles param". Cada degrau abaixo é um passo que o aluno precisa dar
-       para chegar à assinatura; a queda entre dois degraus é o vazamento. */
+       para chegar à assinatura; a queda entre dois degraus é o vazamento. A conta está em _painel.js. */
     const dias = n => Date.now() - n * 86400000;
     const novos30 = lista.filter(a => new Date(a.criado_em) >= dias(30));
-    function degraus(base) {
-      const n = base.length || 0;
-      const comEdital = base.filter(a => a.edital).length;
-      const comPlano = base.filter(a => a.sessoes > 0).length;
-      const estudou = base.filter(a => a.concluidas > 0).length;
-      const voltou = base.filter(a => a.concluidas >= 3).length;
-      const dia2 = base.filter(a => a.dias_ativos >= 2).length;
-      const revisou = base.filter(a => a.revisoes > 0).length;
-      const assinou = base.filter(a => a.situacao === 'assinante').length;
-      const usou = base.filter(a => a.eventos > 0).length;
-      const viuPreco = base.filter(a => a.viu_preco > 0).length;
-      const clicou = base.filter(a => a.clicou_pagar > 0).length;
-      const pct = x => n ? Math.round((x / n) * 100) : 0;
-      return {
-        cadastraram: n,
-        enviaram_edital: comEdital, pct_edital: pct(comEdital),
-        montaram_plano: comPlano, pct_plano: pct(comPlano),
-        estudaram_1: estudou, pct_estudou: pct(estudou),
-        usaram: usou, pct_usou: pct(usou),
-        viram_preco: viuPreco, pct_viu_preco: pct(viuPreco),
-        clicaram_pagar: clicou, pct_clicou: pct(clicou),
-        voltaram_dia2: dia2, pct_dia2: pct(dia2),
-        fizeram_revisao: revisou, pct_revisao: pct(revisou),
-        estudaram_3: voltou, pct_voltou: pct(voltou),
-        assinaram: assinou, pct_assinou: pct(assinou)
-      };
-    }
-
     // de onde vêm e até onde chegam (contas antigas não têm origem registrada)
     function porOrigem(base) {
       const mapa = {};
@@ -512,17 +491,17 @@ module.exports = async (req, res) => {
       denuncias = (await db.execute(`SELECT q.chave, q.enunciado, q.motivo, q.vezes, q.criado_em, t.nome AS topico
         FROM questoes_denunciadas q LEFT JOIN topicos t ON t.id = q.topico_id
         WHERE q.restaurada = 0 ORDER BY q.criado_em DESC LIMIT 50`)).rows;
-      alertas = (await db.execute(`SELECT topico_id, json_extract(json, '$.topico') AS topico, json_extract(json, '$.alertas_aula') AS alertas
+      alertas = (await db.execute(`SELECT topico_id, json_extract(json, '$.topico') AS topico, json_extract(json, '$.disciplina') AS disciplina, json_extract(json, '$.alertas_aula') AS alertas
         FROM conteudos WHERE json_array_length(json, '$.alertas_aula') > 0 ORDER BY criado_em DESC LIMIT 30`)).rows
-        .map(r => ({ chave: r.topico_id, topico: r.topico, alertas: JSON.parse(r.alertas || '[]') }));
+        .map(r => ({ chave: r.topico_id, topico: r.topico, disciplina: r.disciplina, alertas: JSON.parse(r.alertas || '[]') }));
     } catch (_) {}
     // aulas consertadas sozinhas (ver corrigirAula em _questoes.js): antes/depois para conferir
     let correcoes = [];
     try {
-      correcoes = (await db.execute(`SELECT topico_id, json_extract(json, '$.topico') AS topico, json_extract(json, '$.correcoes_aula') AS c,
+      correcoes = (await db.execute(`SELECT topico_id, json_extract(json, '$.topico') AS topico, json_extract(json, '$.disciplina') AS disciplina, json_extract(json, '$.correcoes_aula') AS c,
           json_extract(json, '$.corrigido_em') AS em
         FROM conteudos WHERE json_array_length(json, '$.correcoes_aula') > 0 ORDER BY json_extract(json, '$.corrigido_em') DESC LIMIT 30`)).rows
-        .map(r => ({ chave: r.topico_id, topico: r.topico, em: r.em, correcoes: JSON.parse(r.c || '[]') }));
+        .map(r => ({ chave: r.topico_id, topico: r.topico, disciplina: r.disciplina, em: r.em, correcoes: JSON.parse(r.c || '[]') }));
     } catch (_) {}
 
     const pagos = await db.execute(`
@@ -535,7 +514,7 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       pagamentos: pagos.rows,
-      denuncias, alertas, correcoes,
+      denuncias: umaPorQuestao(denuncias), alertas: umaPorAssunto(alertas, 'alertas'), correcoes: umaPorAssunto(correcoes, 'correcoes'),
       conferencia,
       confirmacoes,
       metricas: {
@@ -555,7 +534,7 @@ module.exports = async (req, res) => {
         sairam_esperando,
         medidos_espera: esperas.length
       },
-      funil: { sempre: degraus(lista), ultimos_30: degraus(novos30) },
+      funil: { sempre: funil(lista), ultimos_30: funil(novos30) },
       origens: { sempre: porOrigem(lista), ultimos_30: porOrigem(novos30) },
       alunos: lista
     });

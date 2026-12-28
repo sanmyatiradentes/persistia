@@ -6,8 +6,11 @@
 // qualquer aparelho: eles são desenhados na hora a partir do conteúdo.
 // As gravações de voz ficam no aparelho onde foram feitas; aqui vem só a ficha
 // (assunto, data, duração, fluência), para o aluno saber o que gravou e onde.
-const { getDb, ensureSchema, alunoDoToken, cors, acessoDoAluno } = require('./_lib');
+const { getDb, ensureSchema, alunoDoToken, cors, acessoDoAluno, editalAtivo } = require('./_lib');
 const { topicosSuspensos } = require('./_normas');
+const { semRepetidas } = require('./_plano');
+const { repetidos, assuntosRepetidos } = require('./_repetidos');
+const { semRepetidosNaAula, chaveDoAssunto, primeiros } = require('./_semelhanca');
 
 module.exports = async (req, res) => {
   cors(res);
@@ -23,7 +26,7 @@ module.exports = async (req, res) => {
   try {
     const linhas = await db.execute({
       sql: `SELECT c.id AS cron_id, c.data, c.status, c.parte, c.partes, c.horas,
-                   t.id AS topico_id, t.nome AS topico, d.nome AS disciplina, d.ordem AS d_ordem
+                   t.id AS topico_id, t.nome AS topico, d.nome AS disciplina, d.ordem AS d_ordem, d.edital_id
             FROM cronograma c
             JOIN topicos t ON t.id = c.topico_id
             JOIN disciplinas d ON d.id = t.disciplina_id
@@ -34,14 +37,18 @@ module.exports = async (req, res) => {
     // quais desses já têm pacote gerado (e áudio de estúdio pronto)
     const assuntos = [];
     const suspensos = await topicosSuspensos(db, aluno.id);
-    for (const r of linhas.rows) {
+    // o mesmo concurso cadastrado de novo repetia cada assunto aqui: vale o edital em estudo
+    const ativo = await editalAtivo(db, aluno.id);
+    const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true });
+    const sessoes = semRepetidas(linhas.rows, await assuntosRepetidos(db, aluno.id));
+    for (const r of sessoes) {
       if (suspensos.has(r.topico_id)) continue;
       const chave = Number(r.partes) > 1 ? r.topico_id + ':' + r.parte + '/' + r.partes : r.topico_id;
       const c = await db.execute({ sql: 'SELECT json, criado_em FROM conteudos WHERE topico_id = ?', args: [chave] });
       if (!c.rows.length) continue;
 
       let p = {};
-      try { p = JSON.parse(c.rows[0].json); } catch (_) {}
+      try { p = semRepetidosNaAula(JSON.parse(c.rows[0].json)); } catch (_) {}
 
       let audios = [];
       try {
@@ -51,6 +58,8 @@ module.exports = async (req, res) => {
 
       assuntos.push({
         cron_id: r.cron_id,
+        concurso: copias[r.edital_id] || r.edital_id,
+        copia: !!copias[r.edital_id],
         topico_id: r.topico_id,
         topico: r.topico,
         disciplina: r.disciplina,
@@ -68,6 +77,11 @@ module.exports = async (req, res) => {
         audios
       });
     }
+
+    // entre as cópias, a do edital em estudo vem antes; o que só a cópia tem continua à vista
+    const ordem = assuntos.slice().sort((a, b) => a.copia - b.copia);
+    const ficam = new Set(primeiros(ordem, ordem.map(a => [a.concurso, chaveDoAssunto(a.disciplina, a.topico), a.parte, a.partes].join('|'))));
+    const unicos = assuntos.filter(a => ficam.has(a)).map(({ concurso, copia, ...a }) => a);
 
     // gravações de voz: a ficha fica no servidor, o áudio no aparelho
     const ev = await db.execute({
@@ -88,11 +102,11 @@ module.exports = async (req, res) => {
     });
 
     return res.status(200).json({
-      assuntos,
+      assuntos: unicos,
       gravacoes,
       resumo: {
-        assuntos: assuntos.length,
-        com_audio: assuntos.filter(a => a.audios.length).length,
+        assuntos: unicos.length,
+        com_audio: unicos.filter(a => a.audios.length).length,
         gravacoes: gravacoes.length
       }
     });

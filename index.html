@@ -3736,6 +3736,7 @@
       </div>
       <input id="bkBusca" type="search" placeholder="Buscar" oninput="bkRender()" style="flex:1; min-width:0; padding:8px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); color:var(--ink); font:inherit; font-size:.8rem">
     </div>
+    <p class="muted" id="bkNota" style="font-size:.74rem; line-height:1.5; margin:0; padding:0 16px 8px"></p>
     <div class="bk-body" id="bkBody"></div>
     <div class="bk-bar">
       <button class="btn small" style="flex:1" onclick="bkRevisarUm()">Revisar um a um</button>
@@ -3864,8 +3865,8 @@
     <div class="card" id="admFunilCard" style="margin:0 0 16px; display:none">
       <h2 style="font-size:.98rem">Onde as pessoas param</h2>
       <p class="muted" style="font-size:.74rem; margin-bottom:10px">
-        Cada degrau é um passo até a assinatura. A maior queda entre dois degraus é onde está o vazamento —
-        é lá que a verba de anúncio se perde.
+        Cada etapa conta só quem passou por todas as anteriores. A maior queda entre duas etapas é onde está o
+        vazamento: é lá que a verba de anúncio se perde.
       </p>
       <div class="optchips" style="margin-bottom:10px">
         <button class="optchip sel" data-p="ultimos_30" onclick="admFunilPeriodo(this)">Últimos 30 dias</button>
@@ -5988,10 +5989,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       admQualidadeRender(d);
       admMotorCarregar();
       var m = d.metricas;
+      var semDono = ((d.conferencia || {}).sem_aluno || []).reduce(function(n, x){ return n + (Number(x.valor) || 0); }, 0);
       $('admMetricas').innerHTML =
         '<div><b class="num">' + m.alunos + '</b><span>alunos</span></div>' +
         '<div><b class="num">' + m.assinantes + '</b><span>pagantes</span></div>' +
-        '<div><b class="num">R$ ' + Number(m.recebido_total || 0).toFixed(2).replace('.', ',') + '</b><span>recebido</span></div>' +
+        '<div><b class="num">R$ ' + Number(m.recebido_total || 0).toFixed(2).replace('.', ',') + '</b><span>recebido' + (semDono ? ' (fora R$ ' + semDono.toFixed(2).replace('.', ',') + ' sem aluno ligado)' : '') + '</span></div>' +
         '<div><b class="num">' + m.em_teste + '</b><span>em teste</span></div>' +
         '<div><b class="num">' + m.ativos_7d + '</b><span>ativos em 7 dias</span></div>' +
         '<div><b class="num">' + m.expirados + '</b><span>teste expirado</span></div>' +
@@ -6072,18 +6074,22 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function admQualidadeRender(d){
     ADM_QUAL = d;
     var den = d.denuncias || [], al = d.alertas || [], cor = d.correcoes || [];
+    // as questões do mesmo assunto ficam juntas, com o nome dele uma vez só
+    var porTema = {}, temas = [];
+    den.forEach(function(q){ var k = norm(q.topico || ''); if(!porTema['_' + k]){ porTema['_' + k] = []; temas.push('_' + k); } porTema['_' + k].push(q); });
+    den = temas.reduce(function(l, k){ return l.concat(porTema[k]); }, []);
     $('admQualCard').style.display = (den.length || al.length || cor.length) ? 'block' : 'none';
     var html = (al.length ? '<button class="btn small" id="admConsertar" style="margin:4px 0 8px" onclick="admConsertarAulas(0, 0)">Corrigir agora (' + al.length + (al.length === 1 ? ' aula' : ' aulas') + ' com aviso)</button>' : '') + den.map(function(q, i){
       return '<div style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><b>Questão denunciada</b>' + (q.vezes > 1 ? ' (' + q.vezes + ' vezes)' : '') +
-        (q.topico ? ' · ' + esc(q.topico) : '') + '<br>' + esc(String(q.enunciado).slice(0, 260)) +
+        (q.topico && (!i || norm(den[i - 1].topico || '') !== norm(q.topico)) ? ' · ' + esc(q.topico) : '') + '<br>' + esc(String(q.enunciado).slice(0, 260)) +
         (q.motivo ? '<br><i class="muted">Motivo: ' + esc(q.motivo) + '</i>' : '') +
-        '<br><button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'restaurar_questao\',\'' + q.chave + '\')">A questão está certa: restaurar</button></div>';
-    }).join('') + al.map(function(a){
+        '<br><button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'restaurar_questao\',\'den\',' + ADM_QUAL.denuncias.indexOf(q) + ')">A questão está certa: restaurar</button></div>';
+    }).join('') + al.map(function(a, i){
       return '<div style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><b>Aula com possível erro</b> · ' + esc(a.topico || '') +
         (a.alertas || []).map(function(x){ return '<br>“' + esc(x.trecho) + '” — <i>' + esc(x.motivo) + '</i>'; }).join('') +
-        '<br><button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'refazer_aula\',\'' + a.chave + '\')">Escrever a aula de novo</button> · ' +
-        '<button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'manter_aula\',\'' + a.chave + '\')">A aula está certa: manter</button></div>';
-    }).join('') + (cor.length ? '<p class="eyebrow" style="margin:14px 0 2px">Corrigidas sozinhas, com a lei oficial</p>' : '') + cor.map(function(a){
+        '<br><button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'refazer_aula\',\'al\',' + i + ')">Escrever a aula de novo</button> · ' +
+        '<button class="linkbtn" style="font-size:.78rem" onclick="admQual(\'manter_aula\',\'al\',' + i + ')">A aula está certa: manter</button></div>';
+    }).join('') + (cor.length ? '<p class="eyebrow" style="margin:14px 0 2px">Corrigidas sozinhas, com a lei oficial</p>' : '') + cor.map(function(a, i){
       var feitas = (a.correcoes || []).filter(function(x){ return x.resultado === 'corrigido'; });
       var falsos = (a.correcoes || []).length - feitas.length;
       return '<details style="padding:8px 0; border-top:1px solid var(--line); font-size:.82rem"><summary><b>' + esc(a.topico || '') + '</b> · ' +
@@ -6093,9 +6099,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           return '<div style="margin-top:8px"><i class="muted">Motivo: ' + esc(x.motivo) + '</i>' +
             '<div style="margin-top:4px; padding:6px 8px; border-radius:8px; background:var(--warm-soft); text-decoration:line-through">' + esc(x.antes) + '</div>' +
             '<div style="margin-top:4px; padding:6px 8px; border-radius:8px; background:var(--accent-soft, #e6f2ec)">' + esc(x.depois) + '</div>' +
-            '<button class="linkbtn" style="font-size:.76rem; margin-top:2px" onclick="admDesfazer(\'' + a.chave + '\',' + k + ')">Desfazer: o texto de antes estava certo</button></div>';
+            '<button class="linkbtn" style="font-size:.76rem; margin-top:2px" onclick="admDesfazer(' + i + ',' + k + ')">Desfazer: o texto de antes estava certo</button></div>';
         }).join('') +
-        '<button class="linkbtn" style="font-size:.78rem; margin-top:6px" onclick="admQual(\'refazer_aula\',\'' + a.chave + '\')">Não gostei: escrever a aula de novo</button></details>';
+        '<button class="linkbtn" style="font-size:.78rem; margin-top:6px" onclick="admQual(\'refazer_aula\',\'cor\',' + i + ')">Não gostei: escrever a aula de novo</button></details>';
     }).join('');
     $('admQualLista').innerHTML = html;
   }
@@ -6169,8 +6175,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       admMotorCarregar();
     }).catch(function(){ b.disabled = false; b.textContent = 'Procurar editais agora'; toast('Sem conexão'); });
   }
-  function admDesfazer(chave, k){
-    apiFetch('/api/admin', { acao: 'desfazer_correcao', chave: chave, i: k }).then(function(r){ return r.json(); }).then(function(x){
+  // a correção pode estar em cópias da mesma aula: desfaz em todas, uma por vez
+  function admDesfazer(i, k){
+    var em = ((((ADM_QUAL || {}).correcoes || [])[i] || {}).correcoes || [])[k]; em = (em && em.em) || [];
+    var um = function(n){
+      return apiFetch('/api/admin', { acao: 'desfazer_correcao', chave: em[n].chave, i: em[n].i }).then(function(r){ return r.json(); })
+        .then(function(x){ return x && x.ok && n + 1 < em.length ? um(n + 1) : x; });
+    };
+    if(!em.length) return;
+    um(0).then(function(x){
       if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui agora'); return; }
       toast('Voltou o texto de antes ✓'); admCarregar();
     }).catch(function(){ toast('Sem conexão'); });
@@ -6186,9 +6199,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       toast(feitas + ' aula(s) corrigida(s). O que sobrar na lista precisa da sua decisão: manter ou escrever de novo.'); admCarregar();
     }).catch(function(){ toast('Sem conexão'); admCarregar(); });
   }
-  function admQual(acao, chave){
+  function admQual(acao, lista, i){
+    var item = ((ADM_QUAL || {})[{ den: 'denuncias', al: 'alertas', cor: 'correcoes' }[lista]] || [])[i]; if(!item) return;
     if(acao === 'refazer_aula' && !confirm('Apagar esta aula e escrever de novo na próxima abertura?')) return;
-    apiFetch('/api/admin', { acao: acao, chave: chave }).then(function(r){ return r.json(); }).then(function(x){
+    apiFetch('/api/admin', { acao: acao, chaves: item.chaves || [item.chave] }).then(function(r){ return r.json(); }).then(function(x){
       if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui agora'); return; }
       toast('Feito ✓'); admCarregar();
     }).catch(function(){ toast('Sem conexão'); });
@@ -6209,7 +6223,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }).join('');
     if(soltos.length){
       html += '<p style="font-size:.8rem; margin-top:10px; color:var(--warm)"><b>' + soltos.length + ' pagamento(s) no Mercado Pago sem aluno ligado:</b> ' +
-        soltos.map(function(x){ return dinheiro(x.valor) + ' em ' + fmtData(x.data) + ' (nº ' + esc(x.id) + ')'; }).join('; ') + '</p>';
+        soltos.map(function(x){ return dinheiro(x.valor) + ' em ' + fmtData(x.data) + ' (nº ' + esc(x.id) + ')'; }).join('; ') +
+        '<br><span class="muted">Fica fora do total recebido: o pagamento chegou sem dizer de qual aluno é, ou a conta não existe mais, e nenhum acesso foi liberado por ele. Procure o número no Mercado Pago para saber quem pagou.</span></p>';
     }
     $('admPagLista').innerHTML = html;
     if(conf.creditados && conf.creditados.length) toast(conf.creditados.length + ' pagamento(s) acertado(s) com o Mercado Pago ✓');
@@ -6239,19 +6254,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var box = $('admFunil'); if(!box || !FUNIL) return;
     var f = FUNIL[FUNIL_P] || {};
     $('admFunilCard').style.display = 'block';
-    var passos = [
-      { rot: 'Criaram conta',            n: f.cadastraram,     pct: 100 },
-      { rot: 'Enviaram um edital',       n: f.enviaram_edital, pct: f.pct_edital },
-      { rot: 'Receberam o cronograma',   n: f.montaram_plano,  pct: f.pct_plano },
-      { rot: 'Usaram o app', n: f.usaram, pct: f.pct_usou },
-      { rot: 'Voltaram em outro dia (2+ dias de uso)', n: f.voltaram_dia2, pct: f.pct_dia2 },
-      { rot: 'Concluíram pelo menos 1 assunto', n: f.estudaram_1, pct: f.pct_estudou },
-      { rot: 'Estudaram 3 ou mais assuntos',  n: f.estudaram_3, pct: f.pct_voltou },
-      { rot: 'Fizeram uma revisão do dia', n: f.fizeram_revisao, pct: f.pct_revisao },
-      { rot: 'Viram a tela de preço', n: f.viram_preco, pct: f.pct_viu_preco },
-      { rot: 'Clicaram para pagar', n: f.clicaram_pagar, pct: f.pct_clicou },
-      { rot: 'Assinaram',                n: f.assinaram,       pct: f.pct_assinou }
-    ];
+    var passos = f.caminho || [], sinais = f.sinais || [];
     // a maior queda entre dois degraus é o que interessa
     var pior = -1, piorQueda = -1;
     for(var i = 1; i < passos.length; i++){
@@ -6267,6 +6270,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         (alerta ? '<div class="fn-nota">maior queda: ' + piorQueda + ' pontos perdidos aqui</div>' : '') +
       '</div>';
     }).join('') +
+    (f.cadastraram && sinais.length ? '<h3 style="font-size:.9rem; margin:14px 0 2px">Fora da ordem das etapas</h3>' +
+      '<p class="muted" style="font-size:.72rem; margin-bottom:4px">Acontecem a qualquer momento, por isso podem passar do número das etapas acima. A porcentagem é sobre todas as contas.</p>' +
+      sinais.map(function(p){
+        return '<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid var(--line); font-size:.82rem"><span>' + esc(p.rot) + '</span><span class="num">' + p.n + ' · ' + p.pct + '%</span></div>';
+      }).join('') : '') +
     (!f.cadastraram ? '<p class="muted" style="font-size:.8rem">Ninguém se cadastrou neste período.</p>' : '') +
     '<p class="muted" style="font-size:.72rem; margin-top:8px">A tela de preço, o clique e a origem só são medidos a partir de novembro de 2026; contas antigas aparecem sem registro.</p>' +
     admOrigensHtml();
@@ -6926,7 +6934,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           FC_HOJE = cartoesDaAula(CONT.flashcards);
           if(FC_MODO === 'hoje') fcHoje();
           apiFetch('/api/flashcard', { lote: x.d.novos, topico_id: it.topico_id, mais: true }).catch(function(){});
-          toast('+' + x.d.novos.length + ' flashcards ✓');
+          toast('+' + x.d.novos.length + ' flashcards ✓ Entram na revisão a partir de amanhã, com o assunto concluído');
         } else {
           if(completar){
             // completou a primeira rodada: entram no fim, sem apagar o que já foi respondido
@@ -8564,7 +8572,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function bkRender(){
     var lista = bkLista(), venc = BK.todos.filter(function(c){ return c.devido; }).length;
-    $('bkSub').textContent = venc + ' para revisar agora · ' + BK.todos.length + ' cartões no total';
+    // "20 de 45 cartões": a dose e a fila, como na tela Hoje. E por que o cartão novo não aumenta esse número.
+    var tot = BK.todos.length, espera = BK.todos.filter(function(c){ return !c.devido && !c.estudado; }).length, marcados = tot - venc - espera, pq = [];
+    $('bkSub').textContent = qtdCartoes(venc) + ' para revisar agora · ' + tot + (tot === 1 ? ' cartão' : ' cartões') + ' no baralho';
+    if(venc > 20) pq.push('A revisão vem em doses de 20: hoje, 20 dos ' + venc + ' da fila.');
+    if(marcados) pq.push(marcados + (marcados === 1 ? ' já tem' : ' já têm') + ' dia marcado para voltar ou ' + (marcados === 1 ? 'é' : 'são') + ' de outro edital.');
+    if(espera) pq.push(espera + (espera === 1 ? ' entra' : ' entram') + ' na revisão quando você concluir o assunto.');
+    if(tot) pq.push('Os cartões extras que você gera entram a partir do dia seguinte, por isso não aumentam a fila de agora.');
+    $('bkNota').textContent = pq.join(' ');
+    var iguais = {}; BK.todos.forEach(function(c){ var k = norm(c.frente); iguais[k] = (iguais[k] || 0) + 1; });
     if(!lista.length){
       $('bkBody').innerHTML = '<p class="muted" style="font-size:.85rem">' +
         (BK.todos.length ? 'Nenhum cartão aqui com esse filtro.' : 'Seu baralho começa a encher assim que você estudar o primeiro assunto.') + '</p>';
@@ -8574,7 +8590,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var tp = c.topico || 'Cartão avulso';
       return '<div class="bk-item" style="--kc:' + corDoTopico(tp) + '" onclick="this.classList.toggle(\'open\')">' +
         (c.devido ? '<span class="dv">para revisar</span>' : '') +
-        '<span class="tp">' + esc(tp) + '</span>' +
+        '<span class="tp">' + esc(tp) + (iguais[norm(c.frente)] > 1 ? ' · mesma pergunta, outra resposta' : '') + '</span>' +
         '<div class="fr">' + md(c.frente) + '</div>' +
         '<div class="vs">' + md(c.verso) + '</div></div>';
     }).join('');
@@ -11551,7 +11567,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '27/12/2026 · perguntas repetidas aparecem uma vez e os números são os mesmos em todas as telas';
+  var VERSAO = '27/12/2026 · pergunta repetida entre editais aparece uma vez, etapas do Painel em ordem e fila de cartões explicada';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece

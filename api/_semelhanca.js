@@ -17,6 +17,11 @@ const NUMEROS = { dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete:
 const OPOSTOS = new Set(('federal estadual municipal distrital uniao estado municipio publico privado objetivo subjetivo ativo passivo doloso culposo dolo culpa maior menor ' +
   'maximo minimo antes depois direto indireto primeiro segundo terceiro relativo absoluto anulacao revogacao formal material interno externo ' +
   'originario derivado concreto abstrato vinculado discricionario comum especial simples composto').split(' ').map(tronco));
+// palavras que não dizem de que assunto é a pergunta
+const GENERICAS = new Set(('prazo dispositivo dispositivos legal legais lei leis norma normas artigo tema assunto topico materia principal principais caracteristica caracteristicas exemplo exemplos ' +
+  'regra regras funcao funcoes objetivo objetivos finalidade diferenca requisito requisitos elemento elementos tipo tipos especie especies autoridade competente competencia base fundamento previsao ' +
+  'aplicavel aplicaveis relacionado relacionados relacionada relacionadas trata tratam regulam regula disciplinam importancia pena sancao principio principios classificacao quem quando onde quanto quantos quantas').split(' ').map(tronco));
+const DEFINICAO = /^(o que (e|sao|significa)|quem (e|sao)|qual (e )?(o |a )?(conceito|definicao|significado)|defina|conceitue|conceito de|definicao de)\b/;
 function tronco(p) { return p.replace(/(oes|aes)$/, 'ao').replace(/s$/, '').replace(/[aeo]$/, '').slice(0, 7); }
 
 function ler(texto) {
@@ -53,10 +58,27 @@ function cartao(c) {
   const f = igualar(c.frente), assunto = chaveDoAssunto(c.disciplina, c.topico) || String(c.origem || '');
   const exatas = [f + '|v|' + igualar(c.verso)];
   if (String(c.origem || '').startsWith('topico:')) exatas.push(f + '|o|' + assunto);
-  return { exatas, frente: f, assunto, p: ler(c.frente), r: ler(c.verso) };
+  const p = ler(c.frente), n = norma(c.frente), daAula = String(c.origem || '').startsWith('topico:');
+  return { exatas, frente: f, assunto, p, r: ler(c.verso), daAula,
+    tema: norma(semParte(c.topico)).replace(/^[\d ]+/, ''),               // "3.1 Povos indígenas" e "Povos indígenas" são o mesmo
+    definicao: DEFINICAO.test(n), proprios: [...p.termos].filter(x => !GENERICAS.has(x)).length };
+}
+// A mesma pergunta, palavra por palavra, em assuntos com nomes ou editais diferentes (27/12/2026):
+// "Quem são os povos indígenas?" aparecia três vezes, cada uma com a resposta escrita de um jeito.
+// Só fica separada quando a pergunta depende do assunto ("Qual é o prazo?") ou a resposta contradiz.
+function mesmaFrente(a, b) {
+  if (mesmaResposta(a.r, b.r, 0.6)) return true;
+  if (!a.daAula || !b.daAula) return false;                              // cartão que a pessoa escreveu é dela
+  const n = comuns(a.r.termos, b.r.termos) / (Math.min(a.r.termos.size, b.r.termos.size) || 1);
+  const contradiz = (a.r.nums.size && b.r.nums.size && !comuns(a.r.nums, b.r.nums)) || !a.r.nega.size !== !b.r.nega.size;
+  if (a.definicao && a.proprios >= 2) return true;                       // a pergunta já diz do que trata
+  if (contradiz) return false;
+  if (a.tema && a.tema === b.tema) return a.definicao || n >= 0.2;
+  if (!a.tema || !b.tema) return a.proprios >= 1;                        // o edital de um deles foi apagado
+  return a.proprios >= 2 && n >= 0.3;
 }
 const mesmoCartao = (a, b) => {
-  if (a.frente === b.frente) return mesmaResposta(a.r, b.r, 0.6);       // em assuntos diferentes, só com a mesma resposta
+  if (a.frente === b.frente) return mesmaFrente(a, b);
   const s = perguntaParecida(a.p, b.p);
   // resposta curta ("5 dias") serve a perguntas diferentes: aí só com a pergunta igual
   return s === 1 ? mesmaResposta(a.r, b.r, 0.4) : s >= 0.6 && Math.min(a.r.termos.size, b.r.termos.size) >= 3 && mesmaResposta(a.r, b.r, 0.7);
@@ -90,17 +112,20 @@ const gruposDeCartoes = linhas => agrupar(linhas.map(cartao), mesmoCartao);
 const gruposDeQuestoes = (qs, assuntoDe) => agrupar(qs.map(q => questao(q, assuntoDe && assuntoDe(q))), mesmaQuestao);
 const primeiros = (lista, grupos) => { const v = new Set(); return lista.filter((_, i) => !v.has(grupos[i]) && v.add(grupos[i])); };
 
+// na aula todos os cartões são do mesmo assunto: a mesma pergunta aparece uma vez
+const daMesmaAula = c => ({ frente: c.frente, verso: c.verso, origem: 'topico:aula' });
+
 /** O pacote da aula sem questão nem cartão repetido. Só para mostrar: o gravado não muda. */
 function semRepetidosNaAula(p) {
   if (!p || typeof p !== 'object') return p;
   const s = Object.assign({}, p);
   for (const k of ['questoes', 'questoes_me']) if (Array.isArray(p[k])) { const l = p[k].filter(q => q && q.enunciado); s[k] = primeiros(l, gruposDeQuestoes(l)); }
-  if (Array.isArray(p.flashcards)) { const l = p.flashcards.filter(c => c && c.frente); s.flashcards = primeiros(l, gruposDeCartoes(l)); }
+  if (Array.isArray(p.flashcards)) { const l = p.flashcards.filter(c => c && c.frente); s.flashcards = primeiros(l, gruposDeCartoes(l.map(daMesmaAula))); }
   return s;
 }
 /** Dos novos, só o que ainda não existe na aula. */
 function soIneditos(novos, existentes, tipo) {
-  const todos = existentes.concat(novos).filter(Boolean), g = tipo === 'flashcards' ? gruposDeCartoes(todos) : gruposDeQuestoes(todos);
+  const todos = existentes.concat(novos).filter(Boolean), g = tipo === 'flashcards' ? gruposDeCartoes(todos.map(daMesmaAula)) : gruposDeQuestoes(todos);
   const ficam = new Set(primeiros(todos, g));
   return novos.filter(x => ficam.has(x));
 }
