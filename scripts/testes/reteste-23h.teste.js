@@ -102,12 +102,16 @@ const pedaco = (de, ate) => { const i = H.indexOf(de), j = H.indexOf(ate, i); as
     assert.equal((await chamar('flashcard', { token, url: '/api/flashcard?tudo=1' })).d.todos[0].explicacao, par);
   });
 
-  await teste('tela: o mapa mostra todos os ramos e itens por inteiro', () => {
-    const c = vm.createContext({ esc: x => String(x) }); vm.runInContext(pedaco('  function svgMapa(m){', '  /* ---------- pedaços do assunto'), c);
+  await teste('tela: o mapa mostra todos os ramos e itens por inteiro, no celular e no computador', () => {
+    const janela = { innerWidth: 375 }, c = vm.createContext({ esc: x => String(x), window: janela }); vm.runInContext(pedaco('  function svgMapa(m){', '  /* ---------- pedaços do assunto'), c);
     const item = 'classificação completa dos atos administrativos vinculados e discricionários';
+    for (const [largura, w] of [[375, 340], [1024, 720]]) {
+    janela.innerWidth = largura;
     const svg = c.svgMapa({ centro: 'Atos', ramos: Array.from({ length: 8 }, (_, i) => ({ titulo: 'Ramo ' + i, itens: Array(6).fill(item) })) });
     const txt = [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map(m => m[1].replace('• ', '')).join(' ');
     assert.equal(txt.split(item).length - 1, 48); assert.ok(txt.includes('Ramo 7')); assert.ok(!/NaN|undefined|…/.test(svg));
+    assert.ok(svg.includes(`viewBox="0 0 ${w} `));   // no celular, uma coluna: a letra não encolhe
+    }
   });
   await teste('tela: o toast some mesmo quando o relógio ficou parado', () => {
     let agora = 1000; const ouv = {}, cl = new Set(), t = { id: 'toast', textContent: '', classList: { add: x => cl.add(x), remove: x => cl.delete(x) } };
