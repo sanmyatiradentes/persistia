@@ -69,6 +69,7 @@ const topico = (dono, banca, disc, nome) => {
   await teste('leitura às cegas: pega acento e letra fora de ordem, sem implicar com palavra do desenho', async () => {
     const { letrasTrocadas } = require('../../api/ilustracao'), t = 'Defender o território francês. IaaS fornece infraestrutura no Maranhão';
     assert.deepEqual(letrasTrocadas('território francés', t), [{ na_imagem: 'francés', certo: 'francês' }]); assert.equal(letrasTrocadas('IaaS fronece', t)[0].certo, 'fornece');
+    assert.equal(letrasTrocadas('Dissipação expõe ideias', 'Dissertação expõe ideias')[0].certo, 'dissertação'); assert.deepEqual(letrasTrocadas('Delegacia seccional', 'Delegacias seccionais'), []);
     assert.deepEqual(letrasTrocadas('DEFENDER O TERRITÓRIO FRANCÊS\nMAPA DO TESOURO, MARANHÃO, territórios', t), []);
   });
   await teste('aula ainda sem o mapa: espera ficar pronta, e sem ele não desenha cartões inventados', async () => {

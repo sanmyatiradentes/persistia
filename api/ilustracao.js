@@ -79,7 +79,9 @@ function letrasTrocadas(copia, pedido) {
   const certas = new Set(palavras(pedido)), porBase = {}, porLetras = {};
   for (const w of certas) { const b = semAcento(w); porBase[b] = w; porLetras[[...b].sort().join('')] = w; }
   return [...new Set(palavras(copia))].filter(w => !certas.has(w)).map(w => {
-    const b = semAcento(w), certo = porBase[b] || (b.length > 5 && porLetras[[...b].sort().join('')]);
+    const b = semAcento(w), certo = porBase[b] || (b.length > 5 && porLetras[[...b].sort().join('')]) ||
+      // começo e fim iguais, miolo trocado: "dissipação" onde a aula diz "dissertação"
+      (b.length > 8 && !porBase[b + 's'] && Object.keys(porBase).filter(k => k.length > 8 && k.slice(0, 4) === b.slice(0, 4) && k.slice(-4) === b.slice(-4)).map(k => porBase[k])[0]);
     return certo && { na_imagem: w, certo };
   }).filter(Boolean);
 }
