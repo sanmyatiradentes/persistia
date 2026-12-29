@@ -9,6 +9,8 @@ const separar = t => { const m = String(t || '').match(/^\s*([^\s—–:-]{1,14}
 // "da Moralidade" começa com M, mas também aceita D
 const comeca = (rotulo, sentido) => {
   const r = cru(rotulo), ps = cru(sentido).replace(/[^a-z0-9 ]+/g, ' ').trim().split(/\s+/);
+  // "PF — Polícia Federal", "PAN — Personal Area Network": as iniciais das palavras
+  if (r.length > 1 && [ps, ps.filter(p => !VAZIAS.has(p))].some(l => l.map(p => p[0]).join('').startsWith(r))) return true;
   while (ps.length) { if (ps.join('').startsWith(r)) return true; if (!VAZIAS.has(ps[0]) || ps.length === 1) return false; ps.shift(); }
   return false;
 };
@@ -23,8 +25,9 @@ function problemaDoMacete(ac) {
   if (pares.some(([r]) => cru(r).replace(/[^a-z]/g, '').length > 4 || !/[a-z]/.test(cru(r)))) return null;
   for (const [r, s] of pares) {
     const nome = s.split(/[:.;]/)[0].trim();
+    if (cru(r).length > 1 && cru(r) === cru(nome)) continue;   // a sílaba é a própria palavra: "Ou — Ou: ..."
     if (!comeca(r, nome)) return `"${r}" não é a inicial de "${nome}"`;
-    if (VAZIAS.has(cru(nome))) return `"${nome}" não quer dizer nada sozinho`;
+    if (cru(r).length === 1 && VAZIAS.has(cru(nome))) return `"${nome}" não quer dizer nada sozinho`;
   }
   const junto = pares.map(([r]) => cru(r).replace(/[^a-z]/g, '')).join(''), alvo = cru(sigla).replace(/[^a-z]/g, '');
   const iniciais = cru(sigla).split(/[^a-z]+/).filter(Boolean).map(p => p[0]).join('');

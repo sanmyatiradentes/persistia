@@ -33,7 +33,7 @@ async function pacoteDo(db, chave) {
 
 function montarPrompt(p, info) {
   const ramos = ((p.mapa || {}).ramos || []).slice(0, 6).map(r =>
-    `- ${curto(r.titulo, 40)}: ${(r.itens || []).slice(0, 2).map(i => curto(i, 60)).join('; ')}`).join('\n');
+    `- título "${curto(r.titulo, 40)}"${(r.itens || []).slice(0, 2).map(i => '\n    • ' + curto(i, 60)).join('')}`).join('\n');
   const ac = p.acronimo && p.acronimo.sigla ? `${p.acronimo.sigla} — ${(p.acronimo.itens || []).slice(0, 12).map(i => { const m = String(i).match(/^\s*([^\s—–:-]{1,3})\s*[—–:-]\s*([^:.;]+)/); return m ? m[1] + ' = ' + curto(m[2], 34) : curto(i, 40); }).join(' · ') + ' (escreva cada letra com o seu significado)'}` : '';
   const peg = (p.pegadinhas || []).slice(0, 2).map(x => '- ' + curto(x, 170)).join('\n');
   const cena = (p.cenas || [])[0];
@@ -48,7 +48,7 @@ TEXTO: todo em português do Brasil, com acentuação correta (á, ã, ç, é, �
 LAYOUT:
 1. Topo: título "${titulo}" e, menor, "${curto(info.disciplina || p.disciplina, 60)}".
 2. Centro: uma cena ilustrada grande que conte a ideia central como metáfora visual${metafora ? ': ' + metafora : ''}.
-3. Cartões coloridos, um por conceito (título curto + no máximo uma linha):
+3. Cartões coloridos, um por conceito (título curto e, embaixo, cada frase em sua própria linha com um pontinho •; sem ponto e vírgula nem dois-pontos sobrando):
 ${ramos}
 ${ac ? `4. Faixa do macete: ${ac}` : ''}
 ${peg ? `5. Caixa vermelha "Pegadinhas da banca":\n${peg}` : ''}

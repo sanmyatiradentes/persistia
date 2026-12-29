@@ -16,7 +16,7 @@ globalThis.fetch = async (u, o) => {
   const json = x => new Response(JSON.stringify(x), { status: 200 }), ia = x => json({ candidates: [{ content: { parts: [{ text: JSON.stringify(x) }] }, finishReason: 'STOP' }] });
   if (/openai/.test(u)) { chamadas.imagem++; pedidoImagem = JSON.parse(corpo).prompt; return modo === 'semimagem' ? new Response('{}', { status: 500 }) : json({ data: [{ b64_json: Buffer.from([255, 216, 1]).toString('base64') }] }); }
   if (/interactions/.test(u)) { chamadas.voz++; return json({ output: [{ type: 'audio', data: wavDe(2, .4).toString('base64'), mime_type: 'audio/wav' }], steps: [{ type: 'model_output', content: [{ type: 'audio', data: wavDe(2, .4).toString('base64'), mime_type: 'audio/wav' }] }] }); }
-  if (/roteirista/.test(corpo)) { chamadas.roteiro++; const l = [1, 2, 3, 4, 5, 6].map(cena); return ia({ cenas: chamadas.roteiro === 1 ? l.slice(0, 4) : l }); }
+  if (/vídeos verticais curtos/.test(corpo)) { chamadas.roteiro++; const l = [1, 2, 3, 4, 5, 6].map(cena); return ia({ cenas: chamadas.roteiro === 1 ? l.slice(0, 4) : l }); }
   if (/confere o roteiro/.test(corpo)) { chamadas.confere++; return ia({ cenas: [1, 2, 3, 4, 5, 6].map(n => n === 3 ? { n, certo: false, titulo: 'Corrigida:', destaque: 'agora está certo', fala: 'Esta frase foi corrigida porque a de antes contrariava a aula.' } : { n, certo: true }) }); }
   if (/termos de um macete/.test(corpo)) { chamadas.macete++; return ia({ ordem_importa: false, termos: [['Self-service sob demanda'], ['Pooling de recursos'], ['Amplo acesso à rede'], ['Elasticidade rápida'], ['Serviço mensurado']].map(nomes => ({ nomes, explicacao: 'o que é' })) }); }
   return new Response('{}', { status: 500 });
@@ -71,7 +71,7 @@ const por = (id, x) => banco.prepare('INSERT OR REPLACE INTO conteudos (topico_i
   await teste('regra do macete: pega o errado e deixa o certo', async () => {
     const { problemaDoMacete: p } = require('../../api/_macete'), m = (s, ...i) => p({ sigla: s, itens: i.map(x => x + ': y') });
     assert(m('NIR', 'N — Naturais', 'I — Inteiros', 'R — Complexos')); assert(m('UM', 'U — Um', 'M — Mês')); assert(m('CRAS', 'C — Caso', 'R — Regra'));
-    for (const x of [['4-20mA', '4 — Mínimo', '20 — Máximo'], ['SoCiDi', 'So — Soberania', 'Ci — Cidadania', 'Di — Dignidade'], ['P.A.R.', 'P — Pressão', 'A — Ação', 'R — Resposta'], ['F=m.a', 'F — Força', 'm — massa']]) assert.equal(m(...x), null, x[0]);
+    for (const x of [['4-20mA', '4 — Mínimo', '20 — Máximo'], ['SoCiDi', 'So — Soberania', 'Ci — Cidadania', 'Di — Dignidade'], ['P.A.R.', 'P — Pressão', 'A — Ação', 'R — Resposta'], ['F=m.a', 'F — Força', 'm — massa'], ['PF-PC', 'PF — Polícia Federal', 'PC — Polícia Civil'], ['VOU', 'V — Verdade', 'Ou — Ou']]) assert.equal(m(...x), null, x[0]);
   });
   fim(); process.exit(process.exitCode || 0);
 })();
