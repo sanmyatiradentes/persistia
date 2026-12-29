@@ -77,6 +77,27 @@ module.exports = async (req, res) => {
         WHERE json_array_length(json, '$.alertas_aula') > 0 AND json_extract(json, '$.consertar_tentou') IS NULL`);
       return res.status(200).json({ ok: true, consertadas: feitas.reduce((a, b) => a + b, 0), tentadas: feitas.length, restantes: Number(resta.rows[0].n) });
     }
+    // macetes já salvos em que a letra não é a inicial do que ela diz (28/12/2026). {contar:true} só mostra.
+    if (req.method === 'POST' && (req.body || {}).acao === 'consertar_macetes') {
+      const { problemaDoMacete, refazerMacete } = require('./_macete');
+      const r = await db.execute("SELECT topico_id, json_extract(json, '$.acronimo') AS ac FROM conteudos WHERE json_extract(json, '$.acronimo.sigla') IS NOT NULL AND json_extract(json, '$.resumo') IS NOT NULL");
+      const grupos = {};   // a mesma aula em vários editais tem o mesmo macete: conserta uma vez
+      for (const x of r.rows) { let ac = null; try { ac = JSON.parse(x.ac); } catch (_) {} const pq = problemaDoMacete(ac); if (pq) (grupos[x.ac] = grupos[x.ac] || { ac, pq, chaves: [] }).chaves.push(x.topico_id); }
+      const lista = Object.values(grupos);
+      if (req.body.contar) return res.status(200).json({ ok: true, com_macete: r.rows.length, aulas: lista.reduce((n, g) => n + g.chaves.length, 0), macetes: lista.length, exemplos: lista.slice(0, 200).map(g => g.ac.sigla + ': ' + g.pq) });
+      const feitos = await Promise.all(lista.slice(0, 8).map(async g => {
+        const c = await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [g.chaves[0]] });
+        const p = JSON.parse(c.rows[0].json);
+        const novo = await refazerMacete({ topico: p.topico, disciplina: p.disciplina, resumo: p.resumo, antigo: g.ac });
+        for (const ch of g.chaves) {
+          await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.acronimo', json(?), '$.macete_antes', json(?)) WHERE topico_id = ?", args: [JSON.stringify(novo), JSON.stringify(g.ac), ch] });
+          // a página ilustrada tinha o macete velho desenhado: sai, e a próxima abertura desenha a nova
+          try { await db.execute({ sql: 'DELETE FROM ilustracoes WHERE chave = ?', args: [ch] }); } catch (_) {}
+        }
+        return { antes: g.ac.sigla, depois: novo, aulas: g.chaves.length };
+      }));
+      return res.status(200).json({ ok: true, feitos, restantes: Math.max(0, lista.length - feitos.length) });
+    }
     // desfaz um conserto automático (volta o trecho de antes) ou troca um trecho à mão
     if (req.method === 'POST' && ['desfazer_correcao', 'trocar_trecho'].includes((req.body || {}).acao)) {
       const { acao, chave, i, de, para } = req.body;

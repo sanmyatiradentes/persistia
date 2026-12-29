@@ -55,8 +55,10 @@ ${peg ? `5. Caixa vermelha "Pegadinhas da banca":\n${peg}` : ''}
 Rodapé discreto: "persisteia.com.br".`;
 }
 
-async function gerar(db, chave, p, info) {
-  const prompt = montarPrompt(p, info);
+const gerar = (db, chave, p, info) => desenhar(montarPrompt(p, info), 'ilustracoes/' + chave.replace(/[^a-zA-Z0-9_-]+/g, '_') + '-' + Date.now());
+
+// Pede a imagem à OpenAI e guarda no Blob. Também desenha a folha de cenas do vídeo (api/video.js).
+async function desenhar(prompt, nome) {
   const pedir = async (extra) => {
     const r = await fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
@@ -74,9 +76,9 @@ async function gerar(db, chave, p, info) {
   const buf = Buffer.from(b64, 'base64');
   const jpeg = buf[0] === 0xFF && buf[1] === 0xD8;
   const { put } = require('@vercel/blob');
-  const caminho = 'ilustracoes/' + chave.replace(/[^a-zA-Z0-9_-]+/g, '_') + '-' + Date.now() + (jpeg ? '.jpg' : '.png');
+  const caminho = nome + (jpeg ? '.jpg' : '.png');
   const b = await put(caminho, buf, { access: 'public', contentType: jpeg ? 'image/jpeg' : 'image/png', addRandomSuffix: false, cacheControlMaxAge: 31536000 });
-  if (x.j.usage) console.log('[ilustracao] uso', chave, JSON.stringify(x.j.usage));
+  if (x.j.usage) console.log('[ilustracao] uso', nome, JSON.stringify(x.j.usage));
   return b.url;
 }
 
@@ -161,3 +163,4 @@ module.exports = async (req, res) => {
     return res.status(502).json({ status: 'erro', erro: 'Não consegui desenhar a página agora. Tente de novo em instantes.' });
   }
 };
+Object.assign(module.exports, { pacoteDo, infoDo, chaveDe, desenhar });

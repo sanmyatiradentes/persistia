@@ -6,6 +6,7 @@
 const { semRepetidosNaAula: semRepetidos, semAsDeOutraParte, chaveDoAssunto } = require('./_semelhanca');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA, MODELO_LEVE } = require('./_lib');
 const { consertarAcentos } = require('./_fala');
+const { problemaDoMacete, refazerMacete } = require('./_macete');
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
@@ -61,7 +62,7 @@ Regras:
 - Baseie-se no conhecimento consolidado da matéria; quando afirmar regra jurídica, cite o dispositivo (artigo/lei, súmula). Se não tiver certeza da fonte exata, não a invente — omita a citação.
 - "subtitulo": em até 8 palavras, o recorte exato que este pacote cobre (ex.: "Conceito, fontes e princípios" ou "Modalidades de licitação"). Se o pacote cobre o tópico inteiro, resuma o tópico.
 - "resumo": a AULA ESCRITA do assunto, com cerca de ${t.palavras_teoria} palavras distribuídas em ${t.paragrafos} parágrafos (separados por linha em branco), cada parágrafo com 100 a 170 palavras. Este é o material principal do aluno: ele estuda por aqui e não vai abrir outro livro. Desenvolva, não resuma. Percorra, na ordem que fizer sentido didático e SEM usar títulos ou marcadores: (1) conceito e para que serve; (2) fundamento normativo ou teórico, com o dispositivo citado; (3) TODAS as classificações e espécies, nomeando uma a uma e explicando o que diferencia cada uma das outras; (4) requisitos, elementos ou pressupostos, um por um; (5) prazos, quóruns, percentuais e competências, com o número exato; (6) exceções e ressalvas, dizendo em que hipótese a regra não vale; (7) o entendimento consolidado dos tribunais ou da doutrina majoritária, quando houver; (8) pelo menos dois exemplos concretos, com situação e desfecho; (9) os erros que a banca explora neste ponto. Escreva como um professor experiente escreve a apostila: denso, específico e sem encher linguiça. Se o assunto realmente for pequeno, cubra-o inteiro com profundidade em vez de inventar conteúdo que não existe — mas não devolva menos do que o tópico comporta.
-- "acronimo": um mnemônico ÚTIL. "sigla" é a palavra-chave (ex.: "LIMPE"). "itens" tem UM item por letra, na ordem, no formato "L — Legalidade: só se pode fazer o que a lei autoriza" — a letra, o que ela significa e uma explicação de até 12 palavras. Quem lê os itens tem de entender o mnemônico inteiro sem precisar de mais nada. Se não couber mnemônico, crie um macete curto na sigla e explique cada parte nos itens no mesmo formato.
+- "acronimo": um mnemônico ÚTIL. "sigla" é a palavra-chave (ex.: "LIMPE"). "itens" tem UM item por letra, na ordem, no formato "L — Legalidade: só se pode fazer o que a lei autoriza" — a letra, o que ela significa e uma explicação de até 12 palavras. Quem lê os itens tem de entender o mnemônico inteiro sem precisar de mais nada. CADA letra é a inicial EXATA da palavra que ela representa ("I — Amplo acesso" e "Q — Reais" estão errados), e as letras dos itens, juntas, formam a sigla inteira. Escolha primeiro os termos de verdade do assunto e só depois forme a sigla com as iniciais deles; nunca invente termo vago só para completar palavra.
 - "explicacao_simples": cerca de ${t.palavras_simples} palavras. Explique este assunto COMO SE O ALUNO TIVESSE 12 ANOS — e faça isso a fundo, não por cima. Escreva de 4 a 6 parágrafos, em linguagem do dia a dia, cada parágrafo separado por linha em branco. Regras: (a) comece dizendo, em uma frase, para que serve isso no mundo real; (b) sempre que aparecer um termo técnico ou uma palavra difícil do assunto — inclusive os termos em latim e o "juridiquês" —, PARE e explique o que ela significa em palavras simples, entre travessões, antes de seguir; (c) use pelo menos duas analogias concretas do cotidiano (escola, casa, jogo, fila, futebol) para os conceitos centrais; (d) mostre um exemplo real, com nomes e situação, de como isso aparece na prática; (e) termine com o "resumo da ópera" em duas ou três frases. NÃO repita o texto do "resumo" com outras palavras: aqui o compromisso é fazer entender, não cobrir o edital.
 - "trecho_chave": o trecho essencial para memorizar — lei seca, definição canônica, súmula, fórmula ou regra central — com 40 a 90 palavras, completo o bastante para o aluno digitar de memória e sair sabendo. OBRIGATÓRIO: marque ${t.chaves} palavras-chave entre colchetes duplos (são as lacunas que o aluno vai digitar; trecho sem colchetes não serve), ex.: "obedecerá aos princípios de [[legalidade]], [[impessoalidade]]...". Se o assunto tiver mais de um dispositivo central, junte-os no mesmo trecho separando por " // ".
 - "questoes": ${t.questoes} itens inéditos no formato Certo/Errado, atacando armadilhas clássicas e cobrindo pontos diferentes; "gabarito" true = Certo; "comentario" explica em até 45 palavras.
@@ -590,6 +591,12 @@ module.exports = async (req, res) => {
       }
       if (b === 'texto' && dados) dados.resumo = paragrafar(dados.resumo);
       if (b === 'midia' || b === 'apoio') await consertarAcentos(dados);   // roteiro sem acento sai com pronúncia errada
+      // letra que não é a inicial do que ela diz: os termos saem da aula de novo e a sigla é montada pelo código
+      if (b === 'apoio' && dados && problemaDoMacete(dados.acronimo)) {
+        let aula = null;
+        for (let i = 0; i < 25 && !aula; i++) { aula = await lerBloco('texto'); if (!aula) await new Promise(r => setTimeout(r, 1500)); }
+        dados.acronimo = aula ? await refazerMacete({ topico: t.rows[0].topico, disciplina: t.rows[0].disciplina, resumo: aula.resumo, antigo: dados.acronimo }) : null;
+      }
       await salvarBloco(b, dados);
       return dados;
     };

@@ -1737,6 +1737,7 @@
   #cine{position:fixed; inset:0; background:#05100C; z-index:90; display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:18px}
   #cine.show{display:flex}
   #cineCv{max-width:min(100%,420px); max-height:72vh; width:auto; height:auto; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,.5); background:#0B9F74}
+  #cineBarra{width:min(100%,420px); accent-color:#14C08E; margin:0; height:24px}
   .cine-b{display:flex; gap:10px; flex-wrap:wrap; justify-content:center}
   .cine-b button{font:700 .85rem "Albert Sans",sans-serif; border-radius:999px; padding:10px 18px; cursor:pointer; border:1px solid rgba(255,255,255,.28); background:transparent; color:#EAF6F0}
   .cine-b button.p{background:#14C08E; border-color:#14C08E; color:#062018}
@@ -3998,11 +3999,13 @@
   </div>
 
   <div id="cine" role="dialog" aria-label="Vídeo do assunto">
-    <canvas id="cineCv" width="1080" height="1920"></canvas>
+    <canvas id="cineCv" width="1080" height="1920" onclick="if(cineNovo()) VIDEO.tocar()"></canvas>
+    <input type="range" id="cineBarra" min="0" max="60" step="0.05" value="0" aria-label="Ponto do vídeo" oninput="VIDEO.irPara(this.value)" style="display:none">
     <div class="cine-b">
       <button class="p" id="cinePlay" onclick="cinePlay()">▶ Assistir</button>
       <button class="velbtn" onclick="velProxima()" title="Velocidade da narração">1×</button>
       <button id="cineRec" onclick="cineGravar()">● Gravar vídeo</button>
+      <button id="cineSlides" onclick="VIDEO.slides()" style="display:none">Ver em slides</button>
       <button id="cineSalvar" class="p" onclick="cineSalvar()" style="display:none">↓ Salvar vídeo</button>
       <button onclick="fecharCine()">Fechar</button>
     </div>
@@ -6671,6 +6674,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(el){ try { el.pause(); el.currentTime = 0; } catch(e){} }
     });
     if(typeof CINE !== 'undefined'){
+      if(window.VIDEO) VIDEO.calar();
       if(CINE.som){ try { CINE.som.pause(); } catch(e){} CINE.som = null; }
       CINE.tocando = false;
       clearTimeout(CINE.timer);
@@ -7325,20 +7329,28 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     c.fillText('PersisteIA · persisteia.com.br', W/2, H - 90);
   }
 
-  function abrirCine(pac){
+  // O vídeo com desenhos, narração e trilha é o de js/video.js; os slides ficam como reserva.
+  function cineNovo(){ return !!(window.VIDEO && VIDEO.ativo()); }
+  function abrirCine(pac, it){
     var d = dadosVisual(pac);
     if(!d){ toast('Abra um assunto primeiro'); return; }
     CINE.pac = pac || null; CINE.video = null;
     if($('cineSalvar')) $('cineSalvar').style.display = 'none';
-    CINE.slides = montarSlides(d); CINE.i = 0; CINE.tocando = false;
+    CINE.slides = montarSlides(d);
     $('cine').classList.add('show');
     empilhar({ tela: telaAtual(), cine: true }, '#video');
+    cinePrepararSlides();
+    if(window.VIDEO) VIDEO.abrir(it || (pac ? null : itemAtivo()));
+  }
+  function cinePrepararSlides(){
+    CINE.i = 0; CINE.tocando = false; CINE.atual = null;
     pintarSlide(CINE.slides[0]);
     $('cineRec').style.display = (window.MediaRecorder && $('cineCv').captureStream) ? '' : 'none';
     $('cineMsg').textContent = 'A narração é a voz do seu aparelho, feita para estes slides. ' +
       'O vídeo salvo sai sem som (o aparelho não deixa gravar a própria voz) — serve para revisar lendo.';
   }
   function fecharCine(){
+    if(window.VIDEO) VIDEO.fechar();
     cineParar();
     pararTodosOsSons();
     $('cine').classList.remove('show');
@@ -7354,6 +7366,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   function cinePlay(){
+    if(cineNovo()) return VIDEO.tocar();
     if(CINE.tocando){ cineParar(); return; }
     pararTodosOsSons();
     CINE.tocando = true; CINE.i = 0;
@@ -7411,6 +7424,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // quando o desenho muda: slide parado virava vídeo vazio) e o arquivo é salvo por um TOQUE
   // no botão "Salvar vídeo" — o iPhone não deixa o download começar sozinho no fim.
   function cineGravar(){
+    if(cineNovo()) return VIDEO.gravar();
     var cv = $('cineCv');
     if(!(window.MediaRecorder && cv.captureStream)){ toast('Este aparelho não grava vídeo. Use ▶ Assistir.'); return; }
     if(CINE.rec && CINE.rec.state === 'recording'){ cineParar(); return; }
@@ -7649,7 +7663,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
 
   function bibMostrar(c, oque, topicoId, parte, partes){
-    if(oque === 'video'){ AUD = { podcast: null, musica: null }; abrirCine(c); return; }
+    if(oque === 'video'){ AUD = { podcast: null, musica: null }; abrirCine(c, { topico_id: topicoId, parte: parte, partes: partes }); return; }
     var it = { topico_id: topicoId, parte: parte, partes: partes };
     if(oque === 'audio' || oque === 'musica'){
       AUD = { podcast: null, musica: null };
@@ -8530,6 +8544,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     VEL = VELOCIDADES[(i + 1) % VELOCIDADES.length];
     try { localStorage.setItem('persisteia_velocidade', String(VEL)); } catch(e){}
     marcarVelocidade();
+    if(cineNovo()){ VIDEO.velocidade(VEL); toast('Vídeo em ' + velTxt()); return; }
     if(typeof CINE !== 'undefined' && CINE.tocando){
       // refaz o slide atual já na velocidade nova
       try { window.speechSynthesis.cancel(); } catch(e){}
@@ -13749,5 +13764,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 <script src="/conteudo/diario.js?v=1" defer></script>
 <script src="/js/programas.js?v=1" defer></script>
 <script src="/js/cartoes.js?v=12" defer></script>
+<script src="/js/video.js?v=1" defer></script>
 <script src="/js/leitura.js?v=6" defer></script>
 <script src="/rastreio.js?v=1" defer></script>
