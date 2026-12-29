@@ -78,6 +78,10 @@ const topico = (dono, banca, disc, nome) => {
     setTimeout(() => põe(t + '::apoio', { mapa: { ramos: [{ titulo: 'Chegou', itens: ['z'] }] } }), 500);
     assert.equal((await chamar('ilustracao', { token: b, corpo: { topico_id: t } })).d.status, 'pronta'); assert(desenhos[0].prompt.includes('Chegou'));
   });
+  await teste('página com muito texto vai na qualidade maior', async () => {
+    const t = topico(id(b), 'Cebraspe', 'Português', 'Cheia'); banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t, JSON.stringify({ ...aula, mapa: { ramos: [1, 2, 3, 4, 5, 6].map(n => ({ titulo: 'Cartão ' + n, itens: ['Frase longa de quase sessenta letras para encher', 'Outra frase longa de quase sessenta letras aqui'] })) } }), 'x');
+    desenhos = []; borrada = 0; await chamar('ilustracao', { token: b, corpo: { topico_id: t } }); assert.equal(desenhos.map(d => d.quality).join(), 'medium');
+  });
   await teste('página com os cartões de outra aula é percebida', async () => {
     const { cartoesDeOutraAula } = require('../../api/ilustracao'), p = '- título "Aliança Indígena"\n    • x\n- título "Reação Portuguesa"\n- título "Legado Histórico"';
     assert(cartoesDeOutraAula('Data\nFundador\nLegado histórico', p)); assert(!cartoesDeOutraAula('ALIANÇA\nINDÍGENA\nReação portuguesa', p));

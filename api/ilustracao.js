@@ -116,10 +116,12 @@ async function comparar(imagem, prompt, modelo) {
   const so = t => String(t || '').toLowerCase().replace(/\.{3}/g, '…').replace(/[^a-zà-ÿ0-9…]+/g, ' ').trim();
   return (JSON.parse(bruto).erros || []).filter(e => e && so(e.na_imagem) !== so(e.certo));
 }
-async function gerar(db, chave, p, info) {
+// Página com muito texto sai com letra miúda, e a versão econômica borra os acentos (ê vira ẽ): vai na maior.
+const muitoTexto = prompt => prompt.slice(prompt.indexOf('3. Cartões')).length > 1250;
+async function gerar(db, chave, p, info, melhor) {
   const prompt = montarPrompt(p, info), nome = 'ilustracoes/' + chave.replace(/[^a-zA-Z0-9_-]+/g, '_') + '-' + Date.now();
   for (let n = 0; ; n++) {
-    const img = await pedirImagem(prompt, n < 2 ? QUALIDADE : 'medium');
+    const img = await pedirImagem(prompt, n < 2 && !melhor && !muitoTexto(prompt) ? QUALIDADE : 'medium');
     let erros = [];
     if (n < 2) try { erros = await errosNaPagina(img.buf, img.mime, prompt); } catch (e) { console.error('[ilustracao] revisão', String(e && e.message).slice(0, 160)); }
     if (!erros.length) return guardarImagem(img, nome);
@@ -209,9 +211,10 @@ module.exports = async (req, res) => {
     const p = await pacoteDo(db, chave), inf = await infoDo(db, topico_id), f = await fetch(atual.url);
     if (!completa(p) || !f.ok) return res.status(200).json({ status: 'pronta', url: atual.url, erro: completa(p) ? 'imagem não abriu' : 'aula incompleta' });
     const erros = await errosNaPagina(Buffer.from(await f.arrayBuffer()), /png$/.test(atual.url) ? 'image/png' : 'image/jpeg', montarPrompt(p, inf));
+    if (b.melhor && !erros.length) erros.push({ na_imagem: 'pedido da gestora', certo: 'qualidade maior' });
     if (!erros.length) await db.execute({ sql: 'UPDATE ilustracoes SET revisada_em = ? WHERE url = ?', args: [agora(), atual.url] });
     if (!erros.length || !b.refazer) return res.status(200).json({ status: 'pronta', url: atual.url, erros });
-    const url = await gerar(db, chave, p, inf);
+    const url = await gerar(db, chave, p, inf, b.melhor);
     await db.execute({ sql: 'UPDATE ilustracoes SET url = ?, atualizado_em = ?, revisada_em = ? WHERE url = ?', args: [url, agora(), agora(), atual.url] });
     return res.status(200).json({ status: 'pronta', url, erros, refeita: true });
   }
@@ -257,4 +260,4 @@ module.exports = async (req, res) => {
     return res.status(502).json({ status: 'erro', erro: 'Não consegui desenhar a página agora. Tente de novo em instantes.' });
   }
 };
-Object.assign(module.exports, { pacoteDo, infoDo, chaveDe, desenhar, letrasTrocadas, cartoesDeOutraAula });
+Object.assign(module.exports, { pacoteDo, infoDo, chaveDe, desenhar, muitoTexto, letrasTrocadas, cartoesDeOutraAula });
