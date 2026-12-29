@@ -15,6 +15,7 @@ async function garantirTabela(db) {
   await db.execute(`CREATE TABLE IF NOT EXISTS ilustracoes (
     chave TEXT PRIMARY KEY, url TEXT, status TEXT NOT NULL, erro TEXT, criado_em TEXT, atualizado_em TEXT)`);
   try { await db.execute('ALTER TABLE ilustracoes ADD COLUMN marca TEXT'); } catch (_) { /* já existe */ }
+  try { await db.execute('ALTER TABLE ilustracoes ADD COLUMN revisada_em TEXT'); } catch (_) { /* já existe */ }
   tabela = true;
 }
 const chaveDe = (t, parte, partes) => (Number(partes) > 1 && parte) ? String(t) + ':' + parte + '/' + partes : String(t);
@@ -141,6 +142,13 @@ module.exports = async (req, res) => {
   let b = req.body || {};
   if (typeof b === 'string') { try { b = JSON.parse(b); } catch (_) { b = {}; } }
   const topico_id = b.topico_id || q.get('topico_id'), parte = b.parte || q.get('parte'), partes = b.partes || q.get('partes');
+  // a gestora pede a lista das páginas ainda não relidas (uma por desenho, mesmo que sirva a vários alunos)
+  if (req.method === 'POST' && b.listar) {
+    const quem = await alunoDoToken(req);
+    if (!quem || !ehAdmin(quem.email)) return res.status(403).json({ erro: 'Área restrita' });
+    const l = (await db.execute("SELECT url, MIN(chave) AS chave, COUNT(*) AS n, MAX(revisada_em) AS rev FROM ilustracoes WHERE status = 'pronta' AND url IS NOT NULL GROUP BY url")).rows;
+    return res.status(200).json({ total: l.length, faltam: l.filter(x => !x.rev).map(x => { const [id, pp] = String(x.chave).split(':'), [k, n] = (pp || '1/1').split('/'); return { topico_id: id, parte: Number(k), partes: Number(n), url: x.url }; }) });
+  }
   if (!topico_id) return res.status(400).json({ erro: 'Informe topico_id' });
   const chave = chaveDe(topico_id, parte, partes);
 
@@ -151,10 +159,12 @@ module.exports = async (req, res) => {
     const quem = await alunoDoToken(req);
     if (!quem || !ehAdmin(quem.email)) return res.status(403).json({ erro: 'Área restrita' });
     const p = await pacoteDo(db, chave), inf = await infoDo(db, topico_id), f = await fetch(atual.url);
+    if (!p || !f.ok) return res.status(200).json({ status: 'pronta', url: atual.url, erro: p ? 'imagem não abriu' : 'sem aula' });
     const erros = await errosNaPagina(Buffer.from(await f.arrayBuffer()), /png$/.test(atual.url) ? 'image/png' : 'image/jpeg', montarPrompt(p, inf));
+    if (!erros.length) await db.execute({ sql: 'UPDATE ilustracoes SET revisada_em = ? WHERE url = ?', args: [agora(), atual.url] });
     if (!erros.length || !b.refazer) return res.status(200).json({ status: 'pronta', url: atual.url, erros });
     const url = await gerar(db, chave, p, inf);
-    await db.execute({ sql: 'UPDATE ilustracoes SET url = ?, atualizado_em = ? WHERE url = ?', args: [url, agora(), atual.url] });
+    await db.execute({ sql: 'UPDATE ilustracoes SET url = ?, atualizado_em = ?, revisada_em = ? WHERE url = ?', args: [url, agora(), agora(), atual.url] });
     return res.status(200).json({ status: 'pronta', url, erros, refeita: true });
   }
   if (atual && atual.status === 'pronta') return res.status(200).json({ status: 'pronta', url: atual.url });
@@ -191,7 +201,7 @@ module.exports = async (req, res) => {
   });
   try {
     const url = await gerar(db, chave, p, info);
-    await db.execute({ sql: "UPDATE ilustracoes SET status = 'pronta', url = ?, marca = ?, atualizado_em = ? WHERE chave = ?", args: [url, marca, agora(), chave] });
+    await db.execute({ sql: "UPDATE ilustracoes SET status = 'pronta', url = ?, marca = ?, atualizado_em = ?, revisada_em = ? WHERE chave = ?", args: [url, marca, agora(), agora(), chave] });
     return res.status(200).json({ status: 'pronta', url });
   } catch (e) {
     console.error('[ilustracao]', chave, String(e).slice(0, 300));

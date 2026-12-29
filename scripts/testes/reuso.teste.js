@@ -53,5 +53,17 @@ const topico = (dono, banca, disc, nome) => {
     const nova = async (nome, ruins) => { const t = topico(id(b), 'Cebraspe', 'Português', nome); banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t, JSON.stringify({ ...aula, mapa: { ramos: [{ titulo: nome, itens: ['z'] }] } }), 'x'); desenhos = []; borrada = ruins; assert.equal((await chamar('ilustracao', { token: b, corpo: { topico_id: t } })).d.status, 'pronta'); return desenhos.map(d => d.quality).join(); };
     assert.equal(await nova('A', 0), 'low'); assert.equal(await nova('B', 1), 'low,low'); assert.equal(await nova('C', 5), 'low,low,medium');
   });
+  await teste('releitura das antigas: só a gestora; certa fica, errada é refeita para todos, e nada é lido duas vezes', async () => {
+    assert.equal((await chamar('ilustracao', { token: b, corpo: { listar: true } })).s, 403);
+    banco.prepare("UPDATE alunos SET email = 'gestora@teste.com' WHERE id = ?").run(id(a)); process.env.ADMIN_EMAILS = 'gestora@teste.com';
+    banco.prepare('UPDATE ilustracoes SET revisada_em = NULL').run();
+    const guardado = globalThis.fetch; globalThis.fetch = async (u, o) => /blob\.test/.test(String(u)) ? new Response(Buffer.from([255, 216, 1])) : guardado(u, o);
+    const lista = async () => (await chamar('ilustracao', { token: a, corpo: { listar: true } })).d.faltam, l = await lista();
+    assert.equal(l.length, 5); borrada = 0; const x = l.find(p => p.topico_id === t1 || p.topico_id === t2);
+    borrada = 1; const r = (await chamar('ilustracao', { token: a, corpo: { ...x, reler: true, refazer: true } })).d;
+    assert(r.refeita); assert.deepEqual(banco.prepare('SELECT DISTINCT url FROM ilustracoes WHERE chave IN (?,?)').all(t1, t2).map(v => v.url), [r.url]);
+    desenhos = []; borrada = 0; const y = (await lista())[0]; const ok = (await chamar('ilustracao', { token: a, corpo: { ...y, reler: true, refazer: true } })).d;
+    assert.equal(ok.url, y.url); assert.equal(desenhos.length, 0); assert.equal((await lista()).length, 3);
+  });
   fim(); process.exit(process.exitCode || 0);
 })();
