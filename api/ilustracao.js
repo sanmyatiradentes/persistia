@@ -35,7 +35,7 @@ async function pacoteDo(db, chave) {
 function montarPrompt(p, info) {
   const ramos = ((p.mapa || {}).ramos || []).slice(0, 6).map(r =>
     `- título "${curto(r.titulo, 40)}"${(r.itens || []).slice(0, 2).map(i => '\n    • ' + curto(i, 60)).join('')}`).join('\n');
-  const ac = p.acronimo && p.acronimo.sigla ? `${p.acronimo.sigla} — ${(p.acronimo.itens || []).slice(0, 12).map(i => { const m = String(i).match(/^\s*([^\s—–:-]{1,4})\s*[—–:-]\s*([^:.;]+)/); return m ? m[1] + ' = ' + curto(m[2], 34) : curto(i, 40); }).join(' · ') + ' (escreva cada letra com o seu significado)'}` : '';
+  const ac = p.acronimo && p.acronimo.sigla ? `${p.acronimo.sigla} — ${(p.acronimo.itens || []).slice(0, 12).map(i => { const m = String(i).match(/^\s*([^\s—–:-]{1,4})\s*[—–:-]\s*([^:.;]+)/); return m ? m[1] + ' = ' + curto(m[2], 80) : curto(i, 80); }).join(' · ') + ' (escreva cada letra com o seu significado)'}` : '';
   const peg = (p.pegadinhas || []).slice(0, 2).map(x => '- ' + curto(x, 170)).join('\n');
   const cena = (p.cenas || [])[0];
   const metafora = cena ? `${curto(cena.legenda, 120)} (elementos: ${(cena.rotulos || []).slice(0, 4).join(', ')})` : '';
@@ -59,11 +59,31 @@ Rodapé discreto: "persisteia.com.br".`;
 // A versão econômica às vezes troca ou borra uma letra ("fronece", 28/12/2026). Cada página é lida
 // antes de ir ao ar: com erro, desenha de novo; na terceira vez, na qualidade maior.
 const S_LEITURA = { type: 'object', properties: { erros: { type: 'array', items: { type: 'object', properties: { na_imagem: { type: 'string' }, certo: { type: 'string' } }, required: ['na_imagem', 'certo'] } } }, required: ['erros'] };
+// Quem já sabe o texto "lê" francês onde está desenhado "francés". Por isso uma segunda leitura é às
+// cegas, e o código compara: mesma palavra com outro acento, ou com as letras fora de ordem.
+const S_COPIA = { type: 'object', properties: { linhas: { type: 'array', items: { type: 'string' } } }, required: ['linhas'] };
+const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const palavras = t => String(t || '').normalize('NFC').toLowerCase().match(/[a-zà-ÿ]{4,}/g) || [];
+function letrasTrocadas(copia, pedido) {
+  const certas = new Set(palavras(pedido)), porBase = {}, porLetras = {};
+  for (const w of certas) { const b = semAcento(w); porBase[b] = w; porLetras[[...b].sort().join('')] = w; }
+  return [...new Set(palavras(copia))].filter(w => !certas.has(w)).map(w => {
+    const b = semAcento(w), certo = porBase[b] || (b.length > 5 && porLetras[[...b].sort().join('')]);
+    return certo && { na_imagem: w, certo };
+  }).filter(Boolean);
+}
 async function errosNaPagina(buf, mime, prompt) {
+  const imagem = { inlineData: { mimeType: mime, data: buf.toString('base64') } }, modelo = process.env.GEMINI_REVISOR_MODEL || 'gemini-3.6-flash';
+  const [a, b] = await Promise.all([comparar(imagem, prompt, modelo),
+    chamarGeminiPartes('Você transcreve imagens caractere por caractere, sem corrigir nada.', [imagem, { text: 'Copie todo o texto desenhado, uma linha por item, exatamente como está. Há erros de grafia e de acento de propósito: repare na direção de cada acento (é ou ê, á ou à, ó ou ô) e mantenha os erros.' }], S_COPIA, modelo)
+      .then(t => letrasTrocadas((JSON.parse(t).linhas || []).join('\n'), prompt)).catch(() => [])]);
+  return a.concat(b.filter(x => !a.some(y => String(y.na_imagem).toLowerCase().includes(x.na_imagem))));
+}
+async function comparar(imagem, prompt, modelo) {
   const pedido = 'Você é revisor de provas gráficas. Compare a IMAGEM, letra por letra, com o TEXTO PEDIDO. Olhe uma palavra de cada vez e transcreva o que está DESENHADO, não o que deveria estar. ' +
     'Liste em "erros" só palavras com letra trocada, faltando, sobrando, invertida, borrada a ponto de não se ler, ou acento errado, com "na_imagem" exatamente como aparece e "certo" como deveria ser. ' +
     'Não é erro: maiúsculas, negrito, quebra de linha, ordem, item omitido, palavra repetida na ilustração ou pontuação. Sem erro, lista vazia.\n\nTEXTO PEDIDO\n' + prompt.slice(prompt.indexOf('LAYOUT:'));
-  const bruto = await chamarGeminiPartes('Você revisa imagens de material didático em português do Brasil.', [{ inlineData: { mimeType: mime, data: buf.toString('base64') } }, { text: pedido }], S_LEITURA, process.env.GEMINI_REVISOR_MODEL || 'gemini-3.6-flash');
+  const bruto = await chamarGeminiPartes('Você revisa imagens de material didático em português do Brasil.', [imagem, { text: pedido }], S_LEITURA, modelo);
   // só pontuação ou maiúscula de diferença não vale; reticências sim, porque é texto cortado
   const so = t => String(t || '').toLowerCase().replace(/\.{3}/g, '…').replace(/[^a-zà-ÿ0-9…]+/g, ' ').trim();
   return (JSON.parse(bruto).erros || []).filter(e => e && so(e.na_imagem) !== so(e.certo));
@@ -147,7 +167,7 @@ module.exports = async (req, res) => {
     const quem = await alunoDoToken(req);
     if (!quem || !ehAdmin(quem.email)) return res.status(403).json({ erro: 'Área restrita' });
     const l = (await db.execute("SELECT url, MIN(chave) AS chave, COUNT(*) AS n, MAX(revisada_em) AS rev FROM ilustracoes WHERE status = 'pronta' AND url IS NOT NULL GROUP BY url")).rows;
-    return res.status(200).json({ total: l.length, faltam: l.filter(x => !x.rev).map(x => { const [id, pp] = String(x.chave).split(':'), [k, n] = (pp || '1/1').split('/'); return { topico_id: id, parte: Number(k), partes: Number(n), url: x.url }; }) });
+    return res.status(200).json({ total: l.length, faltam: l.filter(x => b.todas || !x.rev).map(x => { const [id, pp] = String(x.chave).split(':'), [k, n] = (pp || '1/1').split('/'); return { topico_id: id, parte: Number(k), partes: Number(n), url: x.url }; }) });
   }
   if (!topico_id) return res.status(400).json({ erro: 'Informe topico_id' });
   const chave = chaveDe(topico_id, parte, partes);
@@ -209,4 +229,4 @@ module.exports = async (req, res) => {
     return res.status(502).json({ status: 'erro', erro: 'Não consegui desenhar a página agora. Tente de novo em instantes.' });
   }
 };
-Object.assign(module.exports, { pacoteDo, infoDo, chaveDe, desenhar });
+Object.assign(module.exports, { pacoteDo, infoDo, chaveDe, desenhar, letrasTrocadas });

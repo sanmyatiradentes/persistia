@@ -7,6 +7,7 @@ process.env.OPENAI_API_KEY = 'x'; process.env.BLOB_READ_WRITE_TOKEN = 'x';
 let desenhos = [], textos = 0, revisoes = 0, borrada = 0;
 globalThis.fetch = async (u, o) => {
   if (/openai/.test(String(u))) { desenhos.push(JSON.parse(o.body)); return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from([255, 216, 1]).toString('base64') }] })); }
+  if (/caractere por caractere/.test(String(o && o.body))) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"linhas":[]}' }] }, finishReason: 'STOP' }] }));
   if (/revisor de provas/.test(String(o && o.body))) { revisoes++; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ erros: borrada-- > 0 ? [{ na_imagem: 'fronece', certo: 'fornece' }] : [] }) }] }, finishReason: 'STOP' }] })); }
   textos++; return new Response('{}', { status: 500 });
 };
@@ -64,6 +65,11 @@ const topico = (dono, banca, disc, nome) => {
     assert(r.refeita); assert.deepEqual(banco.prepare('SELECT DISTINCT url FROM ilustracoes WHERE chave IN (?,?)').all(t1, t2).map(v => v.url), [r.url]);
     desenhos = []; borrada = 0; const y = (await lista())[0]; const ok = (await chamar('ilustracao', { token: a, corpo: { ...y, reler: true, refazer: true } })).d;
     assert.equal(ok.url, y.url); assert.equal(desenhos.length, 0); assert.equal((await lista()).length, 3);
+  });
+  await teste('leitura às cegas: pega acento e letra fora de ordem, sem implicar com palavra do desenho', async () => {
+    const { letrasTrocadas } = require('../../api/ilustracao'), t = 'Defender o território francês. IaaS fornece infraestrutura no Maranhão';
+    assert.deepEqual(letrasTrocadas('território francés', t), [{ na_imagem: 'francés', certo: 'francês' }]); assert.equal(letrasTrocadas('IaaS fronece', t)[0].certo, 'fornece');
+    assert.deepEqual(letrasTrocadas('DEFENDER O TERRITÓRIO FRANCÊS\nMAPA DO TESOURO, MARANHÃO, territórios', t), []);
   });
   fim(); process.exit(process.exitCode || 0);
 })();
