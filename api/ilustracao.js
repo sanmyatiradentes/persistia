@@ -32,6 +32,17 @@ async function pacoteDo(db, chave) {
   return Object.keys(p).length ? p : null;
 }
 
+// Os cartões da página saem do mapa da aula, que fica pronto depois do texto. Sem ele a IA inventaria os cartões.
+const completa = p => !!(p && p.mapa && Array.isArray(p.mapa.ramos) && p.mapa.ramos.filter(r => r && r.titulo).length);
+async function pacotePronto(db, chave) {
+  const fim = Date.now() + Number(process.env.ILUSTRACAO_ESPERA_MS || 70000);
+  for (;;) {
+    const p = await pacoteDo(db, chave);
+    if (!p || completa(p) || Date.now() > fim) return p;
+    await new Promise(ok => setTimeout(ok, 3000));
+  }
+}
+
 function montarPrompt(p, info) {
   const ramos = ((p.mapa || {}).ramos || []).slice(0, 6).map(r =>
     `- título "${curto(r.titulo, 40)}"${(r.itens || []).slice(0, 2).map(i => '\n    • ' + curto(i, 60)).join('')}`).join('\n');
@@ -81,11 +92,17 @@ async function faixas(buf, mime) {
       .extract({ left: 0, top: Math.floor(height * y), width, height: Math.min(h, height - Math.floor(height * y)) }).resize({ width: 2048 }).jpeg({ quality: 88 }).toBuffer()).toString('base64') } })));
   } catch (e) { console.error('[ilustracao] faixas', String(e && e.message).slice(0, 160)); return inteira; }
 }
+// Menos da metade dos títulos dos cartões na página: ela foi desenhada de outra versão da aula.
+function cartoesDeOutraAula(copia, prompt) {
+  const titulos = [...prompt.matchAll(/^- título "([^"]+)"/gm)].map(m => palavras(semAcento(m[1]))).filter(l => l.length), tem = new Set(palavras(semAcento(copia)));
+  return titulos.length > 1 && titulos.filter(l => l.every(w => tem.has(w))).length < titulos.length / 2;
+}
 async function errosNaPagina(buf, mime, prompt) {
   const imagem = { inlineData: { mimeType: mime, data: buf.toString('base64') } }, modelo = process.env.GEMINI_REVISOR_MODEL || 'gemini-3.6-flash';
-  const copiar = async f => letrasTrocadas((JSON.parse(await chamarGeminiPartes('Você transcreve imagens caractere por caractere, sem corrigir nada.', [f, { text: 'Copie todo o texto desenhado, uma linha por item, exatamente como está. Há erros de grafia e de acento de propósito: repare na direção de cada acento (é ou ê, á ou à, ó ou ô) e mantenha os erros. Palavra cortada na borda da imagem: pule.' }], S_COPIA, modelo)).linhas || []).join('\n'), prompt);
-  const [a, ...bs] = await Promise.all([comparar(imagem, prompt, modelo), ...(await faixas(buf, mime)).map(f => copiar(f).catch(e => { console.error('[ilustracao] cópia', String(e && e.message).slice(0, 160)); return []; }))]);
-  const b = bs.flat().filter((x, i, l) => l.findIndex(y => y.na_imagem === x.na_imagem) === i);
+  const copiar = async f => (JSON.parse(await chamarGeminiPartes('Você transcreve imagens caractere por caractere, sem corrigir nada.', [f, { text: 'Copie todo o texto desenhado, uma linha por item, exatamente como está. Há erros de grafia e de acento de propósito: repare na direção de cada acento (é ou ê, á ou à, ó ou ô) e mantenha os erros. Palavra cortada na borda da imagem: pule.' }], S_COPIA, modelo)).linhas || []).join('\n');
+  const [a, ...bs] = await Promise.all([comparar(imagem, prompt, modelo), ...(await faixas(buf, mime)).map(f => copiar(f).catch(e => { console.error('[ilustracao] cópia', String(e && e.message).slice(0, 160)); return null; }))]);
+  const copia = bs.filter(Boolean).join('\n'), b = letrasTrocadas(copia, prompt);
+  if (copia && !bs.includes(null) && cartoesDeOutraAula(copia, prompt)) return [{ na_imagem: 'cartões de outra versão da aula', certo: 'os cartões do mapa atual' }].concat(a, b);
   return a.concat(b.filter(x => !a.some(y => String(y.na_imagem).toLowerCase().includes(x.na_imagem))));
 }
 async function comparar(imagem, prompt, modelo) {
@@ -188,7 +205,7 @@ module.exports = async (req, res) => {
     const quem = await alunoDoToken(req);
     if (!quem || !ehAdmin(quem.email)) return res.status(403).json({ erro: 'Área restrita' });
     const p = await pacoteDo(db, chave), inf = await infoDo(db, topico_id), f = await fetch(atual.url);
-    if (!p || !f.ok) return res.status(200).json({ status: 'pronta', url: atual.url, erro: p ? 'imagem não abriu' : 'sem aula' });
+    if (!completa(p) || !f.ok) return res.status(200).json({ status: 'pronta', url: atual.url, erro: completa(p) ? 'imagem não abriu' : 'aula incompleta' });
     const erros = await errosNaPagina(Buffer.from(await f.arrayBuffer()), /png$/.test(atual.url) ? 'image/png' : 'image/jpeg', montarPrompt(p, inf));
     if (!erros.length) await db.execute({ sql: 'UPDATE ilustracoes SET revisada_em = ? WHERE url = ?', args: [agora(), atual.url] });
     if (!erros.length || !b.refazer) return res.status(200).json({ status: 'pronta', url: atual.url, erros });
@@ -207,8 +224,8 @@ module.exports = async (req, res) => {
   const acesso = await acessoDoAluno(aluno);
   if (!acesso.liberado) return res.status(402).json({ erro: 'Seu período de teste terminou' });
 
-  const p = await pacoteDo(db, chave);
-  if (!p) return res.status(404).json({ erro: 'A aula deste assunto ainda está sendo escrita' });
+  const p = await pacotePronto(db, chave);
+  if (!completa(p)) return res.status(p ? 409 : 404).json({ status: 'erro', erro: 'A aula deste assunto ainda está sendo escrita' });
   const info = await infoDo(db, topico_id);
   const marca = marcaDoTexto(montarPrompt(p, info));
   const pronta = await jaDesenhada(db, marca);
@@ -238,4 +255,4 @@ module.exports = async (req, res) => {
     return res.status(502).json({ status: 'erro', erro: 'Não consegui desenhar a página agora. Tente de novo em instantes.' });
   }
 };
-Object.assign(module.exports, { pacoteDo, infoDo, chaveDe, desenhar, letrasTrocadas });
+Object.assign(module.exports, { pacoteDo, infoDo, chaveDe, desenhar, letrasTrocadas, cartoesDeOutraAula });

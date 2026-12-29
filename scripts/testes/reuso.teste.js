@@ -4,10 +4,10 @@ const { banco, chamar, teste, fim, novoAluno } = require('./_apoio');
 const antes = Module._load;
 Module._load = function (nome, ...r) { return nome === '@vercel/blob' ? { put: async c => ({ url: 'https://blob.test/' + c }) } : antes.call(this, nome, ...r); };
 process.env.OPENAI_API_KEY = 'x'; process.env.BLOB_READ_WRITE_TOKEN = 'x';
-let desenhos = [], textos = 0, revisoes = 0, borrada = 0;
+let desenhos = [], textos = 0, revisoes = 0, borrada = 0, copia = '{"linhas":[]}'; process.env.ILUSTRACAO_ESPERA_MS = '4000';
 globalThis.fetch = async (u, o) => {
   if (/openai/.test(String(u))) { desenhos.push(JSON.parse(o.body)); return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from([255, 216, 1]).toString('base64') }] })); }
-  if (/caractere por caractere/.test(String(o && o.body))) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"linhas":[]}' }] }, finishReason: 'STOP' }] }));
+  if (/caractere por caractere/.test(String(o && o.body))) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: copia }] }, finishReason: 'STOP' }] }));
   if (/revisor de provas/.test(String(o && o.body))) { revisoes++; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ erros: borrada-- > 0 ? [{ na_imagem: 'fronece', certo: 'fornece' }] : [] }) }] }, finishReason: 'STOP' }] })); }
   textos++; return new Response('{}', { status: 500 });
 };
@@ -70,6 +70,16 @@ const topico = (dono, banca, disc, nome) => {
     const { letrasTrocadas } = require('../../api/ilustracao'), t = 'Defender o território francês. IaaS fornece infraestrutura no Maranhão';
     assert.deepEqual(letrasTrocadas('território francés', t), [{ na_imagem: 'francés', certo: 'francês' }]); assert.equal(letrasTrocadas('IaaS fronece', t)[0].certo, 'fornece');
     assert.deepEqual(letrasTrocadas('DEFENDER O TERRITÓRIO FRANCÊS\nMAPA DO TESOURO, MARANHÃO, territórios', t), []);
+  });
+  await teste('aula ainda sem o mapa: espera ficar pronta, e sem ele não desenha cartões inventados', async () => {
+    const t = topico(id(b), 'Cebraspe', 'Português', 'Nova'), { mapa, ...semMapa } = aula, põe = (k, v) => banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(k, JSON.stringify(v), 'x');
+    põe(t + '::texto', semMapa); desenhos = []; const r = await chamar('ilustracao', { token: b, corpo: { topico_id: t } }); assert.equal(r.d.status, 'erro'); assert.equal(desenhos.length, 0);
+    setTimeout(() => põe(t + '::apoio', { mapa: { ramos: [{ titulo: 'Chegou', itens: ['z'] }] } }), 500);
+    assert.equal((await chamar('ilustracao', { token: b, corpo: { topico_id: t } })).d.status, 'pronta'); assert(desenhos[0].prompt.includes('Chegou'));
+  });
+  await teste('página com os cartões de outra aula é percebida', async () => {
+    const { cartoesDeOutraAula } = require('../../api/ilustracao'), p = '- título "Aliança Indígena"\n    • x\n- título "Reação Portuguesa"\n- título "Legado Histórico"';
+    assert(cartoesDeOutraAula('Data\nFundador\nLegado histórico', p)); assert(!cartoesDeOutraAula('ALIANÇA\nINDÍGENA\nReação portuguesa', p));
   });
   fim(); process.exit(process.exitCode || 0);
 })();
