@@ -63,13 +63,13 @@ function repetido(ac) { const n = ac.itens.map(t => cru((separar(t) || ['', t])[
 function maceteFraco(ac) {
   if (!ac || !Array.isArray(ac.itens)) return false;
   const p = ac.itens.map(separar); if (p.some(x => !x)) return false;
-  return repetido(ac) || (p.every(([r]) => r.length === 1) ? !falavel(p.map(([r]) => cru(r)).join('')) : !variado(p.map(([r]) => cru(r))));
+  return ac.itens.some(t => /[_*#`]/.test(t)) || repetido(ac) || (p.every(([r]) => r.length === 1) ? !falavel(p.map(([r]) => cru(r)).join('')) : !variado(p.map(([r]) => cru(r))));
 }
 
 // termos: [{ nomes: ['Autoatendimento', 'Self-service'], explicacao }]. Devolve { sigla, itens } com as letras certas, ou null.
 function montarMacete(termos, ordemImporta) {
   let lista = (termos || []).map(t => ({
-    nomes: (t.nomes || []).map(x => String(x || '').trim().replace(/^(o|a|os|as|um|uma)\s+/i, '')).filter(x => /^[a-z]/.test(cru(x)) && x.length <= 40).slice(0, 2),
+    nomes: (t.nomes || []).map(x => String(x || '').replace(/[_*#`]/g, '').trim().replace(/^(o|a|os|as|um|uma)\s+/i, '')).filter(x => /^[a-z]/.test(cru(x)) && x.length <= 40).slice(0, 2),
     ex: String(t.explicacao || '').trim().replace(/\.+$/, '')
   })).filter(t => t.nomes.length && t.ex);
   lista = lista.filter((t, i) => lista.findIndex(x => cru(x.nomes[0]) === cru(t.nomes[0])) === i).slice(0, 6);
