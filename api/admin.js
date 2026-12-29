@@ -101,11 +101,13 @@ module.exports = async (req, res) => {
     // revisão de grafia das aulas salvas: lê aos poucos (a gestora vê a lista) e só troca o que for mandado de volta
     if (req.method === 'POST' && (req.body || {}).acao === 'revisar_grafia') {
       const { textosDe, trocarGrafia, revisarGrafia } = require('./_grafia');
+      // só leitura: a aula como está guardada, sem mandar escrever nada
+      if (Array.isArray(req.body.ver)) return res.status(200).json({ ok: true, aulas: await Promise.all(req.body.ver.slice(0, 30).map(async ch => { const r = (await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [String(ch)] })).rows[0]; return { chave: ch, aula: r ? JSON.parse(r.json) : null }; })) });
       if (Array.isArray(req.body.trocas)) {
         const feitas = [];
         for (const g of req.body.trocas.slice(0, 60)) for (const ch of g.chaves || []) {
           const r = (await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [String(ch)] })).rows[0]; if (!r) continue;
-          const p = JSON.parse(r.json), n = trocarGrafia(p, g.lista); if (!n) continue;
+          const p = JSON.parse(r.json), n = trocarGrafia(p, g.lista, g.tudo ? Object.keys(p).filter(k => k !== 'correcoes_grafia') : null); if (!n) continue;
           p.correcoes_grafia = (p.correcoes_grafia || []).concat(g.lista.map(t => ({ de: t.de, para: t.para })));
           const u = await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ? AND json = ?', args: [JSON.stringify(p), String(ch), r.json] });
           feitas.push({ chave: ch, trocas: n, gravou: u.rowsAffected });

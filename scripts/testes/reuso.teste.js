@@ -96,6 +96,8 @@ const topico = (dono, banca, disc, nome) => {
     const k = banco.prepare("SELECT topico_id FROM conteudos WHERE json LIKE '%Cartão 1%'").get().topico_id;
     const r = await chamar('admin', { token: a, corpo: { acao: 'revisar_grafia', trocas: [{ chaves: [k], lista: [{ de: 'Cartão 1', para: 'Quadro 1' }] }] } }); assert.equal(r.d.feitas.length, 1);
     assert.equal(JSON.parse(banco.prepare('SELECT json FROM conteudos WHERE topico_id = ?').get(k).json).mapa.ramos[0].titulo, 'Quadro 1');
+    const v = await chamar('admin', { token: a, corpo: { acao: 'revisar_grafia', ver: [k, 'nada'] } }); assert.equal(v.d.aulas[0].aula.mapa.ramos[0].titulo, 'Quadro 1'); assert.equal(v.d.aulas[1].aula, null);
+    await chamar('admin', { token: a, corpo: { acao: 'revisar_grafia', trocas: [{ tudo: true, chaves: [k], lista: [{ de: 'Frase inteira', para: 'Frase completa' }] }] } }); assert(JSON.parse(banco.prepare('SELECT json FROM conteudos WHERE topico_id = ?').get(k).json).resumo.startsWith('Frase completa'));
   });
   await teste('página com os cartões de outra aula é percebida', async () => {
     const { cartoesDeOutraAula } = require('../../api/ilustracao'), p = '- título "Aliança Indígena"\n    • x\n- título "Reação Portuguesa"\n- título "Legado Histórico"';

@@ -11,7 +11,7 @@ function textosDe(p) {
   return l;
 }
 // troca dentro dos campos de destaque; não toca no resto da aula. Devolve quantas trocas fez.
-function trocarGrafia(p, trocas) {
+function trocarGrafia(p, trocas, campos) {
   let n = 0;
   const muda = v => {
     if (typeof v === 'string') { for (const t of trocas) if (v.includes(t.de)) { v = v.split(t.de).join(t.para); n++; } return v; }
@@ -19,7 +19,7 @@ function trocarGrafia(p, trocas) {
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, muda(x)]));
     return v;
   };
-  for (const c of CAMPOS) if (p[c]) p[c] = muda(p[c]);
+  for (const c of campos || CAMPOS) if (p[c]) p[c] = muda(p[c]);
   return n;
 }
 const conta = t => t.trim().split(/\s+/).length;
