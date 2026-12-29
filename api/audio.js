@@ -2,7 +2,7 @@
 // POST {topico_id, tipo:'podcast'|'musica'} → {audio_base64, mime:'audio/wav'}
 // Usa o TTS do Gemini (mesma GEMINI_API_KEY). Guarda em cache no Turso quando couber.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, falhaIA, ehAdmin } = require('./_lib');
-const { faltaAcento, consertarAcentos, paraFala, paraMp3, cantar, somDaResposta } = require('./_fala');
+const { faltaAcento, consertarAcentos, paraFala, paraMp3, cantar, somDaResposta, marcaDoTexto } = require('./_fala');
 
 const VOZ_A = process.env.GEMINI_VOZ_A || 'Kore';   // ANA
 const VOZ_B = process.env.GEMINI_VOZ_B || 'Puck';   // LÉO
@@ -360,12 +360,26 @@ module.exports = async (req, res) => {
       }
     }
 
+    // O mesmo texto já gravado para outro aluno toca na hora, sem gravar de novo.
+    const m0 = pacote.musica || {};
+    const geral = 'geral:' + marcaDoTexto(kind === 'musica' ? m0.estilo + ' ' + m0.letra : pacote.podcast);
+    const guardar = dados => db.batch([chave, geral].map(id => ({
+      sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)', args: [id, kind, dados, agora()]
+    })), 'write');
+    if (!refazer) {
+      const g = await db.execute({ sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?', args: [geral, kind, VOZ_NOVA_EM] });
+      if (g.rows.length) {
+        await db.execute({ sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)', args: [chave, kind, g.rows[0].dados, agora()] });
+        return await entregar(g.rows[0].dados, { cache: true });
+      }
+    }
+
     // Música de verdade, cantada e com instrumentos. Se não sair, a letra é recitada como antes.
     if (kind === 'musica' && process.env.BLOB_READ_WRITE_TOKEN && (process.env.MUSICA_CANTADA === '1' || ehAdmin(aluno.email))) {
       try {
         const m = await cantar(pacote.musica, 140000 - (Date.now() - comecou));
         const dados = await arquivar(m.mp3) + ' cantada';
-        await db.execute({ sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)', args: [chave, kind, dados, agora()] });
+        await guardar(dados);
         return await entregar(dados, { modelo: m.modelo });
       } catch (e) {
         console.error('[musica]', String(e && e.message).slice(0, 300));
@@ -454,10 +468,10 @@ module.exports = async (req, res) => {
 
     // cache best-effort (áudio grande pode não caber numa linha)
     try {
-      await db.execute({
-        sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)',
-        args: [chave, kind, wav, agora()]
-      });
+      // letra só recitada (música fora do ar) não vai para todos: a cantada entra na próxima vez
+      if (kind === 'musica' && process.env.MUSICA_CANTADA === '1') {
+        await db.execute({ sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)', args: [chave, kind, wav, agora()] });
+      } else await guardar(wav);
       await db.execute({ sql: "DELETE FROM audios WHERE topico_id = ? AND tipo LIKE ?", args: [chave, kind + ':%'] });
     } catch (_) {}
 

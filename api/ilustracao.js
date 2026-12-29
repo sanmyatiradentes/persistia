@@ -4,19 +4,24 @@
 //   GET  /api/ilustracao?topico_id=..&parte=..&partes=..  → { status: 'pronta'|'gerando'|'nao_tem'|'sem_chave', url }
 //   POST /api/ilustracao { topico_id, parte, partes }      → gera se ainda não existe (leva ~1 min)
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno } = require('./_lib');
+const { marcaDoTexto } = require('./_fala');
 
 const MODELO = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2';
-const QUALIDADE = process.env.OPENAI_IMAGE_QUALITY || 'medium';   // ~US$ 0,05 por página (teste da Desenhaula)
+const QUALIDADE = process.env.OPENAI_IMAGE_QUALITY || 'low';   // ~US$ 0,007 por página; 'medium' custa US$ 0,044 e o texto sai igual (teste de 28/12/2026)
 
 let tabela = false;
 async function garantirTabela(db) {
   if (tabela) return;
   await db.execute(`CREATE TABLE IF NOT EXISTS ilustracoes (
     chave TEXT PRIMARY KEY, url TEXT, status TEXT NOT NULL, erro TEXT, criado_em TEXT, atualizado_em TEXT)`);
+  try { await db.execute('ALTER TABLE ilustracoes ADD COLUMN marca TEXT'); } catch (_) { /* já existe */ }
   tabela = true;
 }
 const chaveDe = (t, parte, partes) => (Number(partes) > 1 && parte) ? String(t) + ':' + parte + '/' + partes : String(t);
-const curto = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const curto = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t;
+  // nunca corta palavra nem deixa "…" para a página desenhar: termina na última pausa que couber
+  const c = t.slice(0, n + 1), pausa = Math.max(c.lastIndexOf('. '), c.lastIndexOf('; '), c.lastIndexOf(', '), c.lastIndexOf(' — '));
+  return (pausa > n * 0.5 ? c.slice(0, pausa) : c.slice(0, Math.max(c.lastIndexOf(' '), 1))).replace(/[\s,;:—–-]+$/, '').replace(/(\s+(a|o|as|os|e|de|do|da|dos|das|em|no|na|nos|nas|por|com|para))+$/i, ''); };
 
 // junta o pacote do assunto, esteja ele consolidado ou ainda em blocos (texto, apoio, midia, pratica)
 async function pacoteDo(db, chave) {
@@ -29,11 +34,11 @@ async function pacoteDo(db, chave) {
 function montarPrompt(p, info) {
   const ramos = ((p.mapa || {}).ramos || []).slice(0, 6).map(r =>
     `- ${curto(r.titulo, 40)}: ${(r.itens || []).slice(0, 2).map(i => curto(i, 60)).join('; ')}`).join('\n');
-  const ac = p.acronimo && p.acronimo.sigla ? `${p.acronimo.sigla} — ${(p.acronimo.itens || []).slice(0, 6).map(i => { const m = String(i).match(/^\s*([^\s—–:-]{1,3})\s*[—–:-]\s*([^:.;]+)/); return m ? m[1] + ' = ' + curto(m[2], 34) : curto(i, 40); }).join(' · ') + ' (escreva cada letra com o seu significado)'}` : '';
-  const peg = (p.pegadinhas || []).slice(0, 2).map(x => '- ' + curto(x, 110)).join('\n');
+  const ac = p.acronimo && p.acronimo.sigla ? `${p.acronimo.sigla} — ${(p.acronimo.itens || []).slice(0, 12).map(i => { const m = String(i).match(/^\s*([^\s—–:-]{1,3})\s*[—–:-]\s*([^:.;]+)/); return m ? m[1] + ' = ' + curto(m[2], 34) : curto(i, 40); }).join(' · ') + ' (escreva cada letra com o seu significado)'}` : '';
+  const peg = (p.pegadinhas || []).slice(0, 2).map(x => '- ' + curto(x, 170)).join('\n');
   const cena = (p.cenas || [])[0];
   const metafora = cena ? `${curto(cena.legenda, 120)} (elementos: ${(cena.rotulos || []).slice(0, 4).join(', ')})` : '';
-  const titulo = curto(info.topico || p.topico, 80) + (Number(p.partes) > 1 && p.subtitulo ? ' — ' + curto(p.subtitulo, 60) : '');
+  const titulo = curto(info.topico || p.topico, 110) + (Number(p.partes) > 1 && p.subtitulo ? ' — ' + curto(p.subtitulo, 100) : '');
   return `Crie UMA página de livro didático premium, em formato retrato, que ensine o assunto abaixo para quem estuda para concurso público no Brasil.
 
 ESTILO: ilustração editorial colorida, rica e alegre, fundo branco, com cara de apostila didática de alta qualidade. Nada monocromático: paleta de 6 cores vivas de famílias diferentes (verde #0B9F74, violeta #6D5BF5, laranja #E0681F, azul #1E88E5, rosa #E0457B, amarelo-sol #F2B705); cada conceito em um cartão de cor diferente, com ícone desenhado. Tipografia grande, limpa e legível. Sem logotipos, sem marcas d'água, sem pessoas reais.
@@ -75,6 +80,30 @@ async function gerar(db, chave, p, info) {
   return b.url;
 }
 
+// Página já desenhada para outro aluno com o mesmo conteúdo. As antigas, sem marca, recebem a sua
+// aos poucos (40 por vez), para também servirem.
+async function jaDesenhada(db, marca) {
+  const buscar = () => db.execute({ sql: "SELECT url FROM ilustracoes WHERE marca = ? AND status = 'pronta' AND url IS NOT NULL LIMIT 1", args: [marca] });
+  let r = await buscar();
+  if (r.rows.length) return r.rows[0].url;
+  const velhas = (await db.execute("SELECT chave FROM ilustracoes WHERE marca IS NULL AND status = 'pronta' LIMIT 40")).rows;
+  if (!velhas.length) return null;
+  await Promise.all(velhas.map(async v => {
+    const [id, pp] = String(v.chave).split(':');
+    const p = await pacoteDo(db, v.chave);
+    await db.execute({ sql: 'UPDATE ilustracoes SET marca = ? WHERE chave = ?', args: [p ? marcaDoTexto(montarPrompt(p, await infoDo(db, id))) : 'sem aula', v.chave] });
+  }));
+  r = await buscar();
+  return r.rows.length ? r.rows[0].url : null;
+}
+async function infoDo(db, id) {
+  const ctx = await db.execute({
+    sql: `SELECT t.nome AS topico, d.nome AS disciplina FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id WHERE t.id = ?`,
+    args: [String(id)]
+  });
+  return ctx.rows[0] || {};
+}
+
 module.exports = async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -103,11 +132,17 @@ module.exports = async (req, res) => {
 
   const p = await pacoteDo(db, chave);
   if (!p) return res.status(404).json({ erro: 'A aula deste assunto ainda está sendo escrita' });
-  const ctx = await db.execute({
-    sql: `SELECT t.nome AS topico, d.nome AS disciplina FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id WHERE t.id = ?`,
-    args: [String(topico_id)]
-  });
-  const info = ctx.rows[0] || {};
+  const info = await infoDo(db, topico_id);
+  const marca = marcaDoTexto(montarPrompt(p, info));
+  const pronta = await jaDesenhada(db, marca);
+  if (pronta) {
+    await db.execute({
+      sql: `INSERT INTO ilustracoes (chave, url, status, marca, criado_em, atualizado_em) VALUES (?, ?, 'pronta', ?, ?, ?)
+            ON CONFLICT(chave) DO UPDATE SET url = excluded.url, status = 'pronta', erro = NULL, marca = excluded.marca, atualizado_em = excluded.atualizado_em`,
+      args: [chave, pronta, marca, agora(), agora()]
+    });
+    return res.status(200).json({ status: 'pronta', url: pronta });
+  }
 
   // trava: um aluno gera, os outros esperam a mesma imagem
   const ts = agora();
@@ -118,7 +153,7 @@ module.exports = async (req, res) => {
   });
   try {
     const url = await gerar(db, chave, p, info);
-    await db.execute({ sql: "UPDATE ilustracoes SET status = 'pronta', url = ?, atualizado_em = ? WHERE chave = ?", args: [url, agora(), chave] });
+    await db.execute({ sql: "UPDATE ilustracoes SET status = 'pronta', url = ?, marca = ?, atualizado_em = ? WHERE chave = ?", args: [url, marca, agora(), chave] });
     return res.status(200).json({ status: 'pronta', url });
   } catch (e) {
     console.error('[ilustracao]', chave, String(e).slice(0, 300));

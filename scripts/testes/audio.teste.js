@@ -59,6 +59,14 @@ const por = (id, extra) => banco.prepare('INSERT OR REPLACE INTO conteudos (topi
     quebra = 'lyria-4'; assert.equal((await pedir({ refazer: true, aceita_url: true }, 'musica')).d.cantada, true);
     quebra = 'lyria'; const r = await pedir({ refazer: true, aceita_url: true }, 'musica'); assert.equal(r.s, 200); assert(!r.d.cantada); assert(r.d.audio_base64 || r.d.url); quebra = '';
   });
+  await teste('outro aluno com o mesmo texto ouve na hora, sem gravar de novo; texto diferente grava o seu', async () => {
+    const outro = await novoAluno(), pede = (id, tipo) => chamar('audio', { token: outro, corpo: { topico_id: id, tipo, aceita_url: true } });
+    por('t1'); await pedir({ refazer: true, aceita_url: true }, 'musica'); await ate({ refazer: true, aceita_url: true });
+    por('t2'); const n = pedidos.filter(p => /interactions$/.test(p.u)).length;
+    const m = await pede('t2', 'musica'), v = await pede('t2', 'podcast');
+    assert(m.d.cache && m.d.cantada && v.d.cache && (v.d.url || v.d.audio_base64)); assert.equal(pedidos.filter(p => /interactions$/.test(p.u)).length, n);
+    por('t3', { musica: { estilo: 'Samba', letra: 'Outra letra, de outro assunto' } }); assert(!(await pede('t3', 'musica')).d.cache);
+  });
   await teste('conserto em lote e teste da voz: só a gestora', async () => { assert.equal((await pedir({ consertar: true })).s, 403); assert.equal((await pedir({ teste: true })).s, 403); });
   fim();
 })();

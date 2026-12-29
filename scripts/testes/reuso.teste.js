@@ -1,0 +1,51 @@
+// node scripts/testes/reuso.teste.js: a mesma aula e a mesma página ilustrada servem a mais de um aluno
+const assert = require('assert'), Module = require('module');
+const { banco, chamar, teste, fim, novoAluno } = require('./_apoio');
+const antes = Module._load;
+Module._load = function (nome, ...r) { return nome === '@vercel/blob' ? { put: async c => ({ url: 'https://blob.test/' + c }) } : antes.call(this, nome, ...r); };
+process.env.OPENAI_API_KEY = 'x'; process.env.BLOB_READ_WRITE_TOKEN = 'x';
+let desenhos = [], textos = 0;
+globalThis.fetch = async (u, o) => {
+  if (/openai/.test(String(u))) { desenhos.push(JSON.parse(o.body)); return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from([255, 216, 1]).toString('base64') }] })); }
+  textos++; return new Response('{}', { status: 500 });
+};
+const par = 'Frase inteira e correta sobre o assunto, com tudo o que a prova cobra dele. '.repeat(3).trim();
+const aula = { resumo: [par, par, par].join('\n\n'), conferido_em: 'x', gabarito_v: 99, questoes: [], questoes_me: [], mapa: { centro: 'c', ramos: [{ titulo: 'T', itens: ['a', 'b'] }] },
+  acronimo: { sigla: 'GARANTIA', itens: [...'GARANTIA'].map(l => l + ' — Palavra' + l + ': x') }, pegadinhas: ['Confundir a regra de mandato permitindo recondução, quando a lei veda totalmente a recondução para o mesmo cargo de dirigente da agência.'] };
+let k = 0;
+const topico = (dono, banca, disc, nome) => {
+  k++; banco.prepare('INSERT INTO editais (id, aluno_id, titulo, banca, criado_em) VALUES (?,?,?,?,?)').run('e' + k, dono, 'E' + k, banca, 'x');
+  banco.prepare('INSERT INTO disciplinas (id, edital_id, nome, ordem) VALUES (?,?,?,1)').run('d' + k, 'e' + k, disc);
+  banco.prepare('INSERT INTO topicos (id, disciplina_id, nome, ordem) VALUES (?,?,?,1)').run('t' + k, 'd' + k, nome); return 't' + k;
+};
+(async () => {
+  const a = await novoAluno(), b = await novoAluno();
+  const id = t => banco.prepare('SELECT aluno_id FROM sessoes WHERE token = ?').get(t).aluno_id;
+  const abrir = t => chamar('conteudo', { token: b, url: '/api/conteudo?topico_id=' + t });
+  await chamar('conteudo', { token: a, url: '/api/conteudo?topico_id=nada' });
+  const t1 = topico(id(a), 'Cebraspe', 'Língua Portuguesa', '2.3 Emprego da crase');
+  banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t1, JSON.stringify(aula), 'x');
+  let t2;
+  await teste('mesma aula com numeração, acento ou nome da disciplina diferente: abre sem chamar a IA', async () => {
+    t2 = topico(id(b), 'CEBRASPE', 'Português', 'Emprego da Crase.'); const n = textos;
+    const r = await abrir(t2); assert.equal(r.s, 200); assert.equal(r.d.resumo, aula.resumo); assert.equal(textos, n);
+  });
+  await teste('outra banca ou outra matéria não pega a aula', async () => {
+    for (const x of [['FGV', 'Português', 'Emprego da crase'], ['Cebraspe', 'Direito Penal', 'Emprego da crase'], ['Cebraspe', 'Português', 'Emprego da vírgula']])
+      assert.notEqual((await abrir(topico(id(b), ...x))).d.resumo, aula.resumo);
+  });
+  await teste('página ilustrada: uma vez para os dois alunos, econômica e sem texto cortado', async () => {
+    const r1 = await chamar('ilustracao', { token: a, corpo: { topico_id: t1 } }); assert.equal(r1.d.status, 'pronta');
+    banco.prepare('UPDATE ilustracoes SET marca = NULL').run();      // como as desenhadas antes de hoje
+    banco.prepare('UPDATE topicos SET nome = ? WHERE id = ?').run('2.3 Emprego da crase', t2); banco.prepare('UPDATE disciplinas SET nome = ? WHERE id = ?').run('Língua Portuguesa', 'd2');
+    const r2 = await chamar('ilustracao', { token: b, corpo: { topico_id: t2 } });
+    assert.equal(r2.d.url, r1.d.url); assert.equal(desenhos.length, 1); assert.equal(desenhos[0].quality, 'low');
+    assert(!desenhos[0].prompt.includes('…')); assert(desenhos[0].prompt.includes('I = PalavraI · A = PalavraA'));
+    assert.equal((await chamar('ilustracao', { token: b, url: '/api/ilustracao?topico_id=' + t2 })).d.url, r1.d.url);
+  });
+  await teste('conteúdo diferente ganha a sua página', async () => {
+    const t = topico(id(b), 'Cebraspe', 'Português', 'Outra coisa'); banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t, JSON.stringify({ ...aula, mapa: { ramos: [{ titulo: 'Z', itens: ['z'] }] } }), 'x');
+    await chamar('ilustracao', { token: b, corpo: { topico_id: t } }); assert.equal(desenhos.length, 2);
+  });
+  fim(); process.exit(process.exitCode || 0);
+})();

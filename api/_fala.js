@@ -182,4 +182,8 @@ function somDaResposta(d) {
   return sons[sons.length - 1] || null;
 }
 
-module.exports = { semAcento, faltaAcento, aplicarAcentos, acentuar, consertarAcentos, paraFala, paraMp3, letraEmPartes, pedidoDeMusica, cantar, somDaResposta };
+// Mesmo texto → mesma marca, ainda que os acentos ou a pontuação difiram. É o que deixa
+// o áudio e a imagem de um aluno servirem a todos os que têm aquele mesmo texto de aula.
+const marcaDoTexto = t => require('crypto').createHash('sha1').update(semAcento(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()).digest('hex');
+
+module.exports = { marcaDoTexto, semAcento, faltaAcento, aplicarAcentos, acentuar, consertarAcentos, paraFala, paraMp3, letraEmPartes, pedidoDeMusica, cantar, somDaResposta };

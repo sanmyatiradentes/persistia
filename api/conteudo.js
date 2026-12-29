@@ -3,7 +3,7 @@
 // recebe menos teoria e menos questões que um de 2 h, e um tópico grande é
 // dividido em partes (parte 2 de 3), cada uma com seu próprio pacote.
 // GET ?topico_id=...&parte=2  → {subtitulo, resumo, acronimo, trecho_chave, questoes, ...}
-const { semRepetidosNaAula: semRepetidos, semAsDeOutraParte } = require('./_semelhanca');
+const { semRepetidosNaAula: semRepetidos, semAsDeOutraParte, chaveDoAssunto } = require('./_semelhanca');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA, MODELO_LEVE } = require('./_lib');
 const { consertarAcentos } = require('./_fala');
 const { fonteOficial } = require('./_fontes');
@@ -442,16 +442,22 @@ module.exports = async (req, res) => {
       const emProducao = await db.execute({ sql: 'SELECT 1 FROM conteudos WHERE topico_id LIKE ? LIMIT 1', args: [chave + '::%'] });
       if (!ehLocal && !norma && !emProducao.rows.length) {
         const sufixo = partes > 1 ? ':' + parte + '/' + partes : '';
-        const igual = await db.execute({
-          sql: `SELECT c.json FROM topicos t2
+        // "2.3 Crase" e "Crase", "Português" e "Língua Portuguesa": é a mesma aula (regra em _semelhanca.js).
+        // Só os nomes são lidos aqui; o pacote, que é grande, vem depois e só o do assunto certo.
+        const assunto = chaveDoAssunto(t.rows[0].disciplina, t.rows[0].topico);
+        const nomes = await db.execute({
+          sql: `SELECT c.topico_id AS chave, t2.nome AS topico, d2.nome AS disciplina FROM topicos t2
                 JOIN disciplinas d2 ON d2.id = t2.disciplina_id
                 JOIN editais e2 ON e2.id = d2.edital_id
                 JOIN conteudos c ON c.topico_id = t2.id || ?
                 LEFT JOIN normas_locais n ON n.topico_id = t2.id
-                WHERE t2.id <> ? AND lower(t2.nome) = lower(?) AND lower(d2.nome) = lower(?)
-                  AND COALESCE(e2.banca, '') = COALESCE(?, '') AND n.topico_id IS NULL LIMIT 1`,
-          args: [sufixo, topicoId, t.rows[0].topico, t.rows[0].disciplina, t.rows[0].banca || null]
+                WHERE t2.id <> ? AND lower(COALESCE(e2.banca, '')) = lower(COALESCE(?, '')) AND n.topico_id IS NULL`,
+          args: [sufixo, topicoId, t.rows[0].banca || null]
         });
+        const mesma = assunto && nomes.rows.find(r => chaveDoAssunto(r.disciplina, r.topico) === assunto);
+        const igual = mesma
+          ? await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [mesma.chave] })
+          : { rows: [] };
         if (igual.rows.length) {
           const copia = JSON.parse(igual.rows[0].json);
           if (pacoteCompleto(copia, 3)) {
