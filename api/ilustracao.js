@@ -63,8 +63,9 @@ async function errosNaPagina(buf, mime, prompt) {
     'Liste em "erros" só palavras com letra trocada, faltando, sobrando, invertida, borrada a ponto de não se ler, ou acento errado, com "na_imagem" exatamente como aparece e "certo" como deveria ser. ' +
     'Não é erro: maiúsculas, negrito, quebra de linha, ordem, item omitido, palavra repetida na ilustração ou pontuação. Sem erro, lista vazia.\n\nTEXTO PEDIDO\n' + prompt.slice(prompt.indexOf('LAYOUT:'));
   const bruto = await chamarGeminiPartes('Você revisa imagens de material didático em português do Brasil.', [{ inlineData: { mimeType: mime, data: buf.toString('base64') } }, { text: pedido }], S_LEITURA, process.env.GEMINI_REVISOR_MODEL || 'gemini-3.6-flash');
-  // apontamento em que as duas palavras são iguais não vale
-  return (JSON.parse(bruto).erros || []).filter(e => e && String(e.na_imagem).trim().toLowerCase() !== String(e.certo).trim().toLowerCase());
+  // só pontuação ou maiúscula de diferença não vale; reticências sim, porque é texto cortado
+  const so = t => String(t || '').toLowerCase().replace(/\.{3}/g, '…').replace(/[^a-zà-ÿ0-9…]+/g, ' ').trim();
+  return (JSON.parse(bruto).erros || []).filter(e => e && so(e.na_imagem) !== so(e.certo));
 }
 async function gerar(db, chave, p, info) {
   const prompt = montarPrompt(p, info), nome = 'ilustracoes/' + chave.replace(/[^a-zA-Z0-9_-]+/g, '_') + '-' + Date.now();
