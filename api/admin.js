@@ -408,7 +408,7 @@ module.exports = async (req, res) => {
              (SELECT tipo FROM eventos e WHERE e.aluno_id = a.id ORDER BY criado_em DESC LIMIT 1) AS ultimo_tipo,
              (SELECT detalhe FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'espera_aula' ORDER BY criado_em LIMIT 1) AS primeira_espera,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'saiu_esperando') AS saidas_esperando,
-             (SELECT titulo FROM editais ed WHERE ed.aluno_id = a.id ORDER BY ed.id = (SELECT edital_ativo FROM config g WHERE g.aluno_id = a.id) DESC, ed.criado_em DESC LIMIT 1) AS edital,
+             (SELECT ed.titulo FROM editais ed LEFT JOIN config g ON g.aluno_id = ed.aluno_id WHERE ed.aluno_id = a.id ORDER BY (ed.id = g.edital_ativo) DESC, ed.criado_em DESC LIMIT 1) AS edital,
              (SELECT COUNT(DISTINCT date(e.criado_em, '-4 hours')) FROM eventos e WHERE e.aluno_id = a.id) AS dias_ativos,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'revisao_concluida') AS revisoes
       FROM alunos a LEFT JOIN assinaturas s ON s.aluno_id = a.id
