@@ -10,9 +10,9 @@
 // cadastrado mais recentemente antes daquele evento.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, hojeLocal, diaLocal } = require('./_lib');
 const { numerosDoAluno, seguidos } = require('./_numeros');
-const { semRepetidas } = require('./_plano');
+const { semRepetidas, totais } = require('./_plano');
 const { repetidos, assuntosRepetidos } = require('./_repetidos');
-const { norma } = require('./_semelhanca');
+const { norma, tituloDoEdital } = require('./_semelhanca');
 
 const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '').trim().toLowerCase();
 
@@ -34,6 +34,8 @@ module.exports = async (req, res) => {
     const pedido = String((req.query || {}).edital || '');
     const todos = pedido === 'todos' || !eds.rows.length;
     const alvo = todos ? null : (eds.rows.find(e => e.id === pedido) || ativo || eds.rows[eds.rows.length - 1]).id;
+
+    eds.rows = eds.rows.map(e => Object.assign({}, e, { titulo: tituloDoEdital(e.titulo) }));
 
     // de qual edital é cada "tópico — disciplina" (para os eventos antigos, sem marca)
     const tops = await db.execute({
@@ -68,26 +70,26 @@ module.exports = async (req, res) => {
     const conta = edId => todos || edId === alvo;
     // "todos juntos": o mesmo edital cadastrado duas vezes, ou o mesmo concurso com outra data
     // de prova, soma o cronograma uma vez só
-    const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true });
+    const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null);
     const contaPlano = edId => conta(edId) && !(todos && copias[edId]);
 
     // ----- cobertura do cronograma -----
     const cron = await db.execute({
-      sql: `SELECT c.id, c.topico_id, c.status, c.data, c.parte, c.partes, d.nome AS disciplina, d.edital_id, t.nome AS topico FROM cronograma c
+      sql: `SELECT c.id, c.topico_id, c.status, c.data, c.parte, c.partes, c.horas, d.nome AS disciplina, d.edital_id, t.nome AS topico FROM cronograma c
             JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
             WHERE c.aluno_id = ?`,
       args: [aluno.id]
     });
     const sessoes = semRepetidas(cron.rows, await assuntosRepetidos(db, aluno.id));
     const porDisc = {};
-    let total = 0, concl = 0;
     for (const r of sessoes) {
       if (!contaPlano(r.edital_id)) continue;
-      total++;
       porDisc[r.disciplina] = porDisc[r.disciplina] || { total: 0, concluidos: 0 };
       porDisc[r.disciplina].total++;
-      if (r.status === 'concluido') { concl++; porDisc[r.disciplina].concluidos++; }
+      if (r.status === 'concluido') porDisc[r.disciplina].concluidos++;
     }
+
+    const tot = totais(sessoes.filter(r => contaPlano(r.edital_id))), total = tot.sessoes, concl = tot.concluidas;
 
     // ----- cumprimento do plano: previsto até hoje × concluído (13/12/2026) -----
     // por disciplina, por mês e por verbo (do edital mostrado) e por edital (todos)
@@ -245,7 +247,7 @@ module.exports = async (req, res) => {
     return res.status(200).json({
       editais: eds.rows.map(e => ({ id: e.id, titulo: e.titulo, copia: !!copias[e.id], ativo: !!(ativo && ativo.id === e.id) })).reverse(),
       edital_mostrado: todos ? 'todos' : alvo,
-      cobertura: { total, concluidos: concl, pct: total ? Math.round(100 * concl / total) : 0 },
+      cobertura: { total, concluidos: concl, assuntos: tot.assuntos, assuntos_concluidos: tot.assuntos_concluidos, pct: total ? Math.round(100 * concl / total) : 0 },
       cumprimento,
       por_disciplina: Object.keys(porDisc).map(nome => ({
         nome, total: porDisc[nome].total, concluidos: porDisc[nome].concluidos,

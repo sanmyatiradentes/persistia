@@ -51,15 +51,19 @@ const curto = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, 
 
 // ---------- o que cada lembrete diz (dados do próprio aluno) ----------
 
+// as aulas de hoje do edital em estudo, sem repetição: a mesma lista da tela Plano
+async function sessoesDeHoje(db, alunoId, ed) {
+  const r = await db.execute({
+    sql: `SELECT c.id, c.topico_id, c.parte, t.nome, d.nome AS disc, c.status FROM cronograma c JOIN topicos t ON t.id = c.topico_id
+          JOIN disciplinas d ON d.id = t.disciplina_id
+          WHERE c.aluno_id = ? AND c.edital_id = ? AND c.data = ? ORDER BY c.ordem LIMIT 30`, args: [alunoId, ed ? ed.id : '', hojeLocal()] });   // o dia do plano é o das telas
+  return semRepetidas(r.rows, await assuntosRepetidos(db, alunoId));
+}
 async function msgEstudo(db, i, a) {
   // só o edital em estudo: com o mesmo edital cadastrado duas vezes, o lembrete contava em dobro
   const ed = await editalAtivo(db, i.aluno_id).catch(() => null);
   if (ed && diasAte(ed.data_prova) === 0) return null;   // dia da prova não tem aula
-  const r = await db.execute({
-    sql: `SELECT c.id, c.topico_id, c.parte, t.nome, d.nome AS disc, c.status FROM cronograma c JOIN topicos t ON t.id = c.topico_id
-          JOIN disciplinas d ON d.id = t.disciplina_id
-          WHERE c.aluno_id = ? AND c.edital_id = ? AND c.data = ? ORDER BY c.ordem LIMIT 30`, args: [i.aluno_id, ed ? ed.id : '', hojeLocal()] });   // o dia do plano é o das telas
-  const sessoes = semRepetidas(r.rows, await assuntosRepetidos(db, i.aluno_id)), pend = sessoes.filter(x => x.status !== 'concluido');
+  const sessoes = await sessoesDeHoje(db, i.aluno_id, ed), pend = sessoes.filter(x => x.status !== 'concluido');
   if (sessoes.length && !pend.length) return null;  // já estudou o assunto do dia
   const x = pend[0];
   return {
@@ -111,11 +115,8 @@ async function msgVerbo(db, i, a, v) {
   const feito = await db.execute({ sql: "SELECT atualizado_em FROM progresso WHERE aluno_id = ? AND verbo = ? AND status = 'concluido' AND atualizado_em >= ?",
     args: [i.aluno_id, v, new Date(Date.now() - 36 * 3600000).toISOString()] });
   if (feito.rows.some(x => dataLocal(x.atualizado_em, a.tz) === a.data)) return null;  // já fez este verbo hoje
-  const r = await db.execute({
-    sql: `SELECT t.nome FROM cronograma c JOIN topicos t ON t.id = c.topico_id
-          WHERE c.aluno_id = ? AND c.edital_id = (SELECT edital_ativo FROM config WHERE aluno_id = c.aluno_id)
-            AND c.data = ? AND c.status <> 'concluido' ORDER BY c.ordem LIMIT 1`, args: [i.aluno_id, hojeLocal()] });
-  const assunto = r.rows[0] ? r.rows[0].nome : '';
+  const x = (await sessoesDeHoje(db, i.aluno_id, await editalAtivo(db, i.aluno_id).catch(() => null))).find(s => s.status !== 'concluido');
+  const assunto = x ? x.nome : '';
   return {
     title: `${V.ic} Hora de ${V.nome.toLowerCase()}`,
     body: `${V.faz}${assunto ? ' de hoje: ' + curto(assunto, 90) : ' do assunto de hoje'}.\nToque para abrir.`,

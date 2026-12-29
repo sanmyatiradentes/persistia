@@ -8,7 +8,7 @@
 //    com todas as letras o que ficou de fora. Nada é empilhado nem some.
 // 3) A fila segue a ordem do plano (o que mais cai primeiro): o corte cai no fim.
 const { hojeLocal, id } = require('./_lib');
-const { assuntosRepetidos } = require('./_repetidos');
+const { assuntosRepetidos, assuntosAMais } = require('./_repetidos');
 
 const HORAS_MIN = 0.5, HORAS_MAX = 14;
 const EPS = 0.011;                       // só o arredondamento de centésimos (3 × 0,67 h)
@@ -60,6 +60,39 @@ function semRepetidas(linhas, ocultos) {
     const k = (r.edital_id || '') + '|' + r.topico_id + '|' + (Number(r.parte) || 1);
     if (!fica.has(k)) { fica.set(k, saida.length); saida.push(r); }
     else if (r.status === 'concluido' && saida[fica.get(k)].status !== 'concluido') saida[fica.get(k)] = r;
+  }
+  return saida;
+}
+
+/**
+ * Os totais do plano, uma conta só para Plano, Evolução, Meus editais e Painel (28/12/2026):
+ *  assuntos = o que o edital pede; sessoes = vezes de sentar e estudar (assunto grande tem mais de uma); dias = dias com aula.
+ * linhas: já sem repetidas.
+ */
+function totais(linhas) {
+  const porAssunto = {}, dias = new Set(); let horas = 0, feitasH = 0, concluidas = 0, fim = '';
+  for (const r of linhas) {
+    const h = Number(r.horas) || 0, ok = r.status === 'concluido';
+    const a = porAssunto[r.topico_id] = porAssunto[r.topico_id] || { n: 0, ok: 0 };
+    a.n++; horas += h; if (ok) { a.ok++; concluidas++; feitasH += h; }
+    if (r.data) { dias.add(r.data); if (r.data > fim) fim = r.data; }
+  }
+  const l = Object.values(porAssunto);
+  return { assuntos: l.length, assuntos_concluidos: l.filter(a => a.ok === a.n).length, sessoes: linhas.length, concluidas, dias: dias.size, horas: h1(horas), horas_feitas: h1(feitasH), termina_em: fim || null };
+}
+/** Painel da gestora: {aluno_id: {totais do plano em estudo, concluidas_sempre: sessões concluídas em qualquer edital}}. */
+async function totaisDosAlunos(db) {
+  const linhas = (await db.execute(`SELECT c.id, c.aluno_id, c.edital_id, c.topico_id, c.parte, c.status, c.horas, c.data, t.nome, d.nome AS disciplina,
+      COALESCE((SELECT e.id FROM config g JOIN editais e ON e.id = g.edital_ativo AND e.aluno_id = c.aluno_id WHERE g.aluno_id = c.aluno_id),
+        (SELECT e.id FROM editais e WHERE e.aluno_id = c.aluno_id ORDER BY e.criado_em DESC LIMIT 1)) AS em_estudo
+    FROM cronograma c JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id ORDER BY d.ordem, t.ordem, c.parte`)).rows;
+  const porAluno = {}, saida = {};
+  for (const r of linhas) (porAluno[r.aluno_id] = porAluno[r.aluno_id] || []).push(r);
+  for (const a of Object.keys(porAluno)) {
+    const tops = {};
+    for (const r of porAluno[a]) { const t = tops[r.topico_id] = tops[r.topico_id] || { id: r.topico_id, nome: r.nome, disciplina: r.disciplina, edital_id: r.edital_id, feitas: 0 }; if (r.status === 'concluido') t.feitas++; }
+    const l = semRepetidas(porAluno[a], assuntosAMais(Object.values(tops)));
+    saida[a] = Object.assign(totais(l.filter(r => r.edital_id === r.em_estudo)), { sessoes_sempre: l.length, concluidas_sempre: l.filter(r => r.status === 'concluido').length });
   }
   return saida;
 }
@@ -230,4 +263,4 @@ async function replanejar(db, alunoId, edital, op = {}) {
   };
 }
 
-module.exports = { HORAS_MIN, HORAS_MAX, EPS, limitarHoras, limitarDias, calendario, ehDiaDeEstudo, semRepetidas, distribuir, distribuirMelhor, horasQueCabem, cobertura, replanejar };
+module.exports = { HORAS_MIN, HORAS_MAX, EPS, limitarHoras, limitarDias, calendario, ehDiaDeEstudo, semRepetidas, totais, totaisDosAlunos, distribuir, distribuirMelhor, horasQueCabem, cobertura, replanejar };

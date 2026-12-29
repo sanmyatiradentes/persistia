@@ -58,7 +58,7 @@ module.exports = async (req, res) => {
     const hoje = hojeLocal(), suspensos = await topicosSuspensos(db, aluno.id);
     // o mesmo concurso cadastrado de novo repetia cada assunto aqui: vale o edital em estudo
     const ativo = await editalAtivo(db, aluno.id);
-    const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true });
+    const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null);
     const sessoes = semRepetidas(linhas.rows, await assuntosRepetidos(db, aluno.id));
     for (const r of sessoes) {
       if (suspensos.has(r.topico_id)) continue;
@@ -82,7 +82,7 @@ module.exports = async (req, res) => {
         topico_id: r.topico_id,
         topico: r.topico,
         disciplina: r.disciplina,
-        subtitulo: p.subtitulo || null,
+        subtitulo: p.subtitulo && norma(p.subtitulo) !== norma(r.topico) ? p.subtitulo : null,
         parte: Number(r.parte) || 1,
         partes: Number(r.partes) || 1,
         horas: r.horas || null,
@@ -102,7 +102,11 @@ module.exports = async (req, res) => {
     // o mesmo assunto em outro edital também é uma linha só: vale o do edital em estudo, depois o já concluído
     const emEstudo = a => ativo && a.concurso === ativo.id && !a.copia ? 0 : 1;
     const ordem = assuntos.slice().sort((a, b) => emEstudo(a) - emEstudo(b) || a.copia - b.copia || b.concluido - a.concluido);
-    const ficam = new Set(primeiros(ordem, ordem.map(a => [chaveDoAssunto(a.disciplina, a.topico), a.parte, a.partes].join('|'))));
+    // e se o outro plano dividiu o assunto em outro número de partes, valem só as partes do primeiro
+    const divisao = {}, chave = a => chaveDoAssunto(a.disciplina, a.topico);
+    for (const a of ordem) if (!(chave(a) in divisao)) divisao[chave(a)] = a.partes;
+    const valem = ordem.filter(a => divisao[chave(a)] === a.partes);
+    const ficam = new Set(primeiros(valem, valem.map(a => chave(a) + '|' + a.parte)));
     const unicos = assuntos.filter(a => ficam.has(a)).map(({ concurso, copia, ...a }) => a);
 
     // gravações de voz: a ficha fica no servidor, o áudio no aparelho
@@ -128,7 +132,7 @@ module.exports = async (req, res) => {
       assuntos: unicos,
       gravacoes,
       resumo: {
-        assuntos: unicos.length,
+        assuntos: new Set(unicos.map(chave)).size, aulas: unicos.length,
         com_audio: unicos.filter(a => a.audios.length).length,
         gravacoes: gravacoes.length,
         automaticos: autos.length,

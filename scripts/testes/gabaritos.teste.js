@@ -121,5 +121,23 @@ async function cenario(p) {
     banco.prepare("UPDATE alunos SET criado_em = '2026-01-01T00:00:00Z' WHERE email = 'a1@exemplo.test'").run();
     assert.equal((await cad({ email: 'a1@exemplo.test' })).s, 409);
   });
+  await teste('assunto em 2 partes: a parte 2 e o "gerar mais" dela não repetem a questão da parte 1', async () => {
+    responder(CEGA, LEI);
+    const c = await cenario(pacote()), OUTRA = { enunciado: 'Todo vestígio recebe um número de identificação.', gabarito: true, comentario: 'c' };
+    const por = (k, json) => banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(k, json, '2026-12-20');
+    const p = q => JSON.stringify(pacote({ conferido_em: 'x', gabarito_v: 2, questoes: q, questoes_me: [] }));
+    por(c.t + ':1/2', p([CERTA])); por(c.t + ':1/2::pratica', '{estragado'); por(c.t + ':2/2', p([CERTA, OUTRA]));
+    // o número de partes vem do cronograma
+    const linha = banco.prepare('SELECT * FROM cronograma WHERE topico_id = ?').get(c.t), campos = Object.keys(linha);
+    banco.prepare('UPDATE cronograma SET parte = 1, partes = 2 WHERE topico_id = ?').run(c.t);
+    banco.prepare(`INSERT INTO cronograma (${campos}) VALUES (${campos.map(() => '?')})`).run(...campos.map(k => ({ id: linha.id + 'b', parte: 2, partes: 2 })[k] || linha[k]));
+    const r = await c.abrir('&parte=2');
+    assert.equal(r.s, 200, JSON.stringify(r.d)); assert.deepEqual(r.d.questoes.map(q => q.enunciado), [OUTRA.enunciado]);
+    assert.equal((await c.abrir('&parte=1')).d.questoes.length, 1);
+    assert.equal(JSON.parse(banco.prepare('SELECT json FROM conteudos WHERE topico_id = ?').get(c.t + ':2/2').json).questoes.length, 2);
+    const base = ia; ia = async (sis, x) => /Você produz material/.test(sis) ? { itens: [CERTA] } : base(sis, x);
+    banco.prepare('UPDATE conteudos SET json = ? WHERE topico_id = ?').run(p([OUTRA]), c.t + ':2/2');
+    assert.equal((await chamar('mais', { token: c.token, corpo: { topico_id: c.t, tipo: 'questoes', parte: 2, partes: 2 } })).s, 422);
+  });
   fim();
 })();

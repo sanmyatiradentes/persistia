@@ -20,7 +20,7 @@ const dito = (hoje, total, um, varios) => (total > hoje ? hoje + ' de ' + total 
 /** O edital em estudo e os que são o mesmo concurso (inclusive com outra data). null = conta sem edital. */
 async function editaisDoEstudo(db, alunoId, editalId) {
   if (!editalId) return null;
-  const mapa = await repetidos(db, alunoId, editalId, { outraData: true });
+  const mapa = await repetidos(db, alunoId, editalId);
   return new Set([editalId].concat(Object.keys(mapa).filter(k => mapa[k] === editalId)));
 }
 

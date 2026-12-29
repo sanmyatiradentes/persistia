@@ -5,7 +5,7 @@
 //   quem apaga é a pessoa, em Meus editais.
 const crypto = require('crypto');
 
-const { norma, chaveDoAssunto } = require('./_semelhanca');
+const { norma, chaveDoAssunto, semNumero, tituloDoEdital } = require('./_semelhanca');
 
 function semelhanca(a, b) {
   if (!a.size || !b.size) return 0;
@@ -16,22 +16,38 @@ function semelhanca(a, b) {
 // a e b: { titulo, cargo, data_prova, topicos:Set de nomes normalizados }
 function mesmoEdital(a, b) {
   const da = a.data_prova || null, dt = b.data_prova || null;
-  if (da && dt && da !== dt) return false;                     // outra prova
+  return !(da && dt && da !== dt) && mesmoConcurso(a, b);       // outra prova
+}
+// A IA lê o mesmo PDF duas vezes e reparte o programa de jeitos diferentes (43 assuntos numa vez, 90 na outra):
+// só pelo nome dos tópicos o segundo cadastro parecia outro concurso. Vale também quanto das PALAVRAS do programa coincide.
+const palavras = t => new Set([...t].flatMap(x => x.split(' ')).filter(x => x.length > 3));
+const dentro = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / (Math.min(a.size, b.size) || 1); };
+const SEM_PESO = new Set('concurso publico edital abertura retificado retificacao numero de do da dos das para o a e no na n'.split(' '));
+// "SEDUC AM" e "Concurso Público SEDUC/AM 2026": um nome inteiro dentro do outro, sem ano nem número que contradiga
+function nomeParecido(ta, tb) {
+  const l = t => t.split(' ').filter(x => x && !SEM_PESO.has(x)), A = new Set(l(ta).filter(x => !/^\d+$/.test(x))), B = new Set(l(tb).filter(x => !/^\d+$/.test(x)));
+  const na = l(ta).filter(x => /^\d+$/.test(x)), nb = l(tb).filter(x => /^\d+$/.test(x));
+  if (na.length && nb.length && !na.every(x => nb.includes(x)) && !nb.every(x => na.includes(x))) return false;
+  return Math.min(A.size, B.size) >= 2 && dentro(A, B) === 1;
+}
+function mesmoConcurso(a, b, outraData) {
   const ca = norma(a.cargo), cb = norma(b.cargo);
   if (ca && cb && ca !== cb) return false;                     // outro cargo
   const s = semelhanca(a.topicos, b.topicos);
-  const ta = norma(a.titulo), tb = norma(b.titulo);
-  // o mesmo nome aceita leitura um pouco diferente do PDF; nome diferente exige o mesmo programa
-  return ta && ta === tb ? s >= 0.4 : s >= 0.9;
+  if (s >= 0.9) return true;
+  const ta = norma(tituloDoEdital(a.titulo)), tb = norma(tituloDoEdital(b.titulo));
+  if (!ta || !tb) return false;
+  const pa = palavras(a.topicos), pb = palavras(b.topicos), p = Math.min(pa.size, pb.size) >= 12 ? dentro(pa, pb) : 0;
+  // o mesmo nome aceita leitura diferente do PDF (sem o cargo nos dois, pede mais: a parte comum dos cargos é grande);
+  // nome só parecido pede mais e a mesma data; nome diferente exige o mesmo programa
+  return ta === tb ? s >= 0.4 || p >= (ca && cb ? 0.6 : 0.8) : !outraData && nomeParecido(ta, tb) && (s >= 0.6 || p >= 0.8);
 }
 
 // O mesmo concurso com datas de prova diferentes: pode ser data lida errado ou prova
-// remarcada. Não dá para saber qual vale, então só se avisa; nada sai da soma.
+// remarcada. Não dá para saber qual vale: Meus editais avisa e nada é apagado, mas as horas não somam em dobro.
 function mesmoConcursoOutraData(a, b) {
   if (!a.data_prova || !b.data_prova || a.data_prova === b.data_prova) return false;
-  const ca = norma(a.cargo), cb = norma(b.cargo);
-  if (ca && cb && ca !== cb) return false;
-  return semelhanca(a.topicos, b.topicos) >= (norma(a.titulo) && norma(a.titulo) === norma(b.titulo) ? 0.4 : 0.9);
+  return mesmoConcurso(a, b, true);
 }
 // { id do edital → [outras datas de prova do que parece ser o mesmo concurso] }
 async function datasEmConflito(db, alunoId) {
@@ -44,7 +60,7 @@ async function datasEmConflito(db, alunoId) {
 }
 
 const conjunto = disciplinas => new Set((disciplinas || []).flatMap(d => ((d && d.topicos) || [])
-  .map(t => norma(typeof t === 'string' ? t : t && t.nome))).filter(Boolean));
+  .map(t => norma(semNumero(typeof t === 'string' ? t : t && t.nome)))).filter(Boolean));
 
 // id que nasce igual para o mesmo pedido: dois cliques ao mesmo tempo disputam a mesma
 // linha e o banco só aceita uma. "vez" separa a cópia que a pessoa pediu de propósito.
@@ -65,7 +81,7 @@ async function editaisComTopicos(db, alunoId) {
     sql: `SELECT d.edital_id AS eid, t.nome FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id
           WHERE d.edital_id IN (SELECT id FROM editais WHERE aluno_id = ?)`, args: [alunoId]
   });
-  for (const t of tops.rows) { const n = norma(t.nome); if (n && porId.has(t.eid)) porId.get(t.eid).topicos.add(n); }
+  for (const t of tops.rows) { const n = norma(semNumero(t.nome)); if (n && porId.has(t.eid)) porId.get(t.eid).topicos.add(n); }
   return eds;
 }
 
@@ -73,9 +89,9 @@ async function editaisComTopicos(db, alunoId) {
  * { id da cópia → id do que vale }. Vale o que está em estudo; senão, o que tem mais
  * sessões concluídas; senão, o mais antigo.
  */
-// outraData: também junta o mesmo concurso com outra data de prova (prova remarcada ou data lida
-// errado). Serve para não cobrar nem somar em dobro; em Meus editais os dois seguem à vista, com aviso.
-async function repetidos(db, alunoId, ativoId, { outraData = false } = {}) {
+// Uma regra só em todas as telas (28/12/2026): o mesmo concurso com outra data de prova (remarcada ou lida
+// errado) também é cópia. Em Meus editais a cópia segue à vista, com aviso, e quem apaga é a pessoa.
+async function repetidos(db, alunoId, ativoId) {
   const n = (await db.execute({ sql: 'SELECT COUNT(*) AS n FROM editais WHERE aluno_id = ?', args: [alunoId] })).rows[0];
   if (Number(n.n) < 2) return {};
   const eds = await editaisComTopicos(db, alunoId);
@@ -86,7 +102,7 @@ async function repetidos(db, alunoId, ativoId, { outraData = false } = {}) {
   eds.sort((a, b) => (b.id === ativoId) - (a.id === ativoId) || (feitas[b.id] || 0) - (feitas[a.id] || 0) || (a.criado_em < b.criado_em ? -1 : 1));
   const principais = [], mapa = {};
   for (const e of eds) {
-    const p = principais.find(x => mesmoEdital(x, e) || (outraData && mesmoConcursoOutraData(x, e)));
+    const p = principais.find(x => mesmoEdital(x, e) || mesmoConcursoOutraData(x, e));
     if (p) mapa[e.id] = p.id; else principais.push(e);
   }
   return mapa;
@@ -103,10 +119,16 @@ async function assuntosRepetidos(db, alunoId) {
           FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id JOIN editais e ON e.id = d.edital_id
           WHERE e.aluno_id = ? ORDER BY d.ordem, t.ordem`, args: [alunoId]
   });
+  return assuntosAMais(r.rows);
+}
+// linhas: {id, nome, disciplina, edital_id, feitas}, na ordem do edital
+function assuntosAMais(linhas) {
   const vale = new Map(), fora = new Set();
-  for (const t of r.rows) {
-    const n = norma(t.nome); if (!n) continue;
-    const k = t.edital_id + '|' + chaveDoAssunto(t.disciplina, t.nome), ja = vale.get(k);
+  for (const t of linhas) {
+    const n = norma(semNumero(t.nome)); if (!n) continue;
+    // a mesma lei em duas disciplinas ("Lei 8.112/1990" em Administrativo e em Legislação) é uma aula só
+    const lei = /\b(?:lei|decreto|resolucao|portaria)\b.*\d{3}/.test(n.replace(/(\d) (\d{3})\b/g, '$1$2'));
+    const k = t.edital_id + '|' + (lei ? 'lei|' + n : chaveDoAssunto(t.disciplina, t.nome)), ja = vale.get(k);
     if (!ja) vale.set(k, t);
     else if (Number(t.feitas) > Number(ja.feitas)) { fora.add(ja.id); vale.set(k, t); }
     else fora.add(t.id);
@@ -114,4 +136,4 @@ async function assuntosRepetidos(db, alunoId) {
   return fora;
 }
 
-module.exports = { assuntosRepetidos, norma, mesmoEdital, datasEmConflito, conjunto, idDoEdital, editaisComTopicos, repetidos };
+module.exports = { assuntosAMais, assuntosRepetidos, norma, mesmoEdital, datasEmConflito, conjunto, idDoEdital, editaisComTopicos, repetidos };

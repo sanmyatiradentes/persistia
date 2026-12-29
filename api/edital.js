@@ -17,7 +17,8 @@
 // Sem "etapa" o caminho antigo continua valendo (páginas abertas antes da
 // atualização, e editais pequenos, seguem funcionando).
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, chamarGeminiPartes, acessoDoAluno, falhaIA, marcarEditalAtivo, definirDataProva, dataValida } = require('./_lib');
-const { norma, mesmoEdital, conjunto, idDoEdital, editaisComTopicos } = require('./_repetidos');
+const { norma, mesmoEdital, conjunto, idDoEdital, editaisComTopicos, assuntosRepetidos } = require('./_repetidos');
+const { tituloDoEdital, cortar } = require('./_semelhanca');
 const { pdfsDoCatalogo } = require('./_catalogo');
 const { SCHEMA_FORMATO, REGRA_FORMATO, normalizarFormato } = require('./_formato');
 
@@ -215,7 +216,8 @@ async function tentar(sistema, partes, schema, vezes) {
 // dizendo que quer cadastrar de novo.
 async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, formato, outroMesmoAssim }) {
   const db = getDb();
-  const tituloFinal = (String(titulo || 'Meu edital') + (cargo ? ' — ' + cargo : '')).slice(0, 220);
+  // o cargo só entra no nome se ainda não estiver nele
+  const tituloFinal = cortar(tituloDoEdital(String(titulo || 'Meu edital') + (cargo ? ' — ' + cargo : '')), 220);
   // a IA às vezes devolve o mesmo assunto duas vezes na mesma disciplina: grava uma vez
   const jaTem = new Set();
   disciplinas = disciplinas.map(d => d && d.nome ? Object.assign({}, d, { topicos: (d.topicos || []).filter(t => {
@@ -224,6 +226,11 @@ async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, for
   }) }) : d);
   const novo = { titulo: tituloFinal, cargo: cargo || null, data_prova: dataProva || null, topicos: conjunto(disciplinas) };
 
+  // os assuntos que o edital repete não contam, como em todas as telas
+  const aMais = async editalId => {
+    const fora = await assuntosRepetidos(db, aluno.id);
+    return !fora.size ? 0 : (await db.execute({ sql: 'SELECT t.id FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id WHERE d.edital_id = ?', args: [editalId] })).rows.filter(t => fora.has(t.id)).length;
+  };
   const adotar = async existente => {
     // repetição do mesmo pedido (duplo clique, internet que oscilou) não é "você já tinha"
     const agorinha = Date.now() - Date.parse(existente.criado_em) < 10 * 60000;
@@ -233,7 +240,7 @@ async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, for
     const n = (await db.execute({
       sql: 'SELECT COUNT(*) AS t, COUNT(DISTINCT d.id) AS d, SUM(t.peso) AS h FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id WHERE d.edital_id = ?', args: [existente.id]
     })).rows[0];
-    return { editalId: existente.id, tituloFinal: existente.titulo, nTop: Number(n.t) || 0, nDisc: Number(n.d) || 0, horas: Number(n.h) || 0,
+    return { editalId: existente.id, tituloFinal: tituloDoEdital(existente.titulo), nTop: (Number(n.t) || 0) - (await aMais(existente.id)), nDisc: Number(n.d) || 0, horas: Number(n.h) || 0,
       dataProva: existente.data_prova || novo.data_prova, jaExistia: !agorinha, temCronograma: Number(p.n) > 0 };
   };
 
@@ -276,7 +283,7 @@ async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, for
       if (!isFinite(inc)) inc = null; else inc = Math.min(10, Math.max(0, Math.round(inc * 10) / 10));
       comandos.push({
         sql: 'INSERT INTO topicos (id, disciplina_id, nome, ordem, peso, incidencia) VALUES (?,?,?,?,?,?)',
-        args: [id(), discId, nome.slice(0, 300), j, horas, inc]
+        args: [id(), discId, cortar(nome, 300), j, horas, inc]
       });
       nTop++; horasTotal += horas;
     }
@@ -296,6 +303,7 @@ async function gravar(aluno, { titulo, cargo, dataProva, banca, disciplinas, for
   await marcarEditalAtivo(db, aluno.id, editalId);
   await definirDataProva(db, aluno.id, editalId, dataProva);
 
+  nTop -= await aMais(editalId);
   return { editalId, tituloFinal, nTop, nDisc, horas: horasTotal, dataProva: dataProva || null, jaExistia: false, temCronograma: false };
 }
 

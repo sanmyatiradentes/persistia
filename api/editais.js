@@ -10,8 +10,9 @@
 // POST {apagar: id}       → remove o edital e tudo que é dele (pede confirmação no app)
 // POST {renomear: id, titulo}
 const { getDb, ensureSchema, agora, alunoDoToken, cors, editalAtivo, marcarEditalAtivo, definirDataProva, dataValida, diasAte } = require('./_lib');
-const { semRepetidas } = require('./_plano');
+const { semRepetidas, totais } = require('./_plano');
 const { repetidos, datasEmConflito, assuntosRepetidos } = require('./_repetidos');
+const { tituloDoEdital } = require('./_semelhanca');
 
 function pct(feito, total) {
   return total > 0 ? Math.round((feito / total) * 100) : 0;
@@ -47,7 +48,7 @@ module.exports = async (req, res) => {
           args: [aluno.id, alvo.rows[0].id]
         });
         return res.status(200).json({
-          ok: true, edital_id: alvo.rows[0].id, titulo: alvo.rows[0].titulo,
+          ok: true, edital_id: alvo.rows[0].id, titulo: tituloDoEdital(alvo.rows[0].titulo),
           // quando o edital nunca chegou a ter cronograma, o app manda gerar
           tem_cronograma: Number(temPlano.rows[0].n) > 0
         });
@@ -140,43 +141,36 @@ module.exports = async (req, res) => {
       p.vistas.add(r.disc); p.discs = p.vistas.size;
       if (r.topico_id && !ocultos.has(r.topico_id)) { p.tops++; p.horas += Number(r.peso) || 0; }
     }
-    const planoPorId = {};
     // a mesma sessão gravada duas vezes conta uma vez só
-    for (const r of semRepetidas(plano.rows, ocultos)) {
-      const p = planoPorId[r.edital_id] = planoPorId[r.edital_id] || { sessoes: 0, feitas: 0, horas_plano: 0, horas_feitas: 0, datas: new Set(), termina_em: null };
-      const h = Number(r.horas) || 0;
-      p.sessoes++; p.horas_plano += h; p.datas.add(r.data);
-      if (r.status === 'concluido') { p.feitas++; p.horas_feitas += h; }
-      if (!p.termina_em || r.data > p.termina_em) p.termina_em = r.data;
-    }
-    Object.values(planoPorId).forEach(p => { p.dias = p.datas.size; });
-    // o mesmo edital cadastrado duas vezes: a cópia aparece marcada e não entra na soma
+    const linhasPorId = {}, planoPorId = {};
+    for (const r of semRepetidas(plano.rows, ocultos)) (linhasPorId[r.edital_id] = linhasPorId[r.edital_id] || []).push(r);
+    for (const k of Object.keys(linhasPorId)) planoPorId[k] = totais(linhasPorId[k]);
+    // o mesmo concurso cadastrado de novo (inclusive com outra data): a cópia aparece marcada e não entra na soma
     const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null);
-    // o mesmo concurso com outra data também sai da frente: um plano só na tela
-    const doConcurso = await repetidos(db, aluno.id, ativo ? ativo.id : null, { outraData: true });
     const outrasDatas = eds.rows.length > 1 ? await datasEmConflito(db, aluno.id) : {};
 
     const lista = eds.rows.map(e => {
       const c = porId[e.id] || { discs: 0, tops: 0, horas: 0 };
-      const p = planoPorId[e.id] || { sessoes: 0, feitas: 0, horas_plano: 0, horas_feitas: 0, dias: 0, termina_em: null };
+      const p = planoPorId[e.id] || totais([]);
       return {
-        id: e.id, titulo: e.titulo, banca: e.banca || null, cargo: e.cargo || null,
+        id: e.id, titulo: tituloDoEdital(e.titulo), banca: e.banca || null, cargo: e.cargo || null,
         data_prova: dataValida(e.data_prova), dias_para_prova: diasAte(e.data_prova),
-        repetido: !!copias[e.id], copia_de: doConcurso[e.id] || null, outras_datas: outrasDatas[e.id] || [],
+        // com outra data o aviso é outro (conferir a data), mas também não soma
+        repetido: !!copias[e.id] && !(outrasDatas[e.id] || []).length, copia_de: copias[e.id] || null, outras_datas: outrasDatas[e.id] || [],
         criado_em: e.criado_em,
         ativo: !!(ativo && ativo.id === e.id),
         n_disciplinas: c.discs, n_topicos: c.tops,
         horas_edital: Math.round(c.horas * 10) / 10,
         tem_cronograma: p.sessoes > 0,
-        sessoes: p.sessoes, concluidas: p.feitas,
-        percentual: pct(p.feitas, p.sessoes),
-        horas_feitas: Math.round(p.horas_feitas * 10) / 10,
-        horas_plano: Math.round(p.horas_plano * 10) / 10,
+        sessoes: p.sessoes, concluidas: p.concluidas,
+        percentual: pct(p.concluidas, p.sessoes),
+        horas_feitas: p.horas_feitas,
+        horas_plano: p.horas,
         dias_de_estudo: p.dias, termina_em: p.termina_em
       };
     });
 
-    const valem = lista.filter(e => !e.repetido);
+    const valem = lista.filter(e => !e.copia_de);
     const soma = k => Math.round(valem.reduce((n, e) => n + e[k], 0) * 10) / 10;
     return res.status(200).json({
       editais: lista, ativo: ativo ? ativo.id : null, repetidos: lista.length - valem.length,

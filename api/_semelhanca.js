@@ -11,8 +11,24 @@ const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '');
 // tira a numeração do edital e trata as disciplinas de português como uma só. As outras ficam separadas
 // ("Responsabilidade civil" em Civil e em Administrativo são aulas diferentes).
 const semNumero = s => String(s || '').replace(/^\s*\d{1,2}(?:\.\d{1,2})*\s*[.)–—:-]?\s+(?=\S)/, '');
-const familia = d => { const n = norma(d); return /portugu|^redacao|gramatica|comunicacao (oficial|escrita)/.test(n) && !/ingles|espanhol/.test(n) ? 'portugues' : n; };
-const chaveDoAssunto = (disciplina, topico) => topico ? familia(disciplina) + '|' + norma(semNumero(semParte(topico))) : '';
+// "Noções de Direito Administrativo" e "Direito Administrativo" são a mesma matéria
+const semNocoes = n => n.replace(/^(?:nocoes(?: basicas| gerais)?|conhecimentos(?: basicos| gerais)?) (?:de|do|da|dos|das|em|sobre) /, '');
+const familia = d => { const n = semNocoes(norma(d)); return /portugu|^redacao|gramatica|comunicacao (oficial|escrita)/.test(n) && !/ingles|espanhol/.test(n) ? 'portugues' : n; };
+const chaveDoAssunto = (disciplina, topico) => topico ? familia(disciplina) + '|' + semNocoes(norma(semNumero(semParte(topico)))) : '';
+
+/** Corta no fim de uma palavra e diz que cortou, em vez de parar no meio dela. */
+function cortar(t, max) {
+  t = String(t || '').replace(/\s+/g, ' ').trim();
+  return t.length <= max ? t : t.slice(0, max - 1).replace(/\s+\S*$/, '').replace(/[\s,;:–—-]+$/, '') + '…';
+}
+/** Título do edital sem o cargo repetido ("SEDUC — Professor — Professor"). Vale também para o que já está gravado: só na exibição. */
+function tituloDoEdital(titulo) {
+  const bruto = String(titulo || '').replace(/\s+/g, ' ').trim(), partes = [];
+  for (const p of bruto.split(/\s+[—–|]\s+|\s+-\s+/)) { const n = norma(p); if (n && !(' ' + norma(partes.join(' ')) + ' ').includes(' ' + n + ' ')) partes.push(p.trim()); }
+  const t = partes.length < bruto.split(/\s+[—–|]\s+|\s+-\s+/).length ? partes.join(' — ') : bruto;
+  // gravado antes com corte seco nos 220 caracteres: a última palavra pode estar pela metade
+  return String(titulo || '').length === 220 && partes.length && !/[.!?…]$/.test(t) && norma(t).endsWith(norma(bruto.slice(-12))) ? t.replace(/\s+\S*$/, '').replace(/[\s,;:–—-]+$/, '') + '…' : t;
+}
 
 const VAZIAS = new Set(('a o as os um uma uns umas de do da dos das em no na nos nas por pelo pela pelos pelas para com e ou que se ao aos ate sobre entre ' +
   'qual quais e sao ser foi seja como isso esse essa este esta seu sua seus suas ha segundo conforme acordo ' +
@@ -88,14 +104,20 @@ const mesmoCartao = (a, b) => {
   // resposta curta ("5 dias") serve a perguntas diferentes: aí só com a pergunta igual
   return s === 1 ? mesmaResposta(a.r, b.r, 0.4) : s >= 0.6 && Math.min(a.r.termos.size, b.r.termos.size) >= 3 && mesmaResposta(a.r, b.r, 0.7);
 };
+// "Questão 3:", "(FGV - 2023)" e "a)" não fazem outra questão
+const semRotulo = s => String(s || '').replace(/^\s*(?:(?:quest[ãa]o|item)\s*(?:n[º°.]*\s*)?\d+\s*[.:)–—-]+\s*|\d{1,3}\s*[.)]\s+(?=\S)|\((?![^()]*\b(?:lei|lc|cf|cp|cpc|cpp|art|decreto|constitui|s[úu]mula|resolu|portaria|emenda))[^()]{2,60}\b(?:19|20)\d\d[^()]{0,30}\)\s*[-–—:]?\s*)+/i, '');
+const semLetra = s => String(s || '').replace(/^\s*\(?[a-eA-E]\s*[).:]\s+/, '');
+// as mesmas alternativas, em qualquer ordem e com qualquer letra. Acento fica: "à" e "a" são alternativas diferentes
+const opcoes = l => [...new Set(l.map(a => igualar(semLetra(a))))].sort().join('|');
 function questao(q, assunto) {
-  const me = Array.isArray(q.alternativas), certa = me ? String(q.alternativas[Number(q.correta)] || '') : String(!!q.gabarito);
-  const e = igualar(q.enunciado);
+  const me = Array.isArray(q.alternativas), certa = me ? semLetra(q.alternativas[Number(q.correta)] || '') : String(!!q.gabarito);
+  const e = igualar(semRotulo(q.enunciado));
   // "Assinale a alternativa correta" abre questões diferentes: a certa entra na chave
-  return { exatas: [me ? e + '|' + igualar(certa) : e], frente: null, assunto: (assunto || '') + (me ? '|me' : '|ce'), p: ler(q.enunciado), r: ler(certa), certa, me };
+  return { exatas: me ? [e + '|' + igualar(certa), e + '|o|' + opcoes(q.alternativas)] : [e], frente: null, opcoes: me && q.alternativas.length > 2 ? opcoes(q.alternativas) : null, assunto: (assunto || '') + (me ? '|me' : '|ce'), p: ler(semRotulo(q.enunciado)), r: ler(certa), certa: igualar(certa), me };
 }
 const mesmaQuestao = (a, b) => {
   const s = perguntaParecida(a.p, b.p);
+  if (a.me && a.opcoes && a.opcoes === b.opcoes && a.certa === b.certa && s >= 0.5) return true; // só o enunciado foi reescrito
   if (a.me) return s >= (Math.min(a.r.termos.size, b.r.termos.size) >= 3 ? 0.7 : 0.85) && a.p.termos.size > 3 && mesmaResposta(a.r, b.r, 0.7);
   // Certo/Errado: uma palavra muda o gabarito; só junta afirmação longa, quase idêntica e de mesmo gabarito
   return a.certa === b.certa && a.p.termos.size >= 4 && s >= 0.85;
@@ -135,6 +157,18 @@ function soIneditos(novos, existentes, tipo) {
   return novos.filter(x => ficam.has(x));
 }
 
+/** Tira da aula as questões que outra parte do mesmo assunto já traz. Se não sobrar nenhuma, a aula fica como está. */
+function semAsDeOutraParte(p, outras) {
+  if (!p || !outras.length) return p;
+  const s = Object.assign({}, p);
+  for (const k of ['questoes', 'questoes_me']) if (Array.isArray(p[k])) {
+    const meus = p[k].filter(q => q && q.enunciado), delas = outras.flatMap(o => (o && Array.isArray(o[k]) ? o[k] : [])).filter(q => q && q.enunciado);
+    const g = gruposDeQuestoes(delas.concat(meus)), ja = new Set(g.slice(0, delas.length));
+    s[k] = meus.filter((_, i) => !ja.has(g[delas.length + i]));
+  }
+  return (s.questoes || []).length + (s.questoes_me || []).length ? s : p;
+}
+
 /** Quase iguais que não se juntam por certeza: a segunda leva parecida = número da primeira na lista.
  *  É só um aviso, então basta a maior parte das palavras em comum, ainda que uma delas mude o gabarito. */
 function marcarParecidas(qs) {
@@ -146,4 +180,4 @@ function marcarParecidas(qs) {
   });
 }
 
-module.exports = { marcarParecidas, norma, igualar, chaveDoAssunto, gruposDeCartoes, gruposDeQuestoes, primeiros, semRepetidosNaAula, soIneditos };
+module.exports = { cortar, tituloDoEdital, semAsDeOutraParte, semNumero, marcarParecidas, norma, igualar, chaveDoAssunto, gruposDeCartoes, gruposDeQuestoes, primeiros, semRepetidosNaAula, soIneditos };

@@ -232,7 +232,7 @@
   /* edital + retificações: cada arquivo carregado vira uma linha */
   .ed-doc{display:flex; align-items:center; gap:8px; margin-top:8px; padding:8px 10px;
     border:1px solid var(--line); border-radius:12px; background:var(--card); font-size:.8rem}
-  .ed-doc .ed-nome{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600}
+  .ed-doc .ed-nome{flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600}
   .ed-tag{flex:none; font-size:.64rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase;
     padding:3px 7px; border-radius:999px; background:var(--accent-soft); color:var(--accent)}
   .ed-tag.ret{background:var(--warm-soft); color:var(--warm)}
@@ -787,7 +787,7 @@
   @media(min-width:520px){#leitor{top:24px; bottom:24px; border-radius:28px; overflow:hidden; border:1px solid var(--line)}}
   .l-top{display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line); background:var(--card)}
   .l-top .ttl{flex:1; min-width:0}
-  .l-top .ttl b{font-size:.85rem; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .l-top .ttl b{font-size:.85rem; line-height:1.3; display:block}
   .l-top .ttl small{font-size:.68rem; color:var(--muted)}
   .iconbtn{background:none; border:1px solid var(--line); border-radius:10px; color:var(--ink); width:34px; height:34px; font:700 .9rem "Albert Sans",sans-serif; cursor:pointer; flex:none; display:inline-flex; align-items:center; justify-content:center}
   .l-prog{height:4px; background:var(--ring-track)}
@@ -904,7 +904,7 @@
   @media(min-width:520px){#espiar{top:24px; bottom:24px; border-radius:28px; overflow:hidden; border:1px solid var(--line)}}
   .esp-top{display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line); background:var(--card)}
   .esp-top .ttl{flex:1; min-width:0}
-  .esp-top .ttl b{display:block; font-size:.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .esp-top .ttl b{display:block; font-size:.92rem; line-height:1.3; overflow-wrap:break-word}
   .esp-top .ttl small{display:block; font-size:.72rem; color:var(--muted)}
   .esp-body{flex:1; overflow-y:auto; padding:14px 16px 40px}
   .esp-disc{font-family:"Bricolage Grotesque",sans-serif; font-size:.86rem; font-weight:700;
@@ -1829,7 +1829,7 @@
   .vjan-top{display:flex; align-items:center; gap:10px; padding:calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom:1px solid var(--line); background:var(--card)}
   .vjan-tt{min-width:0; display:flex; flex-direction:column}
   .vjan-tt b{font-family:'Bricolage Grotesque',sans-serif; font-size:1.05rem}
-  .vjan-tt small{color:var(--muted); font-size:.74rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .vjan-tt small{color:var(--muted); font-size:.74rem; line-height:1.35}
   .vjan-body{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:14px 14px 20px}
   .vjan-body > .card{margin-bottom:14px}
   #quizBox .rq{margin-top:18px; padding-top:14px; border-top:1px solid var(--line)}
@@ -1848,7 +1848,7 @@
   .ad-abas::-webkit-scrollbar{display:none}
   .ad-aba{flex:0 0 auto; max-width:200px; text-align:left; border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:8px 12px; cursor:pointer; font-family:inherit}
   .ad-aba b{display:block; font-size:.8rem}
-  .ad-aba small{display:block; font-size:.72rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .ad-aba small{display:block; font-size:.72rem; line-height:1.35; color:var(--muted)}
   .ad-aba.atual{border-color:var(--tc,var(--accent)); background:var(--tc,var(--accent)); color:#fff; cursor:default}
   .ad-aba.atual small{color:rgba(255,255,255,.85)}
   .ad-aba.feita:not(.atual){border-color:var(--accent)}
@@ -1988,7 +1988,25 @@
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
   .vjan-fim .btn{width:100%; margin:0}
-  body.vjan-aberta .fab, body.vjan-aberta .tabbar, body.vjan-aberta .wa-fab{display:none !important}
+  body.vjan-aberta .fab, body.vjan-aberta .tabbar, body.vjan-aberta .wafab{display:none !important}
+  /* os dois botões redondos saem da frente do texto enquanto a página desce e voltam ao subir */
+  .fab, .wafab{transition:transform .25s, opacity .25s}
+  body.desce .fab, body.desce .wafab{transform:translateY(24px); opacity:0; pointer-events:none}
+  /* nome comprido: o topo quebra em duas linhas e nada fica espremido nem cortado */
+  @media (max-width:520px){
+    .screen > .top{flex-wrap:wrap; gap:10px}
+    .screen > .top > div:first-child{flex:1 1 220px; min-width:0}
+    .l-top{flex-wrap:wrap}
+    .l-top .ttl{order:9; flex:1 1 100%}   /* no leitor, os botões em cima e o nome da aula embaixo, inteiro */
+    .disc-h{flex-wrap:wrap}
+    .disc-h .nm{flex:1 1 calc(100% - 24px)}   /* o nome usa a linha toda; horas e barra vão embaixo */
+    .disc-h .hrs{margin-left:22px}
+    body:not(.sitemode) .fab, body:not(.sitemode) .wafab{width:44px; height:44px; bottom:74px}
+    body:not(.sitemode) .wafab{right:68px}
+  }
+  .screen > .top .chip{white-space:nowrap; flex:none}
+  .screen > .top h2, .hn-c h3, .bib-item b, .ed-card b, .vjan-tt b, .l-top .ttl b{overflow-wrap:break-word}
+  .hn-c h3.longo{font-size:1.08rem; line-height:1.3}
   .hn-fora{margin:2px 2px 8px}
   .hn-fora .d{color:var(--muted) !important; font-size:.78rem}
   .hn-fora .tag,.hn-fora .tag.atr,.hn-fora .tag.fut{background:var(--accent-soft) !important; color:var(--accent) !important}
@@ -2681,7 +2699,7 @@
         <h2 class="ob-titulo"><span id="edTitulo">Seu edital</span><br><span class="muted" id="edSub" style="font-size:1.1rem; font-weight:600">mapeado com sucesso</span></h2>
         <div class="ob-stats">
           <div class="ob-stat"><b class="num" id="stD">—</b><span>disciplinas</span></div>
-          <div class="ob-stat"><b class="num" id="stT">—</b><span>tópicos priorizados por peso e incidência</span></div>
+          <div class="ob-stat"><b class="num" id="stT">—</b><span>assuntos, na ordem do que mais cai</span></div>
           <div class="ob-stat"><b class="num">8</b><span>verbos por assunto: a Esteira de Aprendizado Ativo</span></div>
           <div class="ob-stat"><b class="num">1</b><span>plano vivo que se replaneja sozinho</span></div>
         </div>
@@ -3241,7 +3259,7 @@
     </div>
 
     <div class="plano-busca">
-      <input id="planoBusca" type="search" placeholder="🔎 Buscar uma aula (ex.: crase, processo penal)" aria-label="Buscar uma aula no cronograma" oninput="buscarAula()">
+      <input id="planoBusca" type="search" placeholder="🔎 Buscar uma aula" aria-label="Buscar uma aula no cronograma" oninput="buscarAula()">
       <div id="planoBuscaRes" style="display:none"></div>
     </div>
 
@@ -4489,7 +4507,7 @@
       if(ED.falhou && ED.falhou.length){
         toast('Salvei ' + d.n_disciplinas + ' disciplinas. Não consegui ler: ' + ED.falhou.join(', '));
       } else {
-        toast(d.n_disciplinas + ' disciplinas e ' + d.n_topicos + ' tópicos salvos no seu banco');
+        toast(d.n_disciplinas + ' disciplinas e ' + plural(d.n_topicos, 'assunto salvo', 'assuntos salvos'));
       }
       setTimeout(function(){ obGo(3); }, 500);
     }).catch(function(e){
@@ -5065,7 +5083,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(x && x.ok){
           rastrear('plano_pronto', { dias: x.dias, horas_dia: x.horas_dia });
           toast('Cronograma montado: ' + fmtHoras(x.horas_dia) + ' por dia, ' +
-                x.sessoes_por_dia + ' assunto' + (x.sessoes_por_dia > 1 ? 's' : '') + ' por dia em média.' +
+                porDiaTxt(x.sessoes_por_dia) + ' em média.' +
                 (x.cobertura && x.cobertura.fora ? ' Até a prova cabem ' + x.cobertura.percentual + '% do edital.' : ''));
           if(x.primeira){
             if(btn){ btn.disabled = true; }
@@ -5694,13 +5712,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
               ? 'prova ' + emDias(e.dias_para_prova) + ' · ' + e.data_prova.split('-').reverse().join('/')
               : 'prova em ' + e.data_prova.split('-').reverse().join('/') + ' (já passou)')
           : 'sem data de prova';
-        var linha2 = e.n_disciplinas + ' disciplinas · ' + e.n_topicos + ' tópicos' +
+        var linha2 = e.n_disciplinas + ' disciplinas · ' + plural(e.n_topicos, 'assunto', 'assuntos') +
           (e.horas_edital ? ' · ' + fmtHoras(e.horas_edital) + ' de conteúdo' : '');
         var evolucao = !e.tem_cronograma
           ? 'cronograma ainda não montado'
           : (e.concluidas
               ? e.concluidas + ' de ' + e.sessoes + ' sessões · ' + fmtHoras(e.horas_feitas) + ' estudadas'
-              : 'nenhuma sessão concluída ainda · ' + e.sessoes + ' na fila');
+              : 'nenhuma sessão concluída ainda · ' + plural(e.sessoes, 'sessão', 'sessões') + ' na fila');
         return '<div class="ed-card' + (e.ativo ? ' ativo' : '') + '">' +
           '<div class="ed-top">' +
             '<b>' + esc(e.titulo) + '</b>' +
@@ -5833,7 +5851,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       .then(function(x){
         ESCOLHIDO = null; CONT = null; enterLoading(); carregarReal();
         toast(x && x.ok
-          ? 'Cronograma refeito: ' + x.dias + ' dias, ' + x.sessoes_por_dia + ' assunto(s) por dia'
+          ? 'Cronograma refeito: ' + x.dias + ' dias, ' + porDiaTxt(x.sessoes_por_dia)
           : 'Cronograma refeito ✓');
       })
       .catch(function(){ toast('Não consegui refazer agora'); });
@@ -5861,7 +5879,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       (dd === 0 ? 'A prova é hoje. ' : '') +
       'Até a véspera da prova (' + fmtData(d.data_prova) + ') você cobre <b>' + c.percentual + '%</b> do edital: ' +
       fmtHoras(c.horas_dentro) + ' de ' + fmtHoras(c.horas_totais) + '. <b>Faltam ' + fmtHoras(c.horas_fora) + '</b>.<br>' +
-      'Não ' + (c.assuntos_fora === 1 ? 'cabe' : 'cabem') + ' até a prova <b>' + c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto' : ' assuntos') + '</b>, que ' + (c.assuntos_fora === 1 ? 'fica' : 'ficam') + ' sem data. Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. ' + criterio + ' ' + textoCaberia(c, dd) +
+      'Não ' + (c.assuntos_fora === 1 ? 'cabe' : 'cabem') + ' até a prova <b>' + plural(c.assuntos_fora, 'assunto', 'assuntos') + '</b> (' + plural(c.fora, 'sessão', 'sessões') + ' de ' + c.sessoes + '), que ' + (c.assuntos_fora === 1 ? 'fica' : 'ficam') + ' sem data. Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. ' + criterio + ' ' + textoCaberia(c, dd) +
       '<br><button class="btn ghost small" style="margin-top:9px" onclick="verOQueFicaDeFora()">Ver o que fica de fora</button>' +
       ' <button class="btn ghost small" style="margin-top:9px" onclick="irParaRitmo()">Aumentar minhas horas</button>';
   }
@@ -5885,7 +5903,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     VISOR = null;
     $('visorBody').innerHTML =
       '<div style="padding:14px 16px 24px; max-width:640px; margin:0 auto; font-size:.9rem; line-height:1.7">' +
-      '<p>São <b>' + c.assuntos_fora + ' assuntos</b> que não cabem até ' + fmtData(REAL.data_prova) + ' no seu ritmo atual. ' +
+      '<p>São <b>' + plural(c.assuntos_fora, 'assunto', 'assuntos') + '</b> (' + plural(c.fora, 'sessão', 'sessões') + ') que não cabem até ' + fmtData(REAL.data_prova) + ' no seu ritmo atual. ' +
       'Somam cerca de ' + fmtHoras(c.horas_fora) + '. A lista começa pelo que mais cai' + (lista.length < c.assuntos_fora ? ' e mostra os ' + lista.length + ' primeiros' : '') + '.</p>' +
       '<ul style="margin:12px 0 0 18px">' + corpo + '</ul>' +
       '<p class="muted" style="margin-top:16px">Três saídas: aumentar as horas por dia, estudar mais dias por semana, ou aceitar o recorte e focar no que está no plano.</p>' +
@@ -5966,6 +5984,22 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     });
   }
 
+  // Botões redondos (WhatsApp e Persi): somem enquanto a página desce, para não cobrir o texto
+  (function(){
+    var antes = 0;
+    window.addEventListener('scroll', function(){
+      var y = window.scrollY || 0;
+      if(Math.abs(y - antes) < 12) return;
+      document.body.classList.toggle('desce', y > antes && y > 60);
+      antes = y;
+    }, { passive: true });
+  })();
+  // Os três números do plano, sempre com o que cada um conta (a conta vem pronta do servidor: totais, em api/_plano.js)
+  function plural(n, um, varios){ return n + ' ' + (n === 1 ? um : varios); }
+  function contaDoPlano(assuntos, sessoes){
+    return !assuntos ? plural(sessoes, 'sessão de estudo', 'sessões de estudo') : plural(assuntos, 'assunto', 'assuntos') + ' em ' + plural(sessoes, 'sessão de estudo', 'sessões de estudo');
+  }
+  function porDiaTxt(n){ return String(n).replace('.', ',') + (n > 1 ? ' sessões' : ' sessão') + ' por dia'; }
   function mostrarRitmoEstudo(){
     if(!REAL || !$('ritmoBox')) return;
     var h = Number(REAL.horas_dia) || 2, d = Number(REAL.dias_semana) || 6;
@@ -5976,7 +6010,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var res = REAL.resumo || {};
     var porDia = (res.dias && res.total) ? Math.round((res.total / res.dias) * 10) / 10 : 0;
     $('ritmoAtualTxt').textContent = 'Hoje o plano está montado para ' + fmtHoras(h) + ' por dia, ' + d +
-      ' dias por semana' + (porDia ? ' — cerca de ' + porDia + ' assunto' + (porDia > 1 ? 's' : '') + ' por dia.' : '.');
+      ' dias por semana' + (porDia ? ', cerca de ' + porDiaTxt(porDia) + '.' : '.');
   }
 
   function salvarRitmo(){
@@ -5991,8 +6025,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         btn.disabled = false; btn.textContent = 'Aplicar e refazer o cronograma';
         if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui refazer agora'); return; }
         ESCOLHIDO = null; CONT = null;
-        toast('Pronto: ' + fmtHoras(x.horas_dia) + ' por dia · ' + x.sessoes_por_dia +
-              ' assunto(s) por dia · ' + x.dias + ' dias de estudo' + (x.cobertura && x.cobertura.fora ? '. Até a prova cabem ' + x.cobertura.percentual + '%.' : ''));
+        toast('Pronto: ' + fmtHoras(x.horas_dia) + ' por dia · ' + porDiaTxt(x.sessoes_por_dia) +
+              ' · ' + x.dias + ' dias de estudo' + (x.cobertura && x.cobertura.fora ? '. Até a prova cabem ' + x.cobertura.percentual + '%.' : ''));
         carregarReal();
       })
       .catch(function(){
@@ -6059,7 +6093,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
            (a.dias_restantes !== null && (a.situacao === 'teste' || a.situacao === 'cortesia') ? ' · ' + a.dias_restantes + 'd' : '')) +
           (a.plano === 'avulso' ? ' · até ' + fmtData(a.acesso_ate) : '') + '</span></div>' +
         '<div class="lin"><small>' + esc(a.email) + (a.telefone ? ' · <a href="https://wa.me/' + esc(a.telefone) + '" target="_blank" rel="noopener">WhatsApp +' + esc(a.telefone) + '</a>' : '') + '</small></div>' +
-        '<div class="lin"><small>' + (a.edital ? esc(a.edital) : 'sem edital') + ' · ' + a.concluidas + '/' + a.sessoes + ' sessões · ' + a.eventos + ' ações' +
+        '<div class="lin"><small>' + (a.edital ? esc(a.edital) : 'sem edital') + ' · ' + a.concluidas + ' de ' + plural(a.sessoes, 'sessão', 'sessões') + (a.assuntos ? ' (' + plural(a.assuntos, 'assunto', 'assuntos') + ')' : '') + ' · ' + a.eventos + ' ações' +
           (a.ultimo_evento ? ' · último acesso ' + fmtData(String(a.ultimo_evento).slice(0,10)) : '') +
           (a.ultimo_tipo ? ' · última ação: ' + esc(NOME_EVENTO[a.ultimo_tipo] || a.ultimo_tipo) : '') +
           (a.primeira_espera_s != null ? ' · esperou ' + a.primeira_espera_s + ' s pela 1ª aula' : '') +
@@ -6401,7 +6435,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
     var gerados = ESP.itens.filter(function(x){ return x.gerado; }).length;
     var html = '<p class="esp-meta"><b>' + gerados + '</b> de <b>' + ESP.itens.length +
-      '</b> assuntos já foram escritos pela IA. O material nasce quando o aluno abre o dia — ' +
+      '</b> sessões deste plano já têm aula escrita pela IA. O material nasce quando o aluno abre o dia — ' +
       'os que ainda não foram abertos aparecem em cinza.</p>';
 
     var disc = '';
@@ -6963,8 +6997,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(x.s !== 200 || !x.d.novos){ if(!completar) toast(x.d.erro || 'Não consegui gerar agora'); if(tipo !== 'flashcards' && !completar) pintarPlacar(); return; }
         // o servidor numera "parecida" dentro do lote: na lista da aula o número anda junto
         var antesDoLote = (CONT[alvo] || []).length;
+        // a aula pode ter sido lida de novo durante a espera, já com estas: a mesma questão não entra duas vezes
+        var chaveQ = function(q){ return norm(String(q.enunciado || q.frente || '')) + '|' + (q.alternativas || []).map(function(a){ return norm(String(a)); }).sort().join('|') + '|' + norm(String(q.verso || '')); };
+        var daAula = {}; (CONT[alvo] || []).forEach(function(q){ daAula[chaveQ(q)] = 1; });
+        var ineditas = x.d.novos.filter(function(q){ return !daAula[chaveQ(q)]; });
         x.d.novos.forEach(function(q){ if(q.parecida) q.parecida += antesDoLote; });
-        CONT[alvo] = (CONT[alvo] || []).concat(x.d.novos);
+        CONT[alvo] = (CONT[alvo] || []).concat(ineditas);
         if(tipo === 'flashcards'){
           FC_HOJE = cartoesDaAula(CONT.flashcards);
           if(FC_MODO === 'hoje') fcHoje();
@@ -7456,7 +7494,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       BIB.gravacoes = d.gravacoes || [];
       var r2 = d.resumo || {};
       $('bibResumo').textContent = BIB.assuntos.length
-        ? r2.assuntos + ' assuntos prontos para revisar · ' + r2.com_audio + ' com áudio · ' + r2.gravacoes + ' gravações suas' +
+        ? plural(r2.aulas, 'aula pronta', 'aulas prontas') + ' para revisar, de ' + plural(r2.assuntos, 'assunto', 'assuntos') + ' · ' + r2.com_audio + ' com áudio · ' + r2.gravacoes + ' gravações suas' +
           (r2.automaticos ? '. ' + (r2.automaticos === 1 ? 'Um deles foi gerado automaticamente' : r2.automaticos + ' deles foram gerados automaticamente') + ', sem você pedir: enquanto você estuda uma aula, a próxima do plano é escrita em segundo plano. ' + (r2.automaticos === 1 ? 'Foi em ' : 'A última foi em ') + diaEHora(r2.automatico_em) + '.' : '')
         : 'Assim que você estudar o primeiro assunto, ele aparece aqui com mapa, resumo visual, vídeo e podcast.';
       bibChips();
@@ -8833,7 +8871,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!temData || !PROVA_ISO){
       box.className = 'calc';
       box.innerHTML = '<b>Ciclo contínuo:</b> com <b class="num">' + (h*d) + 'h/semana</b> você cobre ' +
-        (nTop ? 'os <b class="num">' + nTop + '</b> tópicos' : 'os tópicos') + ' do seu edital em ritmo sustentável. Informe a data quando ela sair e eu reancoro tudo.';
+        (nTop ? 'os <b class="num">' + nTop + '</b> assuntos' : 'os assuntos') + ' do seu edital em ritmo sustentável. Informe a data quando ela sair e eu reancoro tudo.';
       return;
     }
     var dias = diasAte(PROVA_ISO);
@@ -8850,7 +8888,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var semanas = dias / 7, total = Math.round(h * d * semanas);
     if(total >= precisa){
       box.className = 'calc';
-      box.innerHTML = '<b>Cabe!</b> ' + h + 'h × ' + d + ' dias, em <b class="num">' + dias + '</b> dias até a prova = <b class="num">' + total + 'h</b>. Seu edital pede ~<b class="num">' + precisa + 'h</b> (' + nTop + ' tópicos). Dá para ver tudo antes da prova.';
+      box.innerHTML = '<b>Cabe!</b> ' + h + 'h × ' + d + ' dias, em <b class="num">' + dias + '</b> dias até a prova = <b class="num">' + total + 'h</b>. Seu edital pede ~<b class="num">' + precisa + 'h</b> (' + nTop + ' assuntos). Dá para ver tudo antes da prova.';
     } else {
       var rec = Math.ceil((precisa / Math.max(d * semanas, 1)) * 2) / 2;
       box.className = 'calc warn';
@@ -11642,7 +11680,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '27/12/2026 · selo só no gabarito conferido, trecho a conferir marcado, fonte à vista, um plano por concurso e mapa inteiro';
+  var VERSAO = '28/12/2026 · um plano por concurso mesmo com leitura diferente do edital, números com rótulo, título sem repetição, texto e ícones sem corte e questão repetida fora';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -12743,6 +12781,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var parteTxt = (Number(it.partes) > 1) ? ' · parte ' + it.parte + ' de ' + it.partes : '';
     ASSUNTO = it.topico + (Number(it.partes) > 1 ? ' (parte ' + it.parte + ')' : '') + ' — ' + it.disciplina;
     $('hdrAssunto').textContent = it.topico;
+    $('hdrAssunto').classList.toggle('longo', String(it.topico || '').length > 60);
     $('hdrAssuntoSub').textContent = it.disciplina + parteTxt + (it.horas ? ' · ' + fmtHoras(it.horas) : '');
 
     // a faixa veste a cor da disciplina do dia, e a frase muda com a data
@@ -13274,8 +13313,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       (semana.length === 1 ? 'sessão' : 'sessões') + (semHoras ? ' · ' + fmtHoras(semHoras) : '') +
       (semFeitas ? ' · ' + semFeitas + ' já ' + (semFeitas === 1 ? 'feita' : 'feitas') : '') +
       '. <span class="muted">Faltou um dia? O plano se ajusta sozinho — nada se perde.</span>';
-    if($('planoTodoSum')) $('planoTodoSum').innerHTML = 'Cronograma completo <small class="muted" style="font-size:.74rem; font-weight:500; display:block">' + d.resumo.concluidos + ' de ' + d.resumo.total + ' sessões' +
-      (d.resumo.horas_totais ? ' · ' + fmtHoras(d.resumo.horas_totais) : '') + '</small>';
+    if($('planoTodoSum')) $('planoTodoSum').innerHTML = 'Cronograma completo <small class="muted" style="font-size:.74rem; font-weight:500; display:block">' + d.resumo.concluidos + ' de ' + d.resumo.total + ' sessões feitas' +
+      (d.resumo.horas_totais ? ' · ' + fmtHoras(d.resumo.horas_totais) : '') + (d.resumo.assuntos ? '<br>' + contaDoPlano(d.resumo.assuntos, d.resumo.total) + (d.resumo.total > d.resumo.assuntos ? ': assunto grande é dividido em partes' : '') : '') + '</small>';
     $('planoProj').innerHTML = textoDaProjecao(d, dd);
 
     PLANO_ITENS = itens;
@@ -13309,7 +13348,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
     if($('planoEdital')){
       $('planoEdital').textContent = (d.edital || 'Edital carregado') +
-        ' · ' + (d.resumo.total || 0) + ' sessões' +
+        ' · ' + contaDoPlano(d.resumo.assuntos, d.resumo.total || 0) +
         (d.resumo.horas_totais ? ' · ' + fmtHoras(d.resumo.horas_totais) + ' de estudo' : '') +
         (d.data_prova ? ' · prova em ' + fmtData(d.data_prova) : ' · sem data de prova');
     }
@@ -13519,7 +13558,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('diaHead').style.display = 'flex';
       $('diaHeadT').innerHTML = fmtData(iso) +
         (doDia.length ? ' <span class="muted" style="font-weight:600; font-size:.78rem">· ' + doDia.length +
-          (doDia.length === 1 ? ' assunto' : ' assuntos') + (horas ? ' · ' + fmtHoras(horas) : '') + '</span>'
+          (doDia.length === 1 ? ' sessão' : ' sessões') + (horas ? ' · ' + fmtHoras(horas) : '') + '</span>'
         : ' <span class="muted" style="font-weight:600; font-size:.78rem">· dia livre</span>');
       $('diaHeadB').style.display = pend ? 'inline-flex' : 'none';
     }
@@ -13636,7 +13675,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     drawHeat(dd.dias_ativos);
 
     $('tCobV').textContent = dd.cobertura.pct + '%';
-    $('tCobD').textContent = dd.cobertura.concluidos + ' de ' + dd.cobertura.total + ' sessões';
+    $('tCobD').textContent = dd.cobertura.concluidos + ' de ' + dd.cobertura.total + ' sessões' + (dd.cobertura.assuntos ? ' (' + plural(dd.cobertura.assuntos, 'assunto', 'assuntos') + ')' : '');
     $('tAcertoV').textContent = (dd.questoes.pct == null) ? '—' : dd.questoes.pct + '%';
     $('tAcertoD').textContent = dd.questoes.total ? (dd.questoes.certas + ' de ' + dd.questoes.total + ' questões') : 'responda questões';
     $('tStreakV').textContent = dd.constancia_dias + (dd.constancia_dias === 1 ? ' dia' : ' dias');

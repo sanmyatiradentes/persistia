@@ -3,7 +3,7 @@
 // recebe menos teoria e menos questões que um de 2 h, e um tópico grande é
 // dividido em partes (parte 2 de 3), cada uma com seu próprio pacote.
 // GET ?topico_id=...&parte=2  → {subtitulo, resumo, acronimo, trecho_chave, questoes, ...}
-const { semRepetidosNaAula } = require('./_semelhanca');
+const { semRepetidosNaAula: semRepetidos, semAsDeOutraParte } = require('./_semelhanca');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA, MODELO_LEVE } = require('./_lib');
 const { consertarAcentos } = require('./_fala');
 const { fonteOficial } = require('./_fontes');
@@ -386,6 +386,14 @@ module.exports = async (req, res) => {
     const chave = partes > 1 ? topicoId + ':' + parte + '/' + partes : topicoId;
     const fora = await denunciadas(db);
     const limpar = p => semDenunciadas(sanearSelos(p), fora);
+    // a parte 2 não repete questão que a parte 1 já trouxe (só na exibição; o gravado não muda)
+    const anteriores = [];
+    if (parte > 1) {
+      const ks = Array.from({ length: parte - 1 }, (_, i) => `${topicoId}:${i + 1}/${partes}`).flatMap(k => [k, k + '::pratica']);
+      const r = await db.execute({ sql: `SELECT json FROM conteudos WHERE topico_id IN (${ks.map(() => '?').join(',')})`, args: ks });
+      for (const x of r.rows) { try { anteriores.push(JSON.parse(x.json)); } catch (_) { /* pacote estragado */ } }
+    }
+    const semRepetidosNaAula = p => semAsDeOutraParte(semRepetidos(p), anteriores);
     const contextoAula = `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n`;
     // Questão ainda sem conferência não sai do servidor: a tela recebe a aula e pede ?conferir=1.
     const mostrar = (p, criadoEm) => Object.assign((p && (p.questoes || p.questoes_me) && faltaConferir(p, contextoAula))

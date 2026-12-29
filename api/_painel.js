@@ -6,10 +6,10 @@ const { chaveDoAssunto, igualar } = require('./_semelhanca');
 const CAMINHO = [
   ['Criaram conta', () => true],
   ['Enviaram um edital', a => !!a.edital],
-  ['Receberam o cronograma', a => a.sessoes > 0],
+  ['Receberam o cronograma', a => (a.sessoes_sempre || a.sessoes) > 0],
   ['Usaram o app', a => a.eventos > 0],
-  ['Concluíram pelo menos 1 assunto', a => a.concluidas > 0],
-  ['Concluíram 3 ou mais assuntos', a => a.concluidas >= 3]
+  ['Concluíram pelo menos 1 assunto', a => (a.concluidas_sempre || a.concluidas) > 0],
+  ['Concluíram 3 ou mais assuntos', a => (a.concluidas_sempre || a.concluidas) >= 3]
 ];
 // O que acontece em qualquer ordem: não é etapa, cada linha é sobre todas as contas.
 const SINAIS = [

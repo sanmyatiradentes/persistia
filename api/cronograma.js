@@ -4,7 +4,7 @@
 // GET                      → {hoje, proximos, resumo}
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, hojeLocal, diasAte } = require('./_lib');
 const { agendarRevisao } = require('./_revisao');
-const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, cobertura, replanejar } = require('./_plano');
+const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, totais, cobertura, replanejar } = require('./_plano');
 const { assuntosRepetidos } = require('./_repetidos');
 
 const hojeISO = hojeLocal;
@@ -329,7 +329,7 @@ module.exports = async (req, res) => {
         }
       }
       return res.status(200).json({
-        ok: true, itens: ordem, sessoes: ordem, dias: plano.length,
+        ok: true, itens: ordem, sessoes: ordem, assuntos: tops.rows.length, dias: plano.length,
         horas_totais: Math.round(totalHoras * 10) / 10,
         // a primeira sessão: o site já pede a aula dela enquanto a pessoa espera o plano
         primeira: plano[0] && plano[0][0] ? { topico_id: plano[0][0].topico_id, parte: plano[0][0].parte } : null,
@@ -371,7 +371,7 @@ module.exports = async (req, res) => {
       if (r.status === 'concluido') porDisc[r.disciplina].concluidos++;
     }
     const foraDoPrazo = r => r.status !== 'concluido' && !!edital.data_prova && edital.data_prova >= hojeISO() && r.data >= edital.data_prova;
-    const concluidos = todos.filter(r => r.status === 'concluido').length;
+    const tot = totais(todos);
 
     const cfgD = await db.execute({ sql: 'SELECT horas_dia, dias_semana, ordem_estudo FROM config WHERE aluno_id = ?', args: [aluno.id] });
     // a data da prova tem uma fonte só: editalAtivo (ver _lib.js)
@@ -446,10 +446,8 @@ module.exports = async (req, res) => {
       proximos: proximos.map(r => ({ topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null })),
       replano,
       resumo: {
-        total: todos.length, concluidos,
-        termina_em: todos.reduce((m, r) => (r.data > m ? r.data : m), ''),
-        dias: new Set(todos.map(r => r.data)).size,
-        horas_totais: Math.round(todos.reduce((n, r) => n + (Number(r.horas) || 0), 0) * 10) / 10,
+        assuntos: tot.assuntos, assuntos_concluidos: tot.assuntos_concluidos, total: tot.sessoes, concluidos: tot.concluidas,
+        termina_em: tot.termina_em || '', dias: tot.dias, horas_totais: tot.horas,
         por_disciplina: Object.keys(porDisc).map(nome => ({ nome, total: porDisc[nome].total, concluidos: porDisc[nome].concluidos }))
       }
     });

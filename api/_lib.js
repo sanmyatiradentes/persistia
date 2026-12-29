@@ -4,6 +4,7 @@
 
 const { createClient } = require('@libsql/client');
 const crypto = require('crypto');
+const { tituloDoEdital } = require('./_semelhanca');
 
 let db = null;
 let schemaOk = false;
@@ -252,6 +253,7 @@ async function editalAtivo(db, alunoId) {
     try { await definirDataProva(db, alunoId, ed.id, vale); } catch (e) { console.warn('data da prova', String(e).slice(0, 200)); }
   }
   ed.data_prova = vale;
+  ed.titulo = tituloDoEdital(ed.titulo);     // todas as telas recebem daqui
   return ed;
 }
 

@@ -9,9 +9,9 @@
 // POST {acao:'avisar', assunto, mensagem, para} → aviso por e-mail (todos ou um grupo)
 // POST {acao:'testar_email', para?}             → confere se o Resend está ligado
 const { getDb, ensureSchema, agora, emDias, alunoDoToken, cors, ehAdmin, hashSenha, PRECO, TRIAL_DIAS, fimTesteLimite, confirmarPendentes, editalAtivo } = require('./_lib');
-const { semRepetidas } = require('./_plano');
+const { semRepetidas, totaisDosAlunos } = require('./_plano');
 const { assuntosRepetidos } = require('./_repetidos');
-const { semRepetidosNaAula } = require('./_semelhanca');
+const { semRepetidosNaAula, tituloDoEdital } = require('./_semelhanca');
 const { funil, umaPorAssunto, umaPorQuestao } = require('./_painel');
 const { enviarEmail, remetente, remetenteProprio } = require('./_email');
 const crypto = require('crypto');
@@ -408,19 +408,20 @@ module.exports = async (req, res) => {
              (SELECT tipo FROM eventos e WHERE e.aluno_id = a.id ORDER BY criado_em DESC LIMIT 1) AS ultimo_tipo,
              (SELECT detalhe FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'espera_aula' ORDER BY criado_em LIMIT 1) AS primeira_espera,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'saiu_esperando') AS saidas_esperando,
-             (SELECT titulo FROM editais ed WHERE ed.aluno_id = a.id ORDER BY ed.criado_em DESC LIMIT 1) AS edital,
-             (SELECT COUNT(DISTINCT CASE WHEN c.id LIKE '%~%' THEN c.id ELSE COALESCE(c.edital_id, '') || c.topico_id || ':' || COALESCE(c.parte, 1) END) FROM cronograma c WHERE c.aluno_id = a.id) AS sessoes,
-             (SELECT COUNT(DISTINCT CASE WHEN c.id LIKE '%~%' THEN c.id ELSE COALESCE(c.edital_id, '') || c.topico_id || ':' || COALESCE(c.parte, 1) END) FROM cronograma c WHERE c.aluno_id = a.id AND c.status = 'concluido') AS concluidas,
+             (SELECT titulo FROM editais ed WHERE ed.aluno_id = a.id ORDER BY ed.id = (SELECT edital_ativo FROM config g WHERE g.aluno_id = a.id) DESC, ed.criado_em DESC LIMIT 1) AS edital,
              (SELECT COUNT(DISTINCT date(e.criado_em, '-4 hours')) FROM eventos e WHERE e.aluno_id = a.id) AS dias_ativos,
              (SELECT COUNT(*) FROM eventos e WHERE e.aluno_id = a.id AND e.tipo = 'revisao_concluida') AS revisoes
       FROM alunos a LEFT JOIN assinaturas s ON s.aluno_id = a.id
       ORDER BY a.criado_em DESC LIMIT 500`);
 
+    // o plano que a pessoa vê, com a mesma conta das telas dela: antes somava as cópias e os assuntos repetidos
+    const planos = await totaisDosAlunos(db);
     const hoje = agora();
     const esperaSeg = det => {
       try { const ms = Number(JSON.parse(det || '{}').ms); return ms > 0 ? Math.round(ms / 1000) : null; } catch (_) { return null; }
     };
     const lista = alunos.rows.map(r => {
+      const plano = planos[r.id] || {};
       const cortesia = r.cortesia_ate && r.cortesia_ate > hoje;
       // com estado 'teste' e sem fim_teste, o aluno ainda não estudou: o relógio não começou
       const naoIniciado = r.estado === 'teste' && !r.fim_teste;
@@ -444,9 +445,10 @@ module.exports = async (req, res) => {
         // pagou por período (Pix, boleto, cartão à vista), sem renovação
         plano: r.estado === 'ativa' ? 'mensal' : (situacao === 'assinante' ? 'avulso' : null),
         acesso_ate: r.acesso_ate || null,
-        edital: r.edital || null,
-        sessoes: Number(r.sessoes) || 0,
-        concluidas: Number(r.concluidas) || 0,
+        edital: r.edital ? tituloDoEdital(r.edital) : null,
+        assuntos: plano.assuntos || 0, sessoes: plano.sessoes || 0, concluidas: plano.concluidas || 0,
+        // para as etapas do Painel vale o que ela já fez em qualquer edital
+        sessoes_sempre: plano.sessoes_sempre || 0, concluidas_sempre: plano.concluidas_sempre || 0,
         // em quantos dias diferentes ela usou o app: voltar no 2º dia é o
         // que separa quem experimentou de quem adotou
         dias_ativos: Number(r.dias_ativos) || 0,

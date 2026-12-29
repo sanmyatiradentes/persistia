@@ -153,6 +153,11 @@ Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" u
     // A conferência às cegas descarta as duvidosas (às vezes metade). Repete até juntar 10,
     // pedindo um pouco a mais a cada volta, sem passar de 3 voltas (13/12/2026).
     const META = (tipo === 'flashcards') ? cfg.n : 10;
+    // o que as outras partes do assunto já trazem também não é novidade
+    const irmas = [];
+    if (Number(partes) > 1) for (const x of (await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id LIKE ? AND topico_id NOT LIKE ?', args: [String(topico_id) + ':%/' + Number(partes) + '%', chave + '%'] })).rows) {
+      try { irmas.push(...(JSON.parse(x.json)[tipo] || [])); } catch (_) { /* pacote estragado */ }
+    }
     let novos = [];
     const inicio = Date.now();
     for (let volta = 0; volta < 3 && novos.length < META && Date.now() - inicio < 110000; volta++) {
@@ -184,7 +189,7 @@ Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" u
         lote = (await conferirPacote({ flashcards: lote }, { contexto, anexo: regraNorma ? regraNorma.anexo : '' })).flashcards || [];
       }
       // a IA às vezes reescreve com outras palavras o que a aula já tem
-      novos = novos.concat(soIneditos(lote, (pacote[tipo] || []).concat(novos), tipo));
+      novos = novos.concat(soIneditos(lote, (pacote[tipo] || []).concat(irmas, novos), tipo));
       if (tipo === 'flashcards') break;
     }
     novos = novos.slice(0, Math.max(META, cfg.n));
