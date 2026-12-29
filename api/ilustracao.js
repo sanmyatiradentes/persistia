@@ -72,17 +72,26 @@ function letrasTrocadas(copia, pedido) {
     return certo && { na_imagem: w, certo };
   }).filter(Boolean);
 }
+// Em três faixas ampliadas: na página inteira a letra é miúda e o revisor não distingue é de ê.
+async function faixas(buf, mime) {
+  const inteira = [{ inlineData: { mimeType: mime, data: buf.toString('base64') } }];
+  try {
+    const sharp = require('sharp'), { width, height } = await sharp(buf).metadata(), h = Math.ceil(height * 0.37);
+    return await Promise.all([0, 0.315, 0.63].map(async y => ({ inlineData: { mimeType: 'image/jpeg', data: (await sharp(buf)
+      .extract({ left: 0, top: Math.floor(height * y), width, height: Math.min(h, height - Math.floor(height * y)) }).resize({ width: 2048 }).jpeg({ quality: 88 }).toBuffer()).toString('base64') } })));
+  } catch (e) { console.error('[ilustracao] faixas', String(e && e.message).slice(0, 160)); return inteira; }
+}
 async function errosNaPagina(buf, mime, prompt) {
   const imagem = { inlineData: { mimeType: mime, data: buf.toString('base64') } }, modelo = process.env.GEMINI_REVISOR_MODEL || 'gemini-3.6-flash';
-  const [a, b] = await Promise.all([comparar(imagem, prompt, modelo),
-    chamarGeminiPartes('Você transcreve imagens caractere por caractere, sem corrigir nada.', [imagem, { text: 'Copie todo o texto desenhado, uma linha por item, exatamente como está. Há erros de grafia e de acento de propósito: repare na direção de cada acento (é ou ê, á ou à, ó ou ô) e mantenha os erros.' }], S_COPIA, modelo)
-      .then(t => letrasTrocadas((JSON.parse(t).linhas || []).join('\n'), prompt)).catch(() => [])]);
+  const copiar = async f => letrasTrocadas((JSON.parse(await chamarGeminiPartes('Você transcreve imagens caractere por caractere, sem corrigir nada.', [f, { text: 'Copie todo o texto desenhado, uma linha por item, exatamente como está. Há erros de grafia e de acento de propósito: repare na direção de cada acento (é ou ê, á ou à, ó ou ô) e mantenha os erros. Palavra cortada na borda da imagem: pule.' }], S_COPIA, modelo)).linhas || []).join('\n'), prompt);
+  const [a, ...bs] = await Promise.all([comparar(imagem, prompt, modelo), ...(await faixas(buf, mime)).map(f => copiar(f).catch(e => { console.error('[ilustracao] cópia', String(e && e.message).slice(0, 160)); return []; }))]);
+  const b = bs.flat().filter((x, i, l) => l.findIndex(y => y.na_imagem === x.na_imagem) === i);
   return a.concat(b.filter(x => !a.some(y => String(y.na_imagem).toLowerCase().includes(x.na_imagem))));
 }
 async function comparar(imagem, prompt, modelo) {
   const pedido = 'Você é revisor de provas gráficas. Compare a IMAGEM, letra por letra, com o TEXTO PEDIDO. Olhe uma palavra de cada vez e transcreva o que está DESENHADO, não o que deveria estar. ' +
     'Liste em "erros" só palavras com letra trocada, faltando, sobrando, invertida, borrada a ponto de não se ler, ou acento errado, com "na_imagem" exatamente como aparece e "certo" como deveria ser. ' +
-    'Não é erro: maiúsculas, negrito, quebra de linha, ordem, item omitido, palavra repetida na ilustração ou pontuação. Sem erro, lista vazia.\n\nTEXTO PEDIDO\n' + prompt.slice(prompt.indexOf('LAYOUT:'));
+    'Não é erro: maiúsculas, negrito, quebra de linha, ordem, item omitido, palavra repetida na ilustração, singular no lugar de plural ou pontuação. Sem erro, lista vazia.\n\nTEXTO PEDIDO\n' + prompt.slice(prompt.indexOf('LAYOUT:'));
   const bruto = await chamarGeminiPartes('Você revisa imagens de material didático em português do Brasil.', [imagem, { text: pedido }], S_LEITURA, modelo);
   // só pontuação ou maiúscula de diferença não vale; reticências sim, porque é texto cortado
   const so = t => String(t || '').toLowerCase().replace(/\.{3}/g, '…').replace(/[^a-zà-ÿ0-9…]+/g, ' ').trim();
