@@ -473,6 +473,20 @@ module.exports = async (req, res) => {
       }
     }
 
+    // ?so_pronto=1 — só o que já está guardado, sem chamar a IA. É o primeiro pedido do app: aula
+    // pronta abre com UMA resposta (antes eram quatro cópias do pacote), e se a conexão cair no
+    // meio da escrita é por aqui que o app busca o que ficou pronto, sem escrever de novo.
+    if (url.searchParams.get('so_pronto')) {
+      const r = await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [chave + '::texto'] });
+      let p = null;
+      try { p = r.rows.length ? JSON.parse(r.rows[0].json) : null; } catch (_) { /* bloco estragado: escreve de novo */ }
+      if (!p || !p.resumo) return res.status(202).json({ pendente: true });
+      Object.assign(p, { topico: t.rows[0].topico, disciplina: t.rows[0].disciplina, banca: t.rows[0].banca || null, parte, partes, horas, formato: null });
+      try { p.formato = t.rows[0].formato ? normalizarFormato(JSON.parse(t.rows[0].formato)) : null; } catch (_) { /* fica sem formato */ }
+      if (norma && norma.modo !== 'federal') p.norma_local = norma.modo;
+      return res.status(200).json(Object.assign(mostrar(limpar(p)), { bloco: 'texto', parcial: true }));
+    }
+
     const recorte = partes > 1
       ? `Este tópico é amplo e foi dividido em ${partes} sessões de estudo. Divida o assunto em ${partes} blocos, na ordem didática natural (do fundamento ao detalhe), e desenvolva SOMENTE o bloco ${parte}. Não repita o que pertence aos outros blocos; escreva como quem continua uma aula.`
       : 'Este tópico cabe em uma única sessão de estudo. Cubra-o por inteiro, sem inflar: se o assunto é curto, o pacote é curto e completo.';

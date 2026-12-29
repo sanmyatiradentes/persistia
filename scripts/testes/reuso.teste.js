@@ -36,6 +36,15 @@ const topico = (dono, banca, disc, nome) => {
     for (const x of [['FGV', 'Português', 'Emprego da crase'], ['Cebraspe', 'Direito Penal', 'Emprego da crase'], ['Cebraspe', 'Português', 'Emprego da vírgula']])
       assert.notEqual((await abrir(topico(id(b), ...x))).d.resumo, aula.resumo);
   });
+  await teste('so_pronto: entrega o que está guardado e nunca chama a IA', async () => {
+    const n = textos, t = topico(id(b), 'Cebraspe', 'Português', 'Ainda não escrita');
+    const pedir = x => chamar('conteudo', { token: b, url: '/api/conteudo?topico_id=' + x + '&so_pronto=1' });
+    const r0 = await pedir(t); assert.equal(r0.s, 202); assert.equal(r0.d.pendente, true);
+    banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t + '::texto', JSON.stringify({ subtitulo: 's', resumo: aula.resumo, explicacao_simples: 'e' }), 'x');
+    const r1 = await pedir(t); assert.equal(r1.s, 200); assert.equal(r1.d.parcial, true); assert.equal(r1.d.resumo, aula.resumo); assert.equal(r1.d.topico, 'Ainda não escrita');
+    const r2 = await pedir(t2); assert.equal(r2.s, 200); assert(!r2.d.parcial); assert.equal(r2.d.resumo, aula.resumo);
+    assert.equal(textos, n);
+  });
   process.env.GEMINI_API_KEY = 'x';   // só a revisão da imagem usa a IA daqui em diante
   await teste('página ilustrada: uma vez para os dois alunos, econômica e sem texto cortado', async () => {
     const r1 = await chamar('ilustracao', { token: a, corpo: { topico_id: t1 } }); assert.equal(r1.d.status, 'pronta');

@@ -790,6 +790,16 @@
   .l-top .ttl b{font-size:.85rem; line-height:1.3; display:block}
   .l-top .ttl small{font-size:.68rem; color:var(--muted)}
   .iconbtn{background:none; border:1px solid var(--line); border-radius:10px; color:var(--ink); width:34px; height:34px; font:700 .9rem "Albert Sans",sans-serif; cursor:pointer; flex:none; display:inline-flex; align-items:center; justify-content:center}
+  .l-espera{display:none}
+  #leitor.esperando .l-espera{display:flex; flex-direction:column; justify-content:center; flex:1; padding:24px 28px 90px; font-size:1rem; line-height:1.55}
+  #leitor.esperando .l-espera b{font-size:1.15rem}
+  #leitor.esperando .l-espera .espera-b{height:12px; margin:14px 0}
+  #leitor.esperando .l-espera p, #esperaAula[data-fase] p{margin:4px 0 0}
+  #leitor.esperando .l-espera .btn{margin-top:18px}
+  #esperaAula[data-fase] .btn{margin-top:10px}
+  #leitor.esperando > .l-prog, #leitor.esperando > .l-espera ~ *, #leitor.esperando #lMeta, #leitor.esperando .l-top .iconbtn:not(:first-child), #leitor.esperando #btnPdf{display:none !important}
+  .fase-g{display:inline-block; width:14px; height:14px; margin-right:9px; vertical-align:-1px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:faseg 1s linear infinite}
+  @keyframes faseg{to{transform:rotate(360deg)}}
   .l-prog{height:4px; background:var(--ring-track)}
   .l-prog i{display:block; height:100%; background:var(--accent); transition:width .3s}
   .l-body{flex:1; overflow-y:auto; padding:24px 22px 40px; font-family:Georgia,"Times New Roman",serif; line-height:1.9; position:relative}
@@ -3614,6 +3624,7 @@
       <button class="pdf-btn" id="btnPdf" onclick="leitorPDF()" aria-label="Baixar a apostila em PDF" title="Baixar a apostila em PDF">⬇ PDF</button>
     </div>
     <div class="l-prog"><i id="lProg" style="width:0%"></i></div>
+    <div class="l-espera" id="lEspera" role="status"></div>
     <div class="l-tools" id="lTools" aria-label="Ferramentas de marcação">
       <button class="ltool sel" id="tl-mao" onclick="setTool('mao')" title="Rolar a página">✋</button>
       <button class="ltool" id="tl-marca" onclick="setTool('marca')" title="Marca-texto">🖍</button>
@@ -9319,7 +9330,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   var recapShown = false, rqDone = 0;
   function progressoRolagem(){
-    var b = $('lBody'); if(!b) return;
+    var b = $('lBody'); if(!b || FASE) return;      // aula ainda chegando não é “100% lido”
     var sobra = b.scrollHeight - b.clientHeight;
     // texto que cabe inteiro na tela já está lido
     var pc = sobra <= 8 ? 100 : Math.round(100 * Math.min(1, b.scrollTop / sobra));
@@ -9337,7 +9348,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('leitor').classList.add('open');
     setTimeout(function(){ dimensionarCanvas(); redesenhar(); }, 120);
     empilhar({ tela: telaAtual(), leitor: true }, '#leitor');
-    toast('Modo foco ligado — role para ler; ao fechar, você diz se terminou');
+    if(!FASE) toast('Modo foco ligado — role para ler; ao fechar, você diz se terminou');
   }
   // PDF da aula aberta no Leitor (13/12/2026): texto de verdade (pesquisável), no celular abre o "Compartilhar/Salvar".
   function carregarJsPDF(){
@@ -9572,6 +9583,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function leitorPDF(){
     var corpo = $('lBody'); if(!corpo) return;
+    if(FASE){ toast('A aula ainda está chegando. Já já o PDF fica disponível.'); return; }
     var C = CONT || {};
     var titulo = textoPdf(($('leitorTitle') || {}).textContent || C.topico || 'Aula');
     var paras = [].filter.call(corpo.querySelectorAll('p, h2, h3, h4, li, blockquote'), function(el){
@@ -9812,6 +9824,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function closeLeitor(){
     stopTp(); stopEco();
+    if(FASE) return reallyClose();         // fechou antes de a aula chegar: não há o que perguntar
     var qs = (CONT && CONT.questoes) ? CONT.questoes.slice(0, 3) : [];
     if(!recapShown && (qs.length || !FEITOS.ler)){
       $('recapTit').textContent = qs.length ? 'Antes de sair: 30 segundos de memória' : 'Terminou a leitura?';
@@ -9834,7 +9847,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   // Abrir e rolar não é ter lido: “Ler” só fica feito quando a pessoa diz que terminou.
   function reallyClose(terminou){
-    evento('leitura_teoria', 'ler', { marcacoes: marks }, terminou === true ? 'concluido' : 'em_andamento');
+    if(!FASE) evento('leitura_teoria', 'ler', { marcacoes: marks }, terminou === true ? 'concluido' : 'em_andamento');
     pararFala();
     if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto';
     stopTp(); stopEco();
@@ -11510,11 +11523,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     // errado. Com o crachá, a resposta fora de hora é descartada em silêncio.
     var cracha = String(it.cron_id || (it.topico_id + ':' + (it.parte || 1)));
     CONT_TOKEN = cracha;
+    // resposta perdida numa internet ruim: 15 s depois pede de novo (o servidor devolve o bloco já guardado)
+    function bloco(b, vez){
+      return pedirComPrazo(urlConteudo(it, b), 100000).catch(function(e){
+        if(vez >= 3 || CONT_TOKEN !== cracha) throw e;
+        return new Promise(function(ok){ setTimeout(ok, 15000); }).then(function(){ return bloco(b, vez + 1); });
+      });
+    }
     var e = ESPERA = { cracha: cracha, it: it, guardados: {}, prontas: {}, faltam: blocos.length + 1, completo: false };
     blocos.forEach(function(b){
-      apiFetch(urlConteudo(it, b))
-        .then(function(r){ return r.json(); })
-        .then(function(d){
+      bloco(b, 1)
+        .then(function(x){
+          var d = x.d;
           if(CONT_TOKEN !== cracha || e.completo) return;   // outro assunto, ou já veio tudo pronto
           if(!d || d.erro || d.precisa_texto) return;
           e.prontas[b] = 1;
@@ -11598,6 +11618,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var topo = document.elementFromPoint && r.height > 0 ? document.elementFromPoint(r.left + r.width / 2, Math.max(1, r.top + r.height / 2)) : null;
     if(topo && topo !== box && !box.contains(topo)) coberta = true;
     var vendo = !coberta && r.height > 0 && r.bottom > 20 && r.top < innerHeight - 90;
+    if($('leitor').classList.contains('open') && FASE) vendo = true;   // o Leitor já mostra a própria barra
     p.textContent = texto; p.style.display = vendo ? 'none' : 'block';
   }
   function esperaPintar(){
@@ -11611,13 +11632,17 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var p = (ESPERA && ESPERA.cracha === x.cracha) ? (ESPERA.completo ? { apoio: 1, midia: 1, pratica: 1 } : ESPERA.prontas) : {};
     var partes = [['Aula', aula], ['Macete e mapa', p.apoio], ['Podcast e música', p.midia], ['Questões e cartões', p.pratica], ['Conferência', false]];
     var pct = x.pct = partes.filter(function(k){ return k[1]; }).length * 20;
+    // enquanto a aula é escrita, a barra anda dentro da primeira parte (antes ficava parada em 0%)
+    if(!aula && FASE && FASE.nome === 'escrevendo') pct = x.pct = Math.max(pct, Math.min(19, Math.round(FASE.pct / 5)));
+    var faltaAula = Math.ceil(FASE_ESCRITA_S - seg);
     var tempo = Math.floor(seg / 60) + ':' + ('0' + (seg % 60)).slice(-2);
     box.style.display = 'block';
     box.innerHTML = '<b>' + (aula ? 'A aula já pode ser lida. O resto está ficando pronto' : 'Preparando este assunto pela primeira vez') + ' · ' + pct + '%</b>' +
       '<div class="espera-b"><i style="width:' + Math.max(pct, 4) + '%"></i></div>' +
       partes.map(function(k){ return (k[1] ? '✓ ' : '… ') + k[0]; }).join(' · ') +
       '<div class="muted" style="margin-top:4px">' + tempo + ' · ' +
-      (seg < 240 ? 'costuma levar de 1 a 4 minutos. Depois disso, abre na hora.' : 'está demorando mais que o normal. Você pode estudar outro assunto e voltar a este depois.') + '</div>';
+      (!aula ? (faltaAula > 1 ? 'dá para começar a ler em cerca de ' + faltaAula + ' s. ' : seg < 45 ? 'a aula está quase pronta. ' : '') : '') +
+      (seg < 240 ? (aula ? '' : 'O assunto inteiro ') + 'costuma levar de 1 a 4 minutos. Depois disso, abre na hora.' : 'está demorando mais que o normal. Você pode estudar outro assunto e voltar a este depois.') + '</div>';
     esperaPilula(box, (aula ? 'Aula pronta, faltam partes' : 'Preparando o assunto') + ' · ' + pct + '% · ' + tempo);
     if(!aula) pintarGuia();                   // o botão da primeira aula também diz quanto falta
   }
@@ -11798,16 +11823,208 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     return d;
   }
 
+  /* ---------- abrir a aula com internet ruim (29/12/2026) ----------
+     Num 5G fraco a resposta do cronograma se perdia no caminho e o app esperava para sempre,
+     sem tentar de novo e sem avisar: o Leitor ficava em “Carregando… 100% lido”.
+     Agora cada pedido tem prazo e se repete; depois de 3 s entra a cópia guardada no aparelho;
+     e a tela diz em que passo está, quanto falta e o que fazer se travar. */
+  var FASE = null, FASE_ESCRITA_S = 15;   // escrever a aula leva de 12 a 18 s (medido em 12 alunos)
+  function faseIniciar(minha){
+    if(CONT) return;                      // só atualizando os dados: a aula continua na tela
+    if(FASE) clearInterval(FASE.relogio);
+    esperaFim();                          // a barra da aula anterior sai
+    var it = itemAtivo();
+    FASE = { minha: minha, nome: 'plano', desde: Date.now(), passo: Date.now(), tentativa: 1, pct: 4, relogio: setInterval(fasePintar, 500) };
+    var tl = $('leitorTitle'); tl.textContent = it ? it.topico : 'Abrindo a sua aula…';
+    if(!it){ $('hdrAssunto').textContent = 'Abrindo a sua aula…'; $('hdrAssuntoSub').textContent = '—'; }
+    fasePintar();
+  }
+  function faseIr(minha, nome, erro){
+    if(!FASE || FASE.minha !== minha) return;
+    FASE.nome = nome; FASE.passo = Date.now(); FASE.tentativa = 1; FASE.erro = erro || '';
+    fasePintar();
+  }
+  function faseFim(minha){
+    if(!FASE || (minha && FASE.minha !== minha)) return;
+    clearInterval(FASE.relogio); FASE = null;
+    $('leitor').classList.remove('esperando');
+    var box = $('esperaAula'); if(box && box.dataset.fase){ delete box.dataset.fase; box.style.display = 'none'; }
+    // Leitor aberto durante a espera: liga aqui as marcações, que só eram ligadas ao abrir
+    if(CONT && $('leitor').classList.contains('open')){ buildReader(); $('lBody').scrollTop = 0; setTimeout(progressoRolagem, 60); }
+  }
+  function fasePintar(){
+    var f = FASE; if(!f) return;
+    var seg = (Date.now() - f.passo) / 1000, total = Math.round((Date.now() - f.desde) / 1000);
+    var parou = f.nome === 'falhou' || f.nome === 'vazio', semNet = navigator.onLine === false && !parou;
+    var alvo = f.nome === 'plano' ? 4 + 26 * (1 - Math.exp(-seg / 2))
+      : f.nome === 'aula' ? 30 + 60 * (1 - Math.exp(-seg / 3))
+      : f.nome === 'escrevendo' ? 30 + (seg <= FASE_ESCRITA_S ? 60 * seg / FASE_ESCRITA_S : 60 + 8 * (1 - Math.exp(-(seg - FASE_ESCRITA_S) / 20))) : f.pct;
+    f.pct = Math.max(f.pct, Math.min(98, Math.round(alvo)));   // nunca anda para trás
+    var lenta = !parou && (f.tentativa > 1 || (f.nome !== 'escrevendo' && seg > 6));
+    var tit = f.nome === 'plano' ? 'Buscando o seu plano' : f.nome === 'aula' ? 'Abrindo a aula'
+      : f.nome === 'escrevendo' ? 'Escrevendo a sua aula' : f.nome === 'vazio' ? 'Nenhuma aula para abrir agora' : 'Não consegui abrir a aula';
+    var falta = Math.ceil(FASE_ESCRITA_S - seg);
+    var txt = semNet ? 'Você está sem internet. Assim que ela voltar, eu continuo sozinho.'
+      : f.nome === 'falhou' ? (f.erro && f.erro !== 'Falha ao gerar o conteúdo' ? f.erro : f.erro ? 'A escrita da aula falhou três vezes. Toque para tentar de novo daqui a pouco.' : 'A internet não deixou a aula chegar. Nada se perdeu: toque para tentar de novo.')
+      : f.nome === 'vazio' ? 'Escolha um assunto na aba Plano.'
+      : f.nome === 'escrevendo' ? (falta > 1 ? 'Falta cerca de ' + falta + ' s. É só na primeira vez; depois ela abre na hora.'
+          : f.tentativa > 1 && seg < 45 ? 'A primeira tentativa não deu certo. Estou escrevendo de novo.'
+          : seg < 45 ? 'Quase pronta: terminando o texto.' : 'Está demorando mais que o normal. Continuo tentando; não precisa sair desta tela.')
+      : lenta ? 'Sua internet está lenta' + (f.tentativa > 1 ? ' (tentativa ' + f.tentativa + ')' : '') + '. Continuo tentando sozinho.'
+      : 'Costuma levar 2 segundos.';
+    var html = '<b>' + (parou ? '' : '<span class="fase-g" aria-hidden="true"></span>') + esc(tit) + (parou ? '' : ' · <span class="num">' + f.pct + '%</span>') + '</b>' +
+      (parou ? '' : '<div class="espera-b"><i style="width:' + f.pct + '%"></i></div>') +
+      '<p>' + esc(txt) + '</p>' +
+      (parou || total < 3 ? '' : '<p class="muted num">' + Math.floor(total / 60) + ':' + ('0' + total % 60).slice(-2) + '</p>') +
+      (f.nome === 'falhou' || (total >= 10 && !semNet && f.nome !== 'escrevendo' && !parou) ? '<button class="btn small" onclick="faseTentar()">Tentar de novo agora</button>' : '');
+    $('leitor').classList.add('esperando');
+    var alvos = [$('lEspera')], box = $('esperaAula');
+    // na tela Hoje, só quando passa do normal (aula pronta abre antes disso)
+    if(box && (total >= 2 || parou) && !(ESPERA_AULA && ESPERA_AULA.mostrou)){ box.dataset.fase = '1'; box.classList.remove('pronta'); box.style.display = 'block'; alvos.push(box); }
+    alvos.forEach(function(el){ if(el && el.dataset.h !== html){ el.dataset.h = html; el.innerHTML = html; } });
+    if(box && ESPERA_AULA && ESPERA_AULA.mostrou){ delete box.dataset.fase; delete box.dataset.h; }   // a barra das cinco partes assumiu
+  }
+  function faseTentar(){
+    if(!FASE) return;
+    if(FASE.nome === 'falhou'){ GUIA_FALHOU = false; pintarGuia(); FASE.nome = 'plano'; carregarReal(); return; }
+    if(FASE.agora) FASE.agora();
+  }
+  window.addEventListener('online', function(){ faseTentar(); });
+  // o iPhone congela os pedidos quando o app vai para segundo plano: ao voltar, pede de novo
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && FASE && FASE.nome !== 'escrevendo' && Date.now() - FASE.passo > 4000) faseTentar();
+  });
+
+  // Um pedido com prazo, contando também a chegada do corpo da resposta.
+  function pedirComPrazo(path, ms, aoCriar){
+    var ctl = new AbortController(), h = TOKEN ? { 'Authorization': 'Bearer ' + TOKEN } : {};
+    if(aoCriar) aoCriar(ctl);
+    var t = setTimeout(function(){ ctl.abort(); }, ms);
+    return fetch(path, { headers: h, signal: ctl.signal })
+      .then(function(r){ return r.json().then(function(d){ return { s: r.status, d: d }; }); })
+      .then(function(x){ clearTimeout(t); return x; }, function(e){ clearTimeout(t); throw e; });
+  }
+  // Repete até chegar (prazos crescentes, uns 2 minutos ao todo). vivo() diz se ainda interessa.
+  function insistir(path, vivo){
+    var prazos = [8000, 12000, 15000, 20000, 25000, 30000], n = 0;
+    return new Promise(function(ok, falha){
+      function tentar(){
+        if(!vivo()) return;
+        var ctl = null, dono = FASE;
+        if(FASE){ FASE.tentativa = Math.max(FASE.tentativa, n + 1); FASE.agora = function(){ if(ctl) ctl.abort(); }; }
+        pedirComPrazo(path, prazos[Math.min(n, prazos.length - 1)], function(c){ ctl = c; }).then(function(x){
+          if(x.s >= 500 && ++n < 4) return esperar();
+          ok(x);
+        }).catch(function(e){
+          if(++n >= prazos.length) return falha(e);
+          esperar();
+        });
+        function esperar(){
+          var ido = false, seguir = function(){ if(!ido){ ido = true; clearTimeout(t); tentar(); } };
+          var t = setTimeout(seguir, navigator.onLine === false ? 5000 : 600);
+          if(navigator.onLine === false) n = Math.max(0, n - 1);        // sem internet não gasta tentativa
+          if(FASE && FASE === dono) FASE.agora = seguir;
+        }
+      }
+      tentar();
+    });
+  }
+  // Cópia guardada no aparelho pelo modo sem internet (apagada ao sair da conta).
+  function guardado(paths){
+    if(!window.caches) return Promise.resolve(null);
+    return caches.open('persisteia-api').then(function(c){
+      return paths.reduce(function(p, u){
+        return p.then(function(d){
+          return d || c.match(u, { ignoreVary: true }).then(function(r){ return r && r.status === 200 ? r.json() : null; });
+        });
+      }, Promise.resolve(null));
+    }).catch(function(){ return null; });
+  }
+  // A rede e, se ela passar de 3 s, a cópia do aparelho. depois(x): a rede chegou após a cópia.
+  function redeOuGuardado(path, copias, serve, vivo, depois){
+    return new Promise(function(ok, falha){
+      var veio = false;
+      var t = copias && setTimeout(function(){
+        guardado(copias).then(function(d){ if(!veio && vivo() && d && serve(d)){ veio = true; ok({ s: 200, d: d, local: true }); } });
+      }, 3000);
+      insistir(path, vivo).then(function(x){
+        clearTimeout(t);
+        if(veio){ if(depois) depois(x); return; }
+        veio = true; ok(x);
+      }, function(e){ if(!veio){ veio = true; falha(e); } });
+    });
+  }
+  // Aula ainda não escrita: pede a escrita e, em paralelo, confere se já ficou pronta. Se a resposta
+  // se perder no caminho, a aula chega por aqui, sem escrever (nem pagar) duas vezes.
+  function escreverAula(it, refazendo, vivo){
+    var pronto = urlConteudo(it) + '&so_pronto=1';
+    return new Promise(function(ok, falha){
+      var fim = false, pedidos = 0, noAr = false, livreDesde = 0, inicio = Date.now(), erro = null;
+      function acabou(f, x){ if(!fim){ fim = true; clearInterval(ronda); f(x); } }
+      function pedir(){
+        pedidos++; noAr = true;
+        pedirComPrazo(urlConteudo(it, 'texto') + (refazendo && pedidos === 1 ? '&refazer=1' : ''), 75000).then(function(x){
+          noAr = false; livreDesde = Date.now();
+          if(x.s < 500) return acabou(ok, x);
+          erro = x; if(pedidos >= 3) return acabou(ok, x);
+          if(FASE){ FASE.passo = Date.now(); FASE.tentativa = pedidos + 1; }   // recomeça a contagem: não estava “quase pronta”
+          noAr = true; setTimeout(function(){ if(!fim && vivo()) pedir(); }, 2500);   // o servidor disse que não deu: repete logo
+        }).catch(function(){ noAr = false; livreDesde = Date.now(); });
+      }
+      var perguntando = false;
+      var ronda = setInterval(function(){
+        if(!vivo()){ clearInterval(ronda); return; }
+        if(Date.now() - inicio > 240000) return acabou(erro ? ok : falha, erro);
+        if(perguntando || Date.now() - inicio < 15000) return;
+        perguntando = true;
+        pedirComPrazo(pronto, 9000).then(function(x){
+          perguntando = false;
+          if(x.s === 200 && x.d && x.d.resumo) return acabou(ok, x);
+          // conexão caiu: 20 s de folga para a escrita que já corre no servidor; depois pede outra vez
+          if(!noAr && Date.now() - livreDesde > 20000){ if(pedidos < 3) pedir(); else acabou(ok, { s: 503, d: { erro: '' } }); }
+        }).catch(function(){ perguntando = false; });
+      }, 5000);
+      pedir();
+    });
+  }
+
+  function buscarPronta(it, vivo){
+    var u = urlConteudo(it) + '&so_pronto=1';
+    return redeOuGuardado(u, [u, urlConteudo(it, 'texto')], function(d){ return !!d.resumo && !d.parcial && !d.incompleto; }, vivo);
+  }
+  function aulaFalhou(minha, erro){
+    esperaFim(); REFAZER = false; ESPERA_DESDE = 0;
+    if(CONT) return;                       // era só uma atualização: a aula aberta continua valendo
+    GUIA_FALHOU = true; pintarGuia();
+    faseIr(minha, 'falhou', erro);
+    $('lerIntro').textContent = 'Não consegui abrir a aula agora. Toque em “Tentar de novo agora”.';
+  }
   function carregarReal(){
     if(!(API && TOKEN)) return;
-    var minha = ++CARGA;
-    apiFetch('/api/cronograma').then(function(r){ return r.json(); }).then(function(d){
-      if(minha !== CARGA) return;               // já pediram outro assunto
+    var minha = ++CARGA, vivo = function(){ return minha === CARGA; };
+    faseIniciar(minha);
+    // assunto escolhido no Plano: já se sabe qual é, então a aula é pedida junto com o cronograma
+    var cedo = null, sei = ESCOLHIDO && REAL && !REFAZER ? itemAtivo() : null;
+    if(sei && sei.cron_id === ESCOLHIDO) cedo = { id: sei.cron_id, p: buscarPronta(sei, vivo) };
+    if(cedo) cedo.p.catch(function(){});
+    // a cópia do aparelho só serve ao abrir o app; depois disso ela poderia ser de outro edital
+    redeOuGuardado('/api/cronograma', REAL ? null : ['/api/cronograma'], function(d){ return !!d.hoje; }, vivo, function(x){
+      var d = x.d; if(!vivo() || !d || !d.hoje) return;
+      var antes = itemAtivo();
+      semDataDepoisDaProva(d);
+      if(antes && !ESCOLHIDO && antes.cron_id !== d.hoje.cron_id){
+        if(!$('leitor').classList.contains('open') && !VJAN){ CONT = null; enterLoading(); REAL = d; carregarReal(); return; }
+        ESCOLHIDO = antes.cron_id;       // já está lendo: não troca a aula debaixo do olho
+      }
+      REAL = d; aplicarPlanoReal(d); pintarRecentes(d, itemAtivo());
+    }).then(function(x){
+      var d = x.d;
+      if(!vivo()) return;               // já pediram outro assunto
       if(d && d.sem_cronograma){
         toast('Montando seu cronograma a partir do edital…');
         return apiFetch('/api/cronograma', { gerar: true }).then(function(){ carregarReal(); });
       }
-      if(!d || !d.hoje) return;
+      if(!d || !d.hoje){ faseIr(minha, d && !d.erro && x.s === 200 ? 'vazio' : 'falhou', d && d.erro); return; }
       REAL = semDataDepoisDaProva(d);
       var it = itemAtivo();
       aplicarHojeReal(d, it);
@@ -11816,43 +12033,53 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       aplicarPlanoReal(d);
       CORES_DISC = null;            // cronograma novo, cores recalculadas
       avisarReplano(d.replano, d);
-      // A teoria vem primeiro e sozinha: é o que o aluno vai ler. O resto
-      // (macete, mapa, podcast, questões, flashcards) chega em segundo plano,
-      // enquanto ele já está lendo. Antes tudo vinha junto e a tela ficava
-      // parada até a última chamada da IA voltar.
-      // Ao refazer, a teoria apaga os blocos antigos no servidor: os outros
-      // três só podem ser pedidos depois dela, senão voltariam os velhos.
+      // Primeiro pergunta só pelo que já está pronto (uma resposta, sem IA). Se a aula ainda não
+      // foi escrita, aí sim saem os quatro blocos; a teoria aparece antes e o resto vai chegando.
+      // Ao refazer, a teoria apaga os blocos antigos no servidor: os outros três só podem ser
+      // pedidos depois dela, senão voltariam os velhos.
       var refazendo = REFAZER, t0 = Date.now();
       ESPERA_DESDE = t0; SAIDA_AVISADA = false;
       var cracha = String(it.cron_id || (it.topico_id + ':' + (it.parte || 1)));
       ESPERA = null;
       if(FC_DE !== cracha && FC_MODO === 'hoje'){ FC_HOJE = null; fcModo('hoje'); }   // nada de cartão de outro assunto enquanto espera
-      esperaIniciar(cracha);
-      if(!refazendo) buscarRestante(it);
-      apiFetch(urlConteudo(it, 'texto') + (REFAZER ? '&refazer=1' : ''))
-        .then(function(r){ return r.json().then(function(c){ if(r.status === 402){ checar402({ s: 402, d: c }); return null; } return c; }); })
-        .then(function(c){
-          if(minha !== CARGA) return;           // a aluna já está em outro assunto
-          REFAZER = false;
-          if(!c){ esperaFim(); return; }
-          if(c.precisa_texto){ esperaFim(); mostrarNormaLocal(it); REFAZER = false; return; }
-          if(c && c.resumo){
-            CONT = c; CONT_DONO = cracha; GUIA_FALHOU = false; pintarGuia();
-            aplicarConteudoReal(c);
-            mostrarAlertasAula(c);
-            notaDaNorma(c);
-            // quanto a aluna esperou a aula aparecer (o painel da gestora mostra)
-            medirEspera(Date.now() - t0, !c.parcial);
-            if(refazendo){ if(c.parcial){ buscarRestante(it); teoriaChegou(cracha, false); } }   // sem isso o "refazer" nunca juntava os blocos nem conferia
-            else teoriaChegou(cracha, !c.parcial);
-          }
-          else { esperaFim(); GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Não consegui gerar o conteúdo agora. Recarregue a página em alguns instantes.'; }
-        })
-        .catch(function(){
-          if(minha !== CARGA) return;
-          esperaFim(); REFAZER = false; GUIA_FALHOU = true; pintarGuia(); $('lerIntro').textContent = 'Falha ao gerar o conteúdo — tente recarregar.';
-        });
-    }).catch(function(){});
+      esperaFim();
+      faseIr(minha, 'aula');
+      var pronta = refazendo ? Promise.resolve({ s: 202, d: {} })
+        : (cedo && cedo.id === it.cron_id ? cedo.p : buscarPronta(it, vivo));
+      return pronta.then(function(y){
+        if(!vivo()) return null;
+        if(y.s !== 202) return y;
+        faseIr(minha, 'escrevendo');
+        esperaIniciar(cracha);
+        if(!refazendo) buscarRestante(it);
+        return escreverAula(it, refazendo, vivo);
+      }).then(function(y){
+        if(!vivo() || !y) return;             // a aluna já está em outro assunto
+        var c = y.d;
+        REFAZER = false;
+        if(y.s === 402){ esperaFim(); faseFim(minha); checar402({ s: 402, d: c }); return; }
+        if(c && c.precisa_texto){ esperaFim(); faseFim(minha); mostrarNormaLocal(it); return; }
+        if(!c || !c.resumo){ aulaFalhou(minha, c && c.erro); return; }
+        CONT = c; CONT_DONO = cracha; GUIA_FALHOU = false; pintarGuia();
+        aplicarConteudoReal(c);
+        faseFim(minha);
+        mostrarAlertasAula(c);
+        notaDaNorma(c);
+        // quanto a aluna esperou a aula aparecer (o painel da gestora mostra)
+        medirEspera(Date.now() - t0, !c.parcial);
+        if(!ESPERA_AULA) esperaIniciar(cracha);
+        if(!ESPERA){
+          if(c.parcial) buscarRestante(it);
+          else ESPERA = { cracha: cracha, it: it, guardados: {}, prontas: {}, faltam: 0, completo: true };
+        }
+        CONT_TOKEN = cracha;
+        teoriaChegou(cracha, !c.parcial);
+      });
+    }).catch(function(e){
+      if(!vivo()) return;
+      console.error('[aula]', e);
+      aulaFalhou(minha);
+    });
     apiFetch(evoUrl()).then(function(r){ return r.json(); })
       .then(function(dd){ if(dd && dd.cobertura) aplicarDashReal(dd); }).catch(function(){});
   }

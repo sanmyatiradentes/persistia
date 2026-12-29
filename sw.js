@@ -2,7 +2,7 @@
 // Sempre busca a versão nova na rede; o guardado só entra quando não há conexão.
 // Da API, guarda só o que é leitura do estudo (aula, plano, painel e revisão); nada de
 // pagamento, login ou painel da gestora. Ao sair da conta, o app apaga o que foi guardado.
-const CACHE = 'persisteia-v16';
+const CACHE = 'persisteia-v17';
 const CACHE_API = 'persisteia-api';
 const BASE = ['/', '/manifest.webmanifest', '/icone-192.png', '/logo-persisteia.png', '/css/leitura.css', '/js/leitura.js', '/conteudo/diario.js', '/js/cartoes.js', '/js/video.js', '/css/cartoes.css'];
 const API_LEITURA = /^\/api\/(conteudo|cronograma|dashboard|revisao|aluno|flashcard)$/;
@@ -33,10 +33,20 @@ self.addEventListener('message', e => {
   if (e.data === 'limpar') caches.delete(CACHE_API);
 });
 
-function redePrimeiro(req, nomeCache, reserva) {
+// prazo: com a internet muito lenta, depois desse tempo abre a cópia guardada (se houver) e a
+// resposta da rede, quando chegar, só atualiza a cópia.
+function redePrimeiro(req, nomeCache, reserva, prazo) {
+  const rede = daRede(req, nomeCache, reserva);
+  if (!prazo) return rede;
+  return Promise.race([rede, new Promise(ok => setTimeout(() => {
+    caches.open(nomeCache).then(c => c.match(req)).then(r => r || (reserva ? caches.match(reserva) : null)).then(r => { if (r) ok(r); }).catch(() => {});
+  }, prazo))]);
+}
+
+function daRede(req, nomeCache, reserva) {
   return fetch(req)
     .then(r => {
-      if (r.ok) { const copia = r.clone(); caches.open(nomeCache).then(c => c.put(req, copia)); }
+      if (r.status === 200) { const copia = r.clone(); caches.open(nomeCache).then(c => c.put(req, copia)); }
       return r;
     })
     .catch(() => caches.open(nomeCache).then(c => c.match(req)).then(r => r || (reserva ? caches.match(reserva) : Response.error())));
@@ -51,7 +61,7 @@ self.addEventListener('fetch', e => {
     }
     return;
   }
-  e.respondWith(redePrimeiro(e.request, CACHE, e.request.mode === 'navigate' ? '/' : null));
+  e.respondWith(redePrimeiro(e.request, CACHE, e.request.mode === 'navigate' ? '/' : null, 5000));
 });
 
 // ---------- Lembretes (notificações) ----------
