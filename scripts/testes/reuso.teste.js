@@ -4,9 +4,10 @@ const { banco, chamar, teste, fim, novoAluno } = require('./_apoio');
 const antes = Module._load;
 Module._load = function (nome, ...r) { return nome === '@vercel/blob' ? { put: async c => ({ url: 'https://blob.test/' + c }) } : antes.call(this, nome, ...r); };
 process.env.OPENAI_API_KEY = 'x'; process.env.BLOB_READ_WRITE_TOKEN = 'x';
-let desenhos = [], textos = 0;
+let desenhos = [], textos = 0, revisoes = 0, borrada = 0;
 globalThis.fetch = async (u, o) => {
   if (/openai/.test(String(u))) { desenhos.push(JSON.parse(o.body)); return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from([255, 216, 1]).toString('base64') }] })); }
+  if (/revisor de provas/.test(String(o && o.body))) { revisoes++; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ erros: borrada-- > 0 ? [{ na_imagem: 'fronece', certo: 'fornece' }] : [] }) }] }, finishReason: 'STOP' }] })); }
   textos++; return new Response('{}', { status: 500 });
 };
 const par = 'Frase inteira e correta sobre o assunto, com tudo o que a prova cobra dele. '.repeat(3).trim();
@@ -34,6 +35,7 @@ const topico = (dono, banca, disc, nome) => {
     for (const x of [['FGV', 'Português', 'Emprego da crase'], ['Cebraspe', 'Direito Penal', 'Emprego da crase'], ['Cebraspe', 'Português', 'Emprego da vírgula']])
       assert.notEqual((await abrir(topico(id(b), ...x))).d.resumo, aula.resumo);
   });
+  process.env.GEMINI_API_KEY = 'x';   // só a revisão da imagem usa a IA daqui em diante
   await teste('página ilustrada: uma vez para os dois alunos, econômica e sem texto cortado', async () => {
     const r1 = await chamar('ilustracao', { token: a, corpo: { topico_id: t1 } }); assert.equal(r1.d.status, 'pronta');
     banco.prepare('UPDATE ilustracoes SET marca = NULL').run();      // como as desenhadas antes de hoje
@@ -46,6 +48,10 @@ const topico = (dono, banca, disc, nome) => {
   await teste('conteúdo diferente ganha a sua página', async () => {
     const t = topico(id(b), 'Cebraspe', 'Português', 'Outra coisa'); banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t, JSON.stringify({ ...aula, mapa: { ramos: [{ titulo: 'Z', itens: ['z'] }] } }), 'x');
     await chamar('ilustracao', { token: b, corpo: { topico_id: t } }); assert.equal(desenhos.length, 2);
+  });
+  await teste('página com letra trocada é redesenhada; na terceira, na qualidade maior', async () => {
+    const nova = async (nome, ruins) => { const t = topico(id(b), 'Cebraspe', 'Português', nome); banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t, JSON.stringify({ ...aula, mapa: { ramos: [{ titulo: nome, itens: ['z'] }] } }), 'x'); desenhos = []; borrada = ruins; assert.equal((await chamar('ilustracao', { token: b, corpo: { topico_id: t } })).d.status, 'pronta'); return desenhos.map(d => d.quality).join(); };
+    assert.equal(await nova('A', 0), 'low'); assert.equal(await nova('B', 1), 'low,low'); assert.equal(await nova('C', 5), 'low,low,medium');
   });
   fim(); process.exit(process.exitCode || 0);
 })();

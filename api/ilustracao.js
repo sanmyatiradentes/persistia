@@ -3,7 +3,7 @@
 // para todos os alunos. O Cinema mental continua; isto é um cartão a mais no Ler.
 //   GET  /api/ilustracao?topico_id=..&parte=..&partes=..  → { status: 'pronta'|'gerando'|'nao_tem'|'sem_chave', url }
 //   POST /api/ilustracao { topico_id, parte, partes }      → gera se ainda não existe (leva ~1 min)
-const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno } = require('./_lib');
+const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, ehAdmin, chamarGeminiPartes } = require('./_lib');
 const { marcaDoTexto } = require('./_fala');
 
 const MODELO = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2';
@@ -55,15 +55,36 @@ ${peg ? `5. Caixa vermelha "Pegadinhas da banca":\n${peg}` : ''}
 Rodapé discreto: "persisteia.com.br".`;
 }
 
-const gerar = (db, chave, p, info) => desenhar(montarPrompt(p, info), 'ilustracoes/' + chave.replace(/[^a-zA-Z0-9_-]+/g, '_') + '-' + Date.now());
+// A versão econômica às vezes troca ou borra uma letra ("fronece", 28/12/2026). Cada página é lida
+// antes de ir ao ar: com erro, desenha de novo; na terceira vez, na qualidade maior.
+const S_LEITURA = { type: 'object', properties: { erros: { type: 'array', items: { type: 'object', properties: { na_imagem: { type: 'string' }, certo: { type: 'string' } }, required: ['na_imagem', 'certo'] } } }, required: ['erros'] };
+async function errosNaPagina(buf, mime, prompt) {
+  const pedido = 'Você é revisor de provas gráficas. Compare a IMAGEM, letra por letra, com o TEXTO PEDIDO. Olhe uma palavra de cada vez e transcreva o que está DESENHADO, não o que deveria estar. ' +
+    'Liste em "erros" só palavras com letra trocada, faltando, sobrando, invertida, borrada a ponto de não se ler, ou acento errado, com "na_imagem" exatamente como aparece e "certo" como deveria ser. ' +
+    'Não é erro: maiúsculas, negrito, quebra de linha, ordem, item omitido, palavra repetida na ilustração ou pontuação. Sem erro, lista vazia.\n\nTEXTO PEDIDO\n' + prompt.slice(prompt.indexOf('LAYOUT:'));
+  const bruto = await chamarGeminiPartes('Você revisa imagens de material didático em português do Brasil.', [{ inlineData: { mimeType: mime, data: buf.toString('base64') } }, { text: pedido }], S_LEITURA, process.env.GEMINI_REVISOR_MODEL || 'gemini-3.6-flash');
+  // apontamento em que as duas palavras são iguais não vale
+  return (JSON.parse(bruto).erros || []).filter(e => e && String(e.na_imagem).trim().toLowerCase() !== String(e.certo).trim().toLowerCase());
+}
+async function gerar(db, chave, p, info) {
+  const prompt = montarPrompt(p, info), nome = 'ilustracoes/' + chave.replace(/[^a-zA-Z0-9_-]+/g, '_') + '-' + Date.now();
+  for (let n = 0; ; n++) {
+    const img = await pedirImagem(prompt, n < 2 ? QUALIDADE : 'medium');
+    let erros = [];
+    if (n < 2) try { erros = await errosNaPagina(img.buf, img.mime, prompt); } catch (e) { console.error('[ilustracao] revisão', String(e && e.message).slice(0, 160)); }
+    if (!erros.length) return guardarImagem(img, nome);
+    console.log('[ilustracao] redesenhando', chave, JSON.stringify(erros).slice(0, 300));
+  }
+}
 
 // Pede a imagem à OpenAI e guarda no Blob. Também desenha a folha de cenas do vídeo (api/video.js).
-async function desenhar(prompt, nome) {
+const desenhar = async (prompt, nome) => guardarImagem(await pedirImagem(prompt, QUALIDADE), nome);
+async function pedirImagem(prompt, quality) {
   const pedir = async (extra) => {
     const r = await fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
-      body: JSON.stringify(Object.assign({ model: MODELO, prompt, size: '1024x1536', quality: QUALIDADE, n: 1 }, extra))
+      body: JSON.stringify(Object.assign({ model: MODELO, prompt, size: '1024x1536', quality, n: 1 }, extra))
     });
     const j = await r.json().catch(() => ({}));
     return { ok: r.ok, j, status: r.status };
@@ -75,10 +96,13 @@ async function desenhar(prompt, nome) {
   if (!b64) throw new Error('openai sem imagem');
   const buf = Buffer.from(b64, 'base64');
   const jpeg = buf[0] === 0xFF && buf[1] === 0xD8;
+  if (x.j.usage) console.log('[ilustracao] uso', quality, JSON.stringify(x.j.usage));
+  return { buf, jpeg, mime: jpeg ? 'image/jpeg' : 'image/png' };
+}
+async function guardarImagem({ buf, jpeg }, nome) {
   const { put } = require('@vercel/blob');
   const caminho = nome + (jpeg ? '.jpg' : '.png');
   const b = await put(caminho, buf, { access: 'public', contentType: jpeg ? 'image/jpeg' : 'image/png', addRandomSuffix: false, cacheControlMaxAge: 31536000 });
-  if (x.j.usage) console.log('[ilustracao] uso', nome, JSON.stringify(x.j.usage));
   return b.url;
 }
 
@@ -121,6 +145,17 @@ module.exports = async (req, res) => {
 
   const atual = (await db.execute({ sql: 'SELECT * FROM ilustracoes WHERE chave = ?', args: [chave] })).rows[0];
   const gerandoAinda = atual && atual.status === 'gerando' && Date.now() - Date.parse(atual.atualizado_em || 0) < 4 * 60000;
+  // a gestora manda reler uma página pronta: com erro de grafia, ela é refeita
+  if (req.method === 'POST' && b.reler && atual && atual.status === 'pronta') {
+    const quem = await alunoDoToken(req);
+    if (!quem || !ehAdmin(quem.email)) return res.status(403).json({ erro: 'Área restrita' });
+    const p = await pacoteDo(db, chave), inf = await infoDo(db, topico_id), f = await fetch(atual.url);
+    const erros = await errosNaPagina(Buffer.from(await f.arrayBuffer()), /png$/.test(atual.url) ? 'image/png' : 'image/jpeg', montarPrompt(p, inf));
+    if (!erros.length || !b.refazer) return res.status(200).json({ status: 'pronta', url: atual.url, erros });
+    const url = await gerar(db, chave, p, inf);
+    await db.execute({ sql: 'UPDATE ilustracoes SET url = ?, atualizado_em = ? WHERE url = ?', args: [url, agora(), atual.url] });
+    return res.status(200).json({ status: 'pronta', url, erros, refeita: true });
+  }
   if (atual && atual.status === 'pronta') return res.status(200).json({ status: 'pronta', url: atual.url });
   if (!process.env.OPENAI_API_KEY || !process.env.BLOB_READ_WRITE_TOKEN) return res.status(200).json({ status: 'sem_chave' });
   if (gerandoAinda) return res.status(200).json({ status: 'gerando' });
