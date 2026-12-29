@@ -82,6 +82,11 @@ const topico = (dono, banca, disc, nome) => {
     const t = topico(id(b), 'Cebraspe', 'Português', 'Cheia'); banco.prepare('INSERT INTO conteudos (topico_id, json, criado_em) VALUES (?,?,?)').run(t, JSON.stringify({ ...aula, mapa: { ramos: [1, 2, 3, 4, 5, 6].map(n => ({ titulo: 'Cartão ' + n, itens: ['Frase longa de quase sessenta letras para encher', 'Outra frase longa de quase sessenta letras aqui'] })) } }), 'x');
     desenhos = []; borrada = 0; await chamar('ilustracao', { token: b, corpo: { topico_id: t } }); assert.equal(desenhos.map(d => d.quality).join(), 'medium');
   });
+  await teste('palavra errada na aula: só a gestora troca, e em todas as cópias', async () => {
+    const corpo = { acao: 'trocar_palavra', de: 'Frase longa de quase', para: 'Frase curta de quase' }, conta = v => banco.prepare('SELECT COUNT(*) AS n FROM conteudos WHERE instr(json, ?) > 0').get(v).n;
+    assert.equal((await chamar('admin', { token: b, corpo })).s, 403); assert.equal((await chamar('admin', { token: a, corpo: { ...corpo, contar: true } })).d.onde.length, 1); assert.equal(conta(corpo.de), 1);
+    assert.equal((await chamar('admin', { token: a, corpo: { ...corpo, para: 'a"b' } })).s, 400); await chamar('admin', { token: a, corpo }); assert.equal(conta(corpo.de), 0); assert.equal(conta(corpo.para), 1);
+  });
   await teste('página com os cartões de outra aula é percebida', async () => {
     const { cartoesDeOutraAula } = require('../../api/ilustracao'), p = '- título "Aliança Indígena"\n    • x\n- título "Reação Portuguesa"\n- título "Legado Histórico"';
     assert(cartoesDeOutraAula('Data\nFundador\nLegado histórico', p)); assert(!cartoesDeOutraAula('ALIANÇA\nINDÍGENA\nReação portuguesa', p));

@@ -120,11 +120,16 @@ async function comparar(imagem, prompt, modelo) {
 const muitoTexto = prompt => prompt.slice(prompt.indexOf('3. Cartões')).length > 1250;
 async function gerar(db, chave, p, info, melhor) {
   const prompt = montarPrompt(p, info), nome = 'ilustracoes/' + chave.replace(/[^a-zA-Z0-9_-]+/g, '_') + '-' + Date.now();
+  const inicio = Date.now(); let boa = null;
   for (let n = 0; ; n++) {
-    const img = await pedirImagem(prompt, n < 2 && !melhor && !muitoTexto(prompt) ? QUALIDADE : 'medium');
+    let img;
+    try { img = await pedirImagem(prompt, n < 2 && !melhor && !muitoTexto(prompt) ? QUALIDADE : 'medium'); }
+    catch (e) { if (boa) return guardarImagem(boa.img, nome); throw e; }
     let erros = [];
-    if (n < 2) try { erros = await errosNaPagina(img.buf, img.mime, prompt); } catch (e) { console.error('[ilustracao] revisão', String(e && e.message).slice(0, 160)); }
-    if (!erros.length) return guardarImagem(img, nome);
+    try { erros = await errosNaPagina(img.buf, img.mime, prompt); } catch (e) { console.error('[ilustracao] revisão', String(e && e.message).slice(0, 160)); }
+    if (!boa || erros.length <= boa.erros.length) boa = { img, erros };
+    // até três tentativas, sem passar do tempo da função (180 s): fica a que teve menos erros
+    if (!erros.length || n >= 2 || Date.now() - inicio > 60000) return guardarImagem(boa.img, nome);
     console.log('[ilustracao] redesenhando', chave, JSON.stringify(erros).slice(0, 300));
   }
 }

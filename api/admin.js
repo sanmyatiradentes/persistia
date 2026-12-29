@@ -98,6 +98,18 @@ module.exports = async (req, res) => {
       }));
       return res.status(200).json({ ok: true, feitos, restantes: Math.max(0, lista.length - feitos.length) });
     }
+    // palavra errada no mapa, nas cenas ou no macete da aula: troca em todas as cópias e pede página nova
+    if (req.method === 'POST' && (req.body || {}).acao === 'trocar_palavra') {
+      const { de, para, contar } = req.body;
+      if (String(de || '').length < 8 || !para || /["\\\n]/.test(String(de) + para)) return res.status(400).json({ erro: 'Informe o trecho e o texto novo' });
+      const l = (await db.execute({ sql: 'SELECT topico_id, json FROM conteudos WHERE instr(json, ?) > 0', args: [String(de)] })).rows;
+      const onde = l.map(x => ({ chave: x.topico_id, vezes: x.json.split(de).length - 1, exemplo: x.json.substr(Math.max(0, x.json.indexOf(de) - 60), 160) }));
+      if (!contar) for (const x of l) {
+        const novo = x.json.split(de).join(para); JSON.parse(novo);
+        await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ? AND json = ?', args: [novo, x.topico_id, x.json] });
+      }
+      return res.status(200).json({ ok: true, onde, trocado: !contar });
+    }
     // desfaz um conserto automático (volta o trecho de antes) ou troca um trecho à mão
     if (req.method === 'POST' && ['desfazer_correcao', 'trocar_trecho'].includes((req.body || {}).acao)) {
       const { acao, chave, i, de, para } = req.body;
