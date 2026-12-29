@@ -53,24 +53,53 @@ function nota(p) {
 }
 function* ordens(l) { if (l.length < 2) { yield l; return; } for (let i = 0; i < l.length; i++) for (const r of ordens(l.slice(0, i).concat(l.slice(i + 1)))) yield [l[i]].concat(r); }
 
-// termos: [{ nomes: ['Autoatendimento', 'Self-service'], explicacao }]. Devolve { sigla, itens } sempre com as iniciais certas.
+// Dá para decorar? Precisa ser falável e não repetir sempre a mesma letra (CCCCCC, AAAAA não ajudam ninguém).
+const variado = l => new Set(l).size >= Math.ceil(l.length * 0.65);
+const falavel = p => variado(p.split('')) && nota(p) >= p.length - 1;
+// começo da palavra até a primeira vogal: Finalidade → Fi, Trissílabas → Tri, Objeto → O
+const silaba = nome => { const c = cru(nome).match(/^[a-z]*/)[0], m = c.match(/^(qu|gu)?[^aeiou]{0,3}[aeiou]/); return m ? m[0].slice(0, 4) : c.slice(0, 1); };
+function repetido(ac) { const n = ac.itens.map(t => cru((separar(t) || ['', t])[1].split(':')[0])); return new Set(n).size < n.length; }
+// macete com as letras certas, mas que não se fala ou repete termo
+function maceteFraco(ac) {
+  if (!ac || !Array.isArray(ac.itens)) return false;
+  const p = ac.itens.map(separar); if (p.some(x => !x)) return false;
+  return repetido(ac) || (p.every(([r]) => r.length === 1) ? !falavel(p.map(([r]) => cru(r)).join('')) : !variado(p.map(([r]) => cru(r))));
+}
+
+// termos: [{ nomes: ['Autoatendimento', 'Self-service'], explicacao }]. Devolve { sigla, itens } com as letras certas, ou null.
 function montarMacete(termos, ordemImporta) {
-  const lista = (termos || []).map(t => ({
+  let lista = (termos || []).map(t => ({
     nomes: (t.nomes || []).map(x => String(x || '').trim().replace(/^(o|a|os|as|um|uma)\s+/i, '')).filter(x => /^[a-z]/.test(cru(x)) && x.length <= 40).slice(0, 2),
     ex: String(t.explicacao || '').trim().replace(/\.+$/, '')
-  })).filter(t => t.nomes.length && t.ex).slice(0, 6);
+  })).filter(t => t.nomes.length && t.ex);
+  lista = lista.filter((t, i) => lista.findIndex(x => cru(x.nomes[0]) === cru(t.nomes[0])) === i).slice(0, 6);
   if (lista.length < 3) return null;
-  let melhor = null;
-  const indices = lista.map((_, i) => i);
-  const escolhas = lista.reduce((c, t) => c.flatMap(e => t.nomes.map((_, k) => e.concat(k))), [[]]);
-  for (const o of ordemImporta ? [indices] : ordens(indices)) for (const e of escolhas) {
-    const p = o.map(i => cru(lista[i].nomes[e[i]])[0]).join('');
-    // empate: fica com o primeiro nome e com a ordem da aula
-    const v = nota(p) - e.reduce((a, b) => a + b, 0) * 0.3 - o.filter((x, i) => x !== i).length * 0.05;
-    if (!melhor || v > melhor.v) melhor = { v, p, o, e };
+  // "Nuvem pública, Nuvem privada, Nuvem híbrida": o que muda é a segunda palavra
+  const cabeca = t => cru(t.nomes[0]).split(/\s+/)[0];
+  if (lista.every(t => cabeca(t) === cabeca(lista[0]))) {
+    if (!lista.every(t => /^\S+\s+\S/.test(t.nomes[0]))) return null;
+    lista.forEach(t => { t.nomes = [t.nomes[0].replace(/^\S+\s+((d[aeo]s?|em|n[ao]s?|por|com)\s+)?/i, '')]; });
   }
-  const itens = melhor.o.map((i, k) => { const nome = lista[i].nomes[melhor.e[i]]; return `${melhor.p[k].toUpperCase()} — ${nome[0].toUpperCase() + nome.slice(1)}: ${lista[i].ex}`; });
-  return melhor.v < -90 ? null : { sigla: melhor.p.toUpperCase(), itens };
+  const indices = lista.map((_, i) => i), todas = ordemImporta ? [indices] : [...ordens(indices)];
+  const escolhas = lista.reduce((c, t) => c.flatMap(e => t.nomes.map((_, k) => e.concat(k))), [[]]);
+  const melhorCom = (pedaco, ordens) => {
+    let m = null;
+    for (const o of ordens) for (const e of escolhas) {
+      const l = o.map(i => pedaco(lista[i].nomes[e[i]])), p = l.join('');
+      // empate: fica com o primeiro nome e com a ordem da aula
+      const v = nota(p) - (variado(l) ? 0 : 20) - e.reduce((a, b) => a + b, 0) * 0.3 - o.filter((x, i) => x !== i).length * 0.05;
+      if (!m || v > m.v) m = { v, l, o, e };
+    }
+    return m;
+  };
+  const Maiuscula = x => x[0].toUpperCase() + x.slice(1);
+  const pronto = m => ({ sigla: m.l.map(x => x.length > 1 ? Maiuscula(x) : x.toUpperCase()).join(''),
+    itens: m.o.map((i, k) => `${Maiuscula(m.l[k])} — ${Maiuscula(lista[i].nomes[m.e[i]])}: ${lista[i].ex}`) });
+  const a = melhorCom(n => cru(n)[0], todas);
+  if (falavel(a.l.join(''))) return pronto(a);
+  let b = melhorCom(silaba, [indices]);            // iniciais sem palavra: vai por sílabas, na ordem da aula, como SoCiDiVaPlu
+  if (FEIAS.test(b.l.join(''))) b = melhorCom(silaba, todas);
+  return variado(b.l) && !FEIAS.test(b.l.join('')) ? pronto(b) : null;
 }
 
 const SCHEMA = {
@@ -82,7 +111,7 @@ const SCHEMA = {
   required: ['ordem_importa', 'termos']
 };
 const SIS = `Você escolhe os termos de um macete para quem estuda para concurso público no Brasil. Responda em português do Brasil, com todos os acentos.
-Leia a AULA e devolva de 4 a 6 "termos" que a prova cobra em conjunto: elementos, requisitos, espécies, características ou princípios do MESMO grupo, todos presentes na aula.
+Leia a AULA e devolva de 4 a 6 "termos" que a prova cobra em conjunto: elementos, requisitos, espécies, características ou princípios do MESMO grupo, todos presentes na aula. Se a aula lista o grupo completo (os 5 elementos, as 4 fases), traga o grupo completo, sem repetir nenhum e sem misturar com outro grupo.
 - "nomes": o nome do termo (1 a 3 palavras, começando pela palavra que importa, sem artigo) e, se existir, UM sinônimo exato usado na prova, que comece com outra letra. Se não houver sinônimo exato, só o nome.
 - "explicacao": o que é, em até 12 palavras, fiel à aula.
 - "ordem_importa": true só se forem etapas ou graus que precisam ficar em sequência.
@@ -96,10 +125,10 @@ async function refazerMacete({ topico, disciplina, resumo, antigo }) {
     try {
       const d = JSON.parse(await chamarGemini(SIS, pedido, SCHEMA, MODELO_PADRAO, { timeoutMs: 25000, orcamentoMs: 28000 }));
       const m = montarMacete(d.termos, d.ordem_importa === true);
-      if (m && !problemaDoMacete(m)) return m;
+      if (m && !problemaDoMacete(m) && !maceteFraco(m)) return m;
     } catch (e) { console.error('[macete]', String(e && e.message).slice(0, 200)); }
   }
   return null;
 }
 
-module.exports = { problemaDoMacete, montarMacete, refazerMacete };
+module.exports = { maceteFraco, problemaDoMacete, montarMacete, refazerMacete };

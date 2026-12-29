@@ -79,10 +79,10 @@ module.exports = async (req, res) => {
     }
     // macetes já salvos em que a letra não é a inicial do que ela diz (28/12/2026). {contar:true} só mostra.
     if (req.method === 'POST' && (req.body || {}).acao === 'consertar_macetes') {
-      const { problemaDoMacete, refazerMacete } = require('./_macete');
-      const r = await db.execute("SELECT topico_id, json_extract(json, '$.acronimo') AS ac FROM conteudos WHERE json_extract(json, '$.acronimo.sigla') IS NOT NULL AND json_extract(json, '$.resumo') IS NOT NULL");
+      const { problemaDoMacete, maceteFraco, refazerMacete } = require('./_macete');
+      const r = await db.execute("SELECT topico_id, json_extract(json, '$.acronimo') AS ac, json_extract(json, '$.macete_antes') AS velho FROM conteudos WHERE json_extract(json, '$.acronimo.sigla') IS NOT NULL AND json_extract(json, '$.resumo') IS NOT NULL");
       const grupos = {};   // a mesma aula em vários editais tem o mesmo macete: conserta uma vez
-      for (const x of r.rows) { let ac = null; try { ac = JSON.parse(x.ac); } catch (_) {} const pq = problemaDoMacete(ac); if (pq) (grupos[x.ac] = grupos[x.ac] || { ac, pq, chaves: [] }).chaves.push(x.topico_id); }
+      for (const x of r.rows) { let ac = null; try { ac = JSON.parse(x.ac); } catch (_) {} const pq = problemaDoMacete(ac) || (x.velho && maceteFraco(ac) && 'difícil de falar ou com termo repetido'); if (pq) (grupos[x.ac] = grupos[x.ac] || { ac, pq, chaves: [] }).chaves.push(x.topico_id); }
       const lista = Object.values(grupos);
       if (req.body.contar) return res.status(200).json({ ok: true, com_macete: r.rows.length, aulas: lista.reduce((n, g) => n + g.chaves.length, 0), macetes: lista.length, exemplos: lista.slice(0, 200).map(g => g.ac.sigla + ': ' + g.pq) });
       const feitos = await Promise.all(lista.slice(0, 8).map(async g => {
@@ -90,7 +90,7 @@ module.exports = async (req, res) => {
         const p = JSON.parse(c.rows[0].json);
         const novo = await refazerMacete({ topico: p.topico, disciplina: p.disciplina, resumo: p.resumo, antigo: g.ac });
         for (const ch of g.chaves) {
-          await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.acronimo', json(?), '$.macete_antes', json(?)) WHERE topico_id = ?", args: [JSON.stringify(novo), JSON.stringify(g.ac), ch] });
+          await db.execute({ sql: "UPDATE conteudos SET json = json_set(json, '$.acronimo', json(?), '$.macete_antes', json(COALESCE(json_extract(json, '$.macete_antes'), ?))) WHERE topico_id = ?", args: [JSON.stringify(novo), JSON.stringify(g.ac), ch] });
           // a página ilustrada tinha o macete velho desenhado: sai, e a próxima abertura desenha a nova
           try { await db.execute({ sql: 'DELETE FROM ilustracoes WHERE chave = ?', args: [ch] }); } catch (_) {}
         }

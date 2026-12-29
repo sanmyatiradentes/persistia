@@ -644,7 +644,7 @@
              color:var(--accent); display:block; margin-bottom:10px}
   .mnem ul{list-style:none; display:grid; gap:8px}
   .mnem li{display:flex; gap:10px; align-items:flex-start; font-size:.9rem; line-height:1.5}
-  .mnem li .let{flex:none; width:26px; height:26px; border-radius:8px; background:var(--accent); color:var(--on-accent);
+  .mnem li .let{flex:none; min-width:26px; padding:0 5px; height:26px; border-radius:8px; background:var(--accent); color:var(--on-accent);
                 display:flex; align-items:center; justify-content:center; font-family:"Bricolage Grotesque",sans-serif;
                 font-weight:800; font-size:.9rem}
   .mnem li b{font-weight:700}
@@ -8064,8 +8064,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var html = '<span class="sig">' + esc(sigla) + '</span>';
     html += '<ul>' + itens.map(function(t){
       // "L — Legalidade: só se pode fazer o que a lei autoriza"
-      var m = t.match(/^\s*([A-Za-zÀ-ú0-9])\s*[—\-–:.)]\s*(.+)$/);
-      var letra = m ? m[1].toUpperCase() : '•';
+      var m = t.match(/^\s*([A-Za-zÀ-ú0-9]{1,4})\s*[—\-–:.)]\s*(.+)$/);
+      var letra = m ? (m[1].length > 1 ? m[1] : m[1].toUpperCase()) : '•';
       var resto = m ? m[2] : t;
       var m2 = resto.match(/^([^:—–]{2,40})[:—–]\s*(.+)$/);
       var corpo = m2 ? '<b>' + esc(m2[1].trim()) + '</b> — ' + esc(m2[2].trim()) : esc(resto);

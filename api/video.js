@@ -222,7 +222,6 @@ module.exports = async (req, res) => {
   const acesso = await acessoDoAluno(aluno);
   if (!acesso.liberado) return res.status(402).json({ erro: 'Seu período de teste terminou' });
 
-  if (process.env.VIDEO_PARA_TODOS !== '1' && !ehAdmin(aluno.email)) return res.status(200).json({ status: 'sem_chave' });   // teste: só a gestora
   const atual = (await db.execute({ sql: 'SELECT status, json, atualizado_em FROM videos WHERE chave = ?', args: [chave] })).rows[0];
   const refazer = !!b.refazer && ehAdmin(aluno.email);      // a gestora pode mandar fazer de novo
   if (atual && atual.status === 'pronto' && !refazer && !b.so_roteiro) return res.status(200).json({ status: 'pronto', video: JSON.parse(atual.json) });

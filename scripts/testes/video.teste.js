@@ -6,7 +6,7 @@ Module._load = function (nome, ...r) {
   if (nome === '@vercel/blob') return { put: async (c, corpo) => { postos.push({ c, n: corpo.length }); return { url: 'https://blob.test/' + c }; } };
   return antes.call(this, nome, ...r);
 };
-Object.assign(process.env, { OPENAI_API_KEY: 'x', BLOB_READ_WRITE_TOKEN: 'x', GEMINI_API_KEY: 'x', VIDEO_PARA_TODOS: '1' });
+Object.assign(process.env, { OPENAI_API_KEY: 'x', BLOB_READ_WRITE_TOKEN: 'x', GEMINI_API_KEY: 'x' });
 require('../../api/_fala').paraMp3; const fala = require('../../api/_fala'); fala.paraMp3 = async wav => Buffer.from(wav, 'base64');
 const wavDe = (seg, amp, taxa = 24000) => { const n = Math.round(seg * taxa), b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt32LE(taxa, 24); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i / 9) * amp * 32767), 44 + i * 2); return b; };
 const cena = i => ({ titulo: 'Ideia ' + i + ':', destaque: 'é assim que cai', fala: `Esta é a fala número ${i}, com palavras suficientes para ensinar a ideia.`, desenho: 'a estudante segura uma lupa gigante' });
@@ -72,6 +72,12 @@ const por = (id, x) => banco.prepare('INSERT OR REPLACE INTO conteudos (topico_i
     const { problemaDoMacete: p } = require('../../api/_macete'), m = (s, ...i) => p({ sigla: s, itens: i.map(x => x + ': y') });
     assert(m('NIR', 'N — Naturais', 'I — Inteiros', 'R — Complexos')); assert(m('UM', 'U — Um', 'M — Mês')); assert(m('CRAS', 'C — Caso', 'R — Regra'));
     for (const x of [['4-20mA', '4 — Mínimo', '20 — Máximo'], ['SoCiDi', 'So — Soberania', 'Ci — Cidadania', 'Di — Dignidade'], ['P.A.R.', 'P — Pressão', 'A — Ação', 'R — Resposta'], ['F=m.a', 'F — Força', 'm — massa'], ['PF-PC', 'PF — Polícia Federal', 'PC — Polícia Civil'], ['VOU', 'V — Verdade', 'Ou — Ou'], ['CHONPS', 'C — Carbono', 'H — Hidrogênio', 'O — Oxigênio', 'N — Nitrogênio', 'P — Fósforo', 'S — Enxofre']]) assert.equal(m(...x), null, x[0]);
+  });
+  await teste('macete se fala: palavra com as iniciais, sílabas, ou nenhum', async () => {
+    const { montarMacete, maceteFraco, problemaDoMacete } = require('../../api/_macete'), m = l => montarMacete(l.split(',').map(n => ({ nomes: [n], explicacao: 'x' })));
+    assert.equal(m('Liquidez,Endividamento,Rentabilidade,Atividade').sigla, 'LERA'); assert.equal(m('Competência,Finalidade,Forma,Motivo,Objeto').sigla, 'CoFiFoMoO');
+    assert(/pública/i.test(m('Nuvem pública,Nuvem privada,Nuvem híbrida').itens[0])); assert.equal(m('Causais,Comparativas,Concessivas,Condicionais,Consecutivas'), null);
+    assert(maceteFraco({ sigla: 'COFOM', itens: ['C — Competência: a', 'O — Objeto: b', 'F — Forma: c', 'O — Objeto: d'] })); for (const l of ['Pública,Privada,Híbrida', 'Vida,Autonomia,Igualdade']) assert.equal(problemaDoMacete(m(l)), null);
   });
   fim(); process.exit(process.exitCode || 0);
 })();
