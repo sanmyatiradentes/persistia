@@ -101,7 +101,7 @@ const contagens = async token => {
     const d = (await chamar('cronograma', { token: x.token })).d, fora = d.itens.filter(i => i.fora_da_prova);
     assert.ok(fora.length > 0 && fora.length < d.itens.length); assert.equal(fora.length, d.cobertura.fora);
     const js = { esc: String, fmtHoras: h => h + ' h', PAL: ['a'], hojeDia: hojeLocal, itemAtivo: () => null };
-    const tela = vm.runInNewContext(['semDataDepoisDaProva', 'htmlPorDia'].map(funcao).join('\n') + '; ({ s: semDataDepoisDaProva, h: htmlPorDia })', js);
+    const tela = vm.runInNewContext(['diaDaAula', 'semDataDepoisDaProva', 'htmlPorDia'].map(funcao).join('\n') + '; ({ s: semDataDepoisDaProva, h: htmlPorDia })', js);
     const itens = tela.s(d).itens;
     assert.ok(itens.every(i => i.fora_da_prova ? i.data === null : i.data < mais(3)));
     const html = tela.h(itens);

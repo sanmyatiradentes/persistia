@@ -7,8 +7,8 @@
 //    não cabe vai para os dias depois dela, também dentro do teto, e a tela diz
 //    com todas as letras o que ficou de fora. Nada é empilhado nem some.
 // 3) A fila segue a ordem do plano (o que mais cai primeiro): o corte cai no fim.
-const { hojeLocal, id } = require('./_lib');
-const { assuntosRepetidos, assuntosAMais } = require('./_repetidos');
+const { hojeLocal } = require('./_lib');
+const { assuntosRepetidos, assuntosAMais, pedacosAMais } = require('./_repetidos');
 
 const HORAS_MIN = 0.5, HORAS_MAX = 14;
 const EPS = 0.011;                       // só o arredondamento de centésimos (3 × 0,67 h)
@@ -50,18 +50,28 @@ const antesDaProva = (data, dataProva, hoje) => !provaVale(dataProva, hoje) || d
 // A mesma sessão gravada duas vezes (dois pedidos de plano ao mesmo tempo) conta uma
 // vez só. Nada é apagado: a cópia só deixa de aparecer. Sessão longa repartida em
 // dois dias tem "~" no id e não é cópia.
-// ocultos: assuntos que o edital repete (assuntosRepetidos, em _repetidos.js).
+// ocultos: assuntos que o edital repete e pedaços em dobro (assuntosRepetidos, em _repetidos.js).
 function semRepetidas(linhas, ocultos) {
   const fica = new Map(), saida = [];
   for (const r of linhas) {
-    if (ocultos && ocultos.has(r.topico_id)) continue;
     const ident = String(r.id || r.cron_id || '');
+    if (ocultos && (ocultos.has(r.topico_id) || ocultos.has(ident))) continue;
     if (ident.includes('~')) { saida.push(r); continue; }
     const k = (r.edital_id || '') + '|' + r.topico_id + '|' + (Number(r.parte) || 1);
     if (!fica.has(k)) { fica.set(k, saida.length); saida.push(r); }
     else if (r.status === 'concluido' && saida[fica.get(k)].status !== 'concluido') saida[fica.get(k)] = r;
   }
   return saida;
+}
+
+// Aula repartida em mais de um dia (o "~" do id): diz qual dia é cada pedaço, para não parecer assunto repetido.
+function marcarPedacos(linhas) {
+  const grupos = {}, base = r => String(r.id || r.cron_id || '').split('~')[0];
+  for (const r of linhas) (grupos[base(r)] = grupos[base(r)] || []).push(r);
+  for (const g of Object.values(grupos)) if (g.length > 1) {
+    g.sort((a, b) => String(a.data).localeCompare(String(b.data)) || Number(a.ordem) - Number(b.ordem)).forEach((r, i) => { r.pedaco = i + 1; r.pedacos = g.length; });
+  }
+  return linhas;
 }
 
 /**
@@ -82,7 +92,7 @@ function totais(linhas) {
 }
 /** Painel da gestora: {aluno_id: {totais do plano em estudo, concluidas_sempre: sessões concluídas em qualquer edital}}. */
 async function totaisDosAlunos(db) {
-  const linhas = (await db.execute(`SELECT c.id, c.aluno_id, c.edital_id, c.topico_id, c.parte, c.status, c.horas, c.data, t.nome, d.nome AS disciplina,
+  const linhas = (await db.execute(`SELECT c.id, c.aluno_id, c.edital_id, c.topico_id, c.parte, c.status, c.horas, c.data, c.partes, t.peso, t.nome, d.nome AS disciplina,
       COALESCE((SELECT e.id FROM config g JOIN editais e ON e.id = g.edital_ativo AND e.aluno_id = c.aluno_id WHERE g.aluno_id = c.aluno_id),
         (SELECT e.id FROM editais e WHERE e.aluno_id = c.aluno_id ORDER BY e.criado_em DESC LIMIT 1)) AS em_estudo
     FROM cronograma c JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id ORDER BY d.ordem, t.ordem, c.parte`)).rows;
@@ -91,7 +101,7 @@ async function totaisDosAlunos(db) {
   for (const a of Object.keys(porAluno)) {
     const tops = {};
     for (const r of porAluno[a]) { const t = tops[r.topico_id] = tops[r.topico_id] || { id: r.topico_id, nome: r.nome, disciplina: r.disciplina, edital_id: r.edital_id, feitas: 0 }; if (r.status === 'concluido') t.feitas++; }
-    const l = semRepetidas(porAluno[a], assuntosAMais(Object.values(tops)));
+    const l = semRepetidas(porAluno[a], new Set([...assuntosAMais(Object.values(tops)), ...pedacosAMais(porAluno[a])]));
     saida[a] = Object.assign(totais(l.filter(r => r.edital_id === r.em_estudo)), { sessoes_sempre: l.length, concluidas_sempre: l.filter(r => r.status === 'concluido').length });
   }
   return saida;
@@ -228,10 +238,11 @@ async function replanejar(db, alunoId, edital, op = {}) {
   fila = fila.flatMap(s => {
     const h = Number(s.horas) || 1;
     if (h <= horasDia + EPS) return [s];
+    // o id do pedaço nasce igual para o mesmo pedido: duas telas abertas ao mesmo tempo não criam pedaços em dobro
     const n = Math.ceil(h / horasDia - 0.001), pedaco = h2(h / n), lista = [];
     for (let k = 0; k < n; k++) {
       const p = Object.assign({}, s, { horas: pedaco, mudouHoras: true });
-      if (k) { p.id = String(s.id).split('~')[0] + '~' + id().slice(0, 8); p.nova = true; novas.push(p); }
+      if (k) { p.id = `${s.id}~${Math.round(h * 100)}.${k}`; p.nova = true; novas.push(p); }
       lista.push(p);
     }
     return lista;
@@ -246,7 +257,7 @@ async function replanejar(db, alunoId, edital, op = {}) {
   const comandos = [];
   mapa.forEach(({ s, data }, i) => {
     if (s.nova) {
-      comandos.push({ sql: `INSERT INTO cronograma (id, aluno_id, edital_id, topico_id, data, ordem, status, parte, partes, horas) VALUES (?,?,?,?,?,?,'pendente',?,?,?)`,
+      comandos.push({ sql: `INSERT OR IGNORE INTO cronograma (id, aluno_id, edital_id, topico_id, data, ordem, status, parte, partes, horas) VALUES (?,?,?,?,?,?,'pendente',?,?,?)`,
         args: [s.id, alunoId, edital.id, s.topico_id, data, ordens[i], s.parte == null ? 1 : s.parte, s.partes == null ? 1 : s.partes, s.horas] });
     } else if (s.data !== data || Number(s.ordem) !== ordens[i] || s.mudouHoras) {
       comandos.push({ sql: 'UPDATE cronograma SET data = ?, ordem = ?, horas = ? WHERE id = ? AND aluno_id = ?',
@@ -263,4 +274,4 @@ async function replanejar(db, alunoId, edital, op = {}) {
   };
 }
 
-module.exports = { HORAS_MIN, HORAS_MAX, EPS, limitarHoras, limitarDias, calendario, ehDiaDeEstudo, semRepetidas, totais, totaisDosAlunos, distribuir, distribuirMelhor, horasQueCabem, cobertura, replanejar };
+module.exports = { HORAS_MIN, HORAS_MAX, EPS, limitarHoras, limitarDias, calendario, ehDiaDeEstudo, semRepetidas, marcarPedacos, totais, totaisDosAlunos, distribuir, distribuirMelhor, horasQueCabem, cobertura, replanejar };

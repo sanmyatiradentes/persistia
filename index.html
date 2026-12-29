@@ -3606,7 +3606,7 @@
   <div id="leitor" role="dialog" aria-label="Leitor de teoria">
     <div class="l-top">
       <button class="iconbtn" onclick="closeLeitor()" aria-label="Fechar leitor">←</button>
-      <div class="ttl"><b id="leitorTitle">Princípios da Administração Pública</b><small id="lMeta">Teoria · <span id="lPct" class="num">0%</span> lido · <span id="lMarks" class="num">0</span> marcações</small></div>
+      <div class="ttl"><b id="leitorTitle">Princípios da Administração Pública</b><small id="lMeta"><span id="lParte"></span>Teoria · <span id="lPct" class="num">0%</span> lido · <span id="lMarks" class="num">0</span> marcações</small></div>
       <button class="iconbtn" onclick="lFont(-1)" aria-label="Diminuir letra">A−</button>
       <button class="iconbtn" onclick="lFont(1)" aria-label="Aumentar letra">A+</button>
       <button class="iconbtn" onclick="document.getElementById('leitor').classList.toggle('sepia')" aria-label="Alternar modo sépia">◑</button>
@@ -4052,6 +4052,13 @@
   function origemDaVisita(){ try { return localStorage.getItem('persis_origem') || ''; } catch(e){ return ''; } }
 
   var API = false, TOKEN = '', NOME = '', ASSUNTO = '';
+  // O nome da aula, um só no Leitor, na janela dos verbos (questões) e no Persi: o assunto inteiro e, à parte, qual parte é.
+  // Antes a janela das questões cortava o nome no primeiro travessão ("Lei 8.112 – Regime jurídico" virava "Lei 8.112").
+  var AULA = null;
+  function nomeDaAula(){ return AULA ? String(AULA.topico || '') : String(ASSUNTO || '').replace(/\s+—\s+[^—]*$/, ''); }
+  function parteDaAula(){ return AULA && Number(AULA.partes) > 1 ? 'parte ' + AULA.parte + ' de ' + AULA.partes : ''; }
+  // Aula maior que as horas do dia continua no dia seguinte: sem isto, o plano parecia repetir o assunto.
+  function diaDaAula(x){ return Number(x.pedacos) > 1 ? ' · dia ' + x.pedaco + ' de ' + x.pedacos : ''; }
   var lastQA = null, lgModo = 'cadastro', PROVA_ISO = null, HORAS_EDITAL = 0;
   try { TOKEN = localStorage.getItem('persisteia_token') || ''; } catch(e){}
   function apiFetch(path, body){
@@ -9517,7 +9524,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       porDia[iso].forEach(function(x){
         var feito = x.status === 'concluido';
         letra(10.5, true, TINTA);
-        var linhas = doc.splitTextToSize(textoPdf(x.topico + (Number(x.partes) > 1 ? ' (parte ' + x.parte + ' de ' + x.partes + ')' : '')), L - 14);
+        var linhas = doc.splitTextToSize(textoPdf(x.topico + (Number(x.partes) > 1 ? ' (parte ' + x.parte + ' de ' + x.partes + ')' : '') + diaDaAula(x)), L - 14);
         var alt = linhas.length * 4.6 + 6.4;
         if(y + alt + (primeiro ? 9 : 0) > FIM){ doc.addPage(); y = M; cabecaDia(iso, !primeiro); }
         else if(primeiro) cabecaDia(iso, false);
@@ -9641,7 +9648,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(logo){ doc.addImage(logo, 'PNG', M, y - 6, 40, 40 * 96 / 418); y += 13; }
       fonte(true, false, 17);
       doc.splitTextToSize(titulo, L).forEach(function(l){ cabe(8); doc.text(l, M, y); y += 7.5; });
-      var sub = textoPdf((C.disciplina || (ASSUNTO || '').split(/\s+[—–]\s+/).slice(1).join(' ')) +
+      var sub = textoPdf((C.disciplina || (AULA || {}).disciplina || '') +
         (Number(C.partes) > 1 ? '  -  parte ' + C.parte + ' de ' + C.partes : ''));
       fonte(false, false, 9, [110, 110, 110]);
       doc.text((sub ? sub + '  -  ' : '') + new Date().toLocaleDateString('pt-BR'), M, y + 1); y += 6;
@@ -10841,7 +10848,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return '<button class="assd" onclick="estudarTopico(\'' + x.cron_id + '\')" title="Abrir a esteira deste assunto">' +
           '<span class="pt" style="background:' + discCor[x.disciplina] + '"></span>' +
           '<span' + (feito ? ' class="ok"' : '') + '>' + esc(x.topico) +
-            (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + '</span>' +
+            (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) + '</span>' +
           '<small style="display:block; color:var(--muted); font-size:.7rem; margin-left:15px">' +
             esc(x.disciplina) + (x.horas ? ' · ' + fmtHoras(x.horas) : '') + '</small></button>';
       }).join('');
@@ -10977,7 +10984,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   // fixos em Direito Administrativo, o exemplo da demonstração).
   function persiSugestoes(){
     if(!TOKEN || !ASSUNTO) return;
-    var curto = String(ASSUNTO).split(/\s+[—–]\s+/)[0].replace(/\s*[(,-]?\s*parte\s*\d.*$/i, '').slice(0, 60);
+    var curto = nomeDaAula();
     var st = document.querySelector('#chat .ttl small'); if(st) st.textContent = 'no assunto: ' + curto;
     var fy = CONT && CONT.feynman && CONT.feynman[0] && CONT.feynman[0].pergunta;
     var qs = [
@@ -11222,7 +11229,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!itens.length) return;
     VJAN = { v: v, itens: itens };
     $('vjanTit').textContent = NOME_VERBO[v] || v;
-    $('vjanSub').textContent = (ASSUNTO || '').split(/\s+[—–]\s+/)[0];
+    $('vjanSub').textContent = nomeDaAula() + (parteDaAula() ? ' · ' + parteDaAula() : '');
     corpo.scrollTop = 0;
     // tudo aberto: nada de "expandir" dentro da janela (13/12/2026)
     corpo.querySelectorAll('button[onclick^="expandirBloco("]').forEach(function(b){
@@ -11379,7 +11386,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     box.style.display = 'block';
     box.innerHTML = achou.length ? achou.map(function(x){
       return '<button class="assd" onclick="estudarTopico(\'' + x.cron_id + '\')"><span' + (x.status === 'concluido' ? ' class="ok"' : '') + '>' +
-        (x.status === 'concluido' ? '✓ ' : '') + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + '</span>' +
+        (x.status === 'concluido' ? '✓ ' : '') + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) + '</span>' +
         '<small style="display:block; color:var(--muted); font-size:.72rem">' + esc(x.disciplina) + (x.data ? ' · ' + fmtData(x.data) : '') + '</small></button>';
     }).join('') : '<p class="muted" style="font-size:.82rem; margin:6px 2px">Nenhuma aula com esse nome no seu cronograma.</p>';
   }
@@ -12757,7 +12764,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return '<button class="ad-aba' + (atual ? ' atual' : '') + (feito ? ' feita' : '') + '" style="--tc:' + corDaDisciplina(s.disciplina) + '"' +
           (atual ? ' aria-current="true"' : ' onclick="estudarTopico(\'' + s.cron_id + '\')"') + '>' +
           '<b>' + (feito ? '✓ ' : '') + 'Aula ' + (k + 1) + '</b><small>' + esc(s.topico) +
-          (Number(s.partes) > 1 ? ' · parte ' + s.parte + '/' + s.partes : '') + '</small></button>';
+          (Number(s.partes) > 1 ? ' · parte ' + s.parte + '/' + s.partes : '') + diaDaAula(s) + '</small></button>';
       }).join('') + '</div>';
     var at = box.querySelector('.atual');
     if(at && at.scrollIntoView) at.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -12777,7 +12784,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       return '<button class="btn ' + (atual ? 'small' : 'ghost small') + '" style="text-align:left" ' +
         'onclick="estudarTopico(\'' + s.cron_id + '\')">' +
         (feito ? '✓ ' : '') + esc(s.topico) +
-        (Number(s.partes) > 1 ? ' <span class="muted">· parte ' + s.parte + '/' + s.partes + '</span>' : '') +
+        (Number(s.partes) > 1 ? ' <span class="muted">· parte ' + s.parte + '/' + s.partes + '</span>' : '') + diaDaAula(s) +
         (s.horas ? ' <span class="muted">· ' + fmtHoras(s.horas) + '</span>' : '') + '</button>';
     }).join('');
     lista.insertAdjacentHTML('beforeend',
@@ -12794,6 +12801,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       (((d.itens || []).filter(function(x){ return x.cron_id === it.cron_id; })[0] || {}).verbos || []).forEach(marcaVerbo);
     }
     var parteTxt = (Number(it.partes) > 1) ? ' · parte ' + it.parte + ' de ' + it.partes : '';
+    AULA = it;
     ASSUNTO = it.topico + (Number(it.partes) > 1 ? ' (parte ' + it.parte + ')' : '') + ' — ' + it.disciplina;
     $('hdrAssunto').textContent = it.topico;
     $('hdrAssunto').classList.toggle('longo', String(it.topico || '').length > 60);
@@ -12828,7 +12836,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('nextT').textContent = 'Continuar: ' + it.topico + parteTxt;
     $('nextS').textContent = 'teoria no Leitor · depois eu te levo aos outros verbos';
     rotuloConcluir(it);
-    $('leitorTitle').textContent = it.topico;
+    $('leitorTitle').textContent = nomeDaAula();
+    $('lParte').textContent = parteDaAula() ? parteDaAula() + ' · ' : '';
     var chatSub = document.querySelector('#chat .c-top small');
     if(chatSub) chatSub.textContent = 'no assunto: ' + it.topico;
     if(!$('btnConcluir')){
@@ -13420,7 +13429,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         html += '<button class="a-row" style="width:100%; background:none; border:none; text-align:left; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
           '<span class="st ' + st + '"></span>' +
           '<span class="an">' + esc(x.topico) +
-            (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') +
+            (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) +
             (x.horas ? ' <span class="muted">· ' + fmtHoras(x.horas) + '</span>' : '') + '</span>' +
           '<span class="ah num">' + (x.data ? fmtData(x.data) : x.fora_da_prova ? 'não cabe até a prova' : '') + '</span></button>';
       });
@@ -13462,7 +13471,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
              (tudoFeito ? 'var(--good)' : (ehHoje ? 'var(--accent)' : (passou ? 'var(--warm)' : 'var(--line)'))) + '"></span>' +
           '<span class="nm">' + dt.getDate() + '/' + (dt.getMonth()+1) + ' <span class="muted" style="font-weight:600">· ' + DIAS[dt.getDay()] + '</span> ' + etiqueta +
             '<span class="assunto">' + lista.map(function(x){
-              var nome = esc(x.topico) + (Number(x.partes) > 1 ? ' (parte ' + x.parte + '/' + x.partes + ')' : '');
+              var nome = esc(x.topico) + (Number(x.partes) > 1 ? ' (parte ' + x.parte + '/' + x.partes + ')' : '') + diaDaAula(x);
               var txt = '<i style="color:' + discCor[x.disciplina] + '">' + nome + '</i>';
               return x.status === 'concluido' ? '<s>' + txt + ' ✓</s>' : txt;
             }).join(' <span class="muted">·</span> ') + '</span>' +
@@ -13474,7 +13483,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         var st = x.status === 'concluido' ? 'done' : (x.cron_id === (itemAtivo() || {}).cron_id ? 'now' : 'next');
         html += '<button class="a-row" style="width:100%; background:none; border:none; text-align:left; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
           '<span class="st ' + st + '"></span>' +
-          '<span class="an">' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') +
+          '<span class="an">' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) +
             '<small style="display:block; font-size:.72rem; font-weight:700; color:' + discCor[x.disciplina] + '">' +
               esc(x.disciplina) + (x.horas ? ' <span class="muted" style="font-weight:600">· ' + fmtHoras(x.horas) + '</span>' : '') + '</small></span>' +
           '</button>';
@@ -13490,7 +13499,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<span class="hrs num">' + semData.length + (semData.length === 1 ? ' sessão' : ' sessões') + '</span></button><div class="assuntos">' +
         semData.map(function(x){
           return '<button class="a-row" style="width:100%; background:none; border:none; text-align:left; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
-            '<span class="st next"></span><span class="an">' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') +
+            '<span class="st next"></span><span class="an">' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) +
             '<small style="display:block; font-size:.72rem; font-weight:700; color:' + discCor[x.disciplina] + '">' + esc(x.disciplina) + '</small></span></button>';
         }).join('') + '</div></div>';
     }
@@ -13585,7 +13594,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var feito = x.status === 'concluido';
       return '<div class="block"><span class="hr num">' + (x.horas ? fmtHoras(x.horas) : '—') + '</span>' +
         '<button class="card" style="text-align:left; border:1px solid ' + (feito ? 'var(--line)' : 'var(--accent)') + '; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
-          '<b>' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + ' de ' + x.partes + '</span>' : '') + '</b><small>' + esc(x.disciplina) + '</small>' +
+          '<b>' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + ' de ' + x.partes + '</span>' : '') + diaDaAula(x) + '</b><small>' + esc(x.disciplina) + '</small>' +
           '<div class="vtags"><span class="vtag' + (feito ? '' : ' w') + '">' + (feito ? 'concluído ✓' : 'abrir a esteira dos 8 verbos') + '</span></div>' +
         '</button></div>';
     }).join('');

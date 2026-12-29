@@ -111,6 +111,7 @@ async function repetidos(db, alunoId, ativoId) {
 /**
  * Assunto que o edital traz duas vezes (o mesmo nome, sem contar a numeração): os ids que não se
  * mostram nem se contam. Fica o que já tem estudo; senão, o primeiro. Nada é apagado.
+ * Traz também os ids das sessões repartidas em dobro (pedacosAMais).
  */
 async function assuntosRepetidos(db, alunoId) {
   const r = await db.execute({
@@ -119,16 +120,38 @@ async function assuntosRepetidos(db, alunoId) {
           FROM topicos t JOIN disciplinas d ON d.id = t.disciplina_id JOIN editais e ON e.id = d.edital_id
           WHERE e.aluno_id = ? ORDER BY d.ordem, t.ordem`, args: [alunoId]
   });
-  return assuntosAMais(r.rows);
+  const fora = assuntosAMais(r.rows);
+  const ped = await db.execute({ sql: `SELECT c.id, c.status, c.data, c.horas, c.partes, t.peso FROM cronograma c JOIN topicos t ON t.id = c.topico_id
+          WHERE c.aluno_id = ? AND c.topico_id IN (SELECT topico_id FROM cronograma WHERE aluno_id = ? AND instr(id, '~') > 0)`, args: [alunoId, alunoId] });
+  for (const x of pedacosAMais(ped.rows)) fora.add(x);
+  return fora;
 }
+// Aula repartida duas vezes por duas telas abertas ao mesmo tempo (até 28/12/2026): os pedaços somavam mais horas que a aula.
+// Devolve os ids dos pedaços que passam do tamanho dela; os concluídos ficam sempre.
+function pedacosAMais(linhas) {
+  const grupos = {}, fora = [];
+  for (const r of linhas) { const b = String(r.id).split('~')[0]; (grupos[b] = grupos[b] || []).push(r); }
+  for (const g of Object.values(grupos)) {
+    if (g.length < 2) continue;
+    const aula = tamanhoDoAssunto(g[0].peso) / (Number(g[0].partes) || 1); let soma = 0;
+    g.sort((a, b) => (b.status === 'concluido') - (a.status === 'concluido') || String(a.data).localeCompare(String(b.data)));
+    for (const r of g) { const h = Number(r.horas) || 0; if (r.status !== 'concluido' && soma + h > aula + h / 2) fora.push(r.id); else soma += h; }
+  }
+  return fora;
+}
+// horas de estudo do assunto no plano (a mesma conta de quando o plano é montado)
+const tamanhoDoAssunto = peso => Math.min(12, Math.max(0.5, Number(peso) || 1.5));
+// "Lei nº 8.112/1990", "Lei 8.112/90" e "Lei Federal n. 8.112/1990" são a mesma lei
+const nomeDaLei = n => n.replace(/(\d) (\d{3})\b/g, '$1$2').replace(/\b(lei|decreto|resolucao|portaria)((?: complementar)?)(?: federal)?(?: (?:n|no|numero))?(?= \d)/g, '$1$2')
+  .replace(/\b(\d{3,5}) (\d{2})(?!\d)/, (_, a, b) => a + ' ' + (Number(b) > 40 ? '19' : '20') + b);
 // linhas: {id, nome, disciplina, edital_id, feitas}, na ordem do edital
 function assuntosAMais(linhas) {
   const vale = new Map(), fora = new Set();
   for (const t of linhas) {
     const n = norma(semNumero(t.nome)); if (!n) continue;
     // a mesma lei em duas disciplinas ("Lei 8.112/1990" em Administrativo e em Legislação) é uma aula só
-    const lei = /\b(?:lei|decreto|resolucao|portaria)\b.*\d{3}/.test(n.replace(/(\d) (\d{3})\b/g, '$1$2'));
-    const k = t.edital_id + '|' + (lei ? 'lei|' + n : chaveDoAssunto(t.disciplina, t.nome)), ja = vale.get(k);
+    const l = nomeDaLei(n), lei = /\b(?:lei|decreto|resolucao|portaria)\b.*\d{3}/.test(l);
+    const k = t.edital_id + '|' + (lei ? 'lei|' + l : chaveDoAssunto(t.disciplina, t.nome)), ja = vale.get(k);
     if (!ja) vale.set(k, t);
     else if (Number(t.feitas) > Number(ja.feitas)) { fora.add(ja.id); vale.set(k, t); }
     else fora.add(t.id);
@@ -136,4 +159,4 @@ function assuntosAMais(linhas) {
   return fora;
 }
 
-module.exports = { assuntosAMais, assuntosRepetidos, norma, mesmoEdital, datasEmConflito, conjunto, idDoEdital, editaisComTopicos, repetidos };
+module.exports = { assuntosAMais, pedacosAMais, tamanhoDoAssunto, assuntosRepetidos, norma, mesmoEdital, datasEmConflito, conjunto, idDoEdital, editaisComTopicos, repetidos };

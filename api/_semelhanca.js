@@ -10,7 +10,8 @@ const semParte = s => String(s || '').replace(/ \(parte \d+\)$/, '');
 // "2.3 Redação oficial" em "Língua Portuguesa" e "Redação oficial" em "Redação Oficial" são o mesmo assunto:
 // tira a numeração do edital e trata as disciplinas de português como uma só. As outras ficam separadas
 // ("Responsabilidade civil" em Civil e em Administrativo são aulas diferentes).
-const semNumero = s => String(s || '').replace(/^\s*\d{1,2}(?:\.\d{1,2})*\s*[.)–—:-]?\s+(?=\S)/, '');
+// também sem espaço ("2-Crase", "1.Crase"), por letra ("a) Crase"), em romano ("IV - Crase") ou por extenso ("Item 3: Crase")
+const semNumero = s => String(s || '').replace(/^\s*(?:(?:[Ii]tem|[Tt][óo]pico)\s+\d{1,2}(?:\.\d{1,2})*\s*[.)–—:-]\s*|\d{1,2}(?:\.\d{1,2})*\s*(?:[.)–—:-]?\s+(?=\S)|[.)–—:-](?=[A-ZÀ-Ú][a-zà-ú]))|[a-z]\)\s*(?=\S)|[IVX]{1,5}\s*[.)–—-]\s*(?=[A-ZÀ-Ú][a-zà-ú]))/, '');
 // "Noções de Direito Administrativo" e "Direito Administrativo" são a mesma matéria
 const semNocoes = n => n.replace(/^(?:nocoes(?: basicas| gerais)?|conhecimentos(?: basicos| gerais)?) (?:de|do|da|dos|das|em|sobre) /, '');
 const familia = d => { const n = semNocoes(norma(d)); return /portugu|^redacao|gramatica|comunicacao (oficial|escrita)/.test(n) && !/ingles|espanhol/.test(n) ? 'portugues' : n; };

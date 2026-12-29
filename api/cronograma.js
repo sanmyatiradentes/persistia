@@ -4,8 +4,8 @@
 // GET                      → {hoje, proximos, resumo}
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, hojeLocal, diasAte } = require('./_lib');
 const { agendarRevisao } = require('./_revisao');
-const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, totais, cobertura, replanejar } = require('./_plano');
-const { assuntosRepetidos } = require('./_repetidos');
+const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, marcarPedacos, totais, cobertura, replanejar } = require('./_plano');
+const { assuntosRepetidos, tamanhoDoAssunto } = require('./_repetidos');
 
 const hojeISO = hojeLocal;
 
@@ -156,7 +156,7 @@ module.exports = async (req, res) => {
       //    Assunto que não cabe no dia é dividido em partes (2 de 3, 3 de 3...).
       const sessoesPorDisc = new Map();
       for (const t of tops.rows) {
-        const peso = Math.min(12, Math.max(0.5, Number(t.peso) || 1.5));
+        const peso = tamanhoDoAssunto(t.peso);
         // nunca deixa uma sessão passar do dia do aluno; blocos de no máximo 2h
         const tetoSessao = Math.min(horasDia, 2);
         const partes = Math.max(1, Math.ceil(peso / tetoSessao - 0.001));
@@ -360,7 +360,7 @@ module.exports = async (req, res) => {
     });
     if (!rows.rows.length) return res.status(200).json({ sem_cronograma: true, edital: edital.titulo });
 
-    const todos = semRepetidas(rows.rows, await assuntosRepetidos(db, aluno.id));
+    const todos = marcarPedacos(semRepetidas(rows.rows, await assuntosRepetidos(db, aluno.id)));
     const hoje = todos.find(r => r.status !== 'concluido') || todos[todos.length - 1];
     const proximos = todos.filter(r => r.ordem > hoje.ordem).slice(0, 12);
 
@@ -440,10 +440,10 @@ module.exports = async (req, res) => {
       prioridade_pronta: prioridadePronta,
       verbos_hoje: prog.rows.map(r => ({ verbo: r.verbo, status: r.status })),
       // fora_da_prova: não cabe até a véspera. A tela mostra sem data, para não parecer aula marcada depois da prova
-      itens: todos.map(r => ({ verbos: verbosDe[nomeDaAula(r)] || [], fora_da_prova: foraDoPrazo(r), cron_id: r.cron_id, topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, ordem: r.ordem, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null, incidencia: r.incidencia == null ? null : Number(r.incidencia) })),
-      hoje: { fora_da_prova: foraDoPrazo(hoje), cron_id: hoje.cron_id, topico_id: hoje.topico_id, topico: hoje.topico, disciplina: hoje.disciplina, data: hoje.data, parte: hoje.parte || 1, partes: hoje.partes || 1, horas: hoje.horas || null, atrasado: hoje.data < hojeISO() },
-      dia_de_hoje: todos.filter(r => r.data === hoje.data).map(r => ({ cron_id: r.cron_id, topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null, status: r.status })),
-      proximos: proximos.map(r => ({ topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, parte: r.parte || 1, partes: r.partes || 1, horas: r.horas || null })),
+      itens: todos.map(r => ({ verbos: verbosDe[nomeDaAula(r)] || [], fora_da_prova: foraDoPrazo(r), cron_id: r.cron_id, topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, ordem: r.ordem, parte: r.parte || 1, partes: r.partes || 1, pedaco: r.pedaco, pedacos: r.pedacos, horas: r.horas || null, incidencia: r.incidencia == null ? null : Number(r.incidencia) })),
+      hoje: { fora_da_prova: foraDoPrazo(hoje), cron_id: hoje.cron_id, topico_id: hoje.topico_id, topico: hoje.topico, disciplina: hoje.disciplina, data: hoje.data, parte: hoje.parte || 1, partes: hoje.partes || 1, pedaco: hoje.pedaco, pedacos: hoje.pedacos, horas: hoje.horas || null, atrasado: hoje.data < hojeISO() },
+      dia_de_hoje: todos.filter(r => r.data === hoje.data).map(r => ({ cron_id: r.cron_id, topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina, parte: r.parte || 1, partes: r.partes || 1, pedaco: r.pedaco, pedacos: r.pedacos, horas: r.horas || null, status: r.status })),
+      proximos: proximos.map(r => ({ topico: r.topico, disciplina: r.disciplina, data: r.data, status: r.status, parte: r.parte || 1, partes: r.partes || 1, pedaco: r.pedaco, pedacos: r.pedacos, horas: r.horas || null })),
       replano,
       resumo: {
         assuntos: tot.assuntos, assuntos_concluidos: tot.assuntos_concluidos, total: tot.sessoes, concluidos: tot.concluidas,
