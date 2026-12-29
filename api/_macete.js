@@ -15,6 +15,8 @@ const comeca = (rotulo, sentido) => {
   return false;
 };
 
+const QUIMICA = { p: 'fosforo', k: 'potassio', na: 'sodio', s: 'enxofre', ag: 'prata', au: 'ouro', hg: 'mercurio', sn: 'estanho', pb: 'chumbo', cu: 'cobre' };
+
 // Diz o que está errado, ou null. Fórmula, número e macete por palavra inteira não são sigla: ficam como estão.
 function problemaDoMacete(ac) {
   if (!ac || !ac.sigla || !Array.isArray(ac.itens) || !ac.itens.length) return null;
@@ -26,8 +28,9 @@ function problemaDoMacete(ac) {
   for (const [r, s] of pares) {
     const nome = s.split(/[:.;]/)[0].trim();
     if (cru(r).length > 1 && cru(r) === cru(nome)) continue;   // a sílaba é a própria palavra: "Ou — Ou: ..."
+    if (QUIMICA[cru(r)] && cru(nome).startsWith(QUIMICA[cru(r)])) continue;   // CHONPS: P é o símbolo do fósforo
     if (!comeca(r, nome)) return `"${r}" não é a inicial de "${nome}"`;
-    if (cru(r).length === 1 && VAZIAS.has(cru(nome))) return `"${nome}" não quer dizer nada sozinho`;
+    if (cru(r).length === 1 && /^(um|uma|uns|umas|de|do|da|dos|das|no|na|em)$/.test(cru(nome))) return `"${nome}" não quer dizer nada sozinho`;
   }
   const junto = pares.map(([r]) => cru(r).replace(/[^a-z]/g, '')).join(''), alvo = cru(sigla).replace(/[^a-z]/g, '');
   const iniciais = cru(sigla).split(/[^a-z]+/).filter(Boolean).map(p => p[0]).join('');

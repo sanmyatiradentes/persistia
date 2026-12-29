@@ -71,7 +71,7 @@ const por = (id, x) => banco.prepare('INSERT OR REPLACE INTO conteudos (topico_i
   await teste('regra do macete: pega o errado e deixa o certo', async () => {
     const { problemaDoMacete: p } = require('../../api/_macete'), m = (s, ...i) => p({ sigla: s, itens: i.map(x => x + ': y') });
     assert(m('NIR', 'N — Naturais', 'I — Inteiros', 'R — Complexos')); assert(m('UM', 'U — Um', 'M — Mês')); assert(m('CRAS', 'C — Caso', 'R — Regra'));
-    for (const x of [['4-20mA', '4 — Mínimo', '20 — Máximo'], ['SoCiDi', 'So — Soberania', 'Ci — Cidadania', 'Di — Dignidade'], ['P.A.R.', 'P — Pressão', 'A — Ação', 'R — Resposta'], ['F=m.a', 'F — Força', 'm — massa'], ['PF-PC', 'PF — Polícia Federal', 'PC — Polícia Civil'], ['VOU', 'V — Verdade', 'Ou — Ou']]) assert.equal(m(...x), null, x[0]);
+    for (const x of [['4-20mA', '4 — Mínimo', '20 — Máximo'], ['SoCiDi', 'So — Soberania', 'Ci — Cidadania', 'Di — Dignidade'], ['P.A.R.', 'P — Pressão', 'A — Ação', 'R — Resposta'], ['F=m.a', 'F — Força', 'm — massa'], ['PF-PC', 'PF — Polícia Federal', 'PC — Polícia Civil'], ['VOU', 'V — Verdade', 'Ou — Ou'], ['CHONPS', 'C — Carbono', 'H — Hidrogênio', 'O — Oxigênio', 'N — Nitrogênio', 'P — Fósforo', 'S — Enxofre']]) assert.equal(m(...x), null, x[0]);
   });
   fim(); process.exit(process.exitCode || 0);
 })();
