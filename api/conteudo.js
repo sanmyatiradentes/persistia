@@ -7,6 +7,7 @@ const { semRepetidosNaAula: semRepetidos, semAsDeOutraParte, chaveDoAssunto } = 
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA, MODELO_LEVE } = require('./_lib');
 const { consertarAcentos } = require('./_fala');
 const { problemaDoMacete, refazerMacete } = require('./_macete');
+const { revisarGrafia, trocarGrafia } = require('./_grafia');
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
@@ -596,6 +597,11 @@ module.exports = async (req, res) => {
         let aula = null;
         for (let i = 0; i < 25 && !aula; i++) { aula = await lerBloco('texto'); if (!aula) await new Promise(r => setTimeout(r, 1500)); }
         dados.acronimo = aula ? await refazerMacete({ topico: t.rows[0].topico, disciplina: t.rows[0].disciplina, resumo: aula.resumo, antigo: dados.acronimo }) : null;
+      }
+      // palavra que não existe ou não cabe no mapa, no macete ou nas cenas; se a revisão falhar, a aula sai do mesmo jeito
+      if ((b === 'apoio' || b === 'midia') && dados) {
+        try { const l = await revisarGrafia(dados, { topico: t.rows[0].topico, disciplina: t.rows[0].disciplina }, { timeoutMs: 12000, orcamentoMs: 12000 }); if (l.length) { trocarGrafia(dados, l); console.log('[grafia]', chave, JSON.stringify(l).slice(0, 300)); } }
+        catch (e) { console.error('[grafia]', String(e && e.message).slice(0, 160)); }
       }
       await salvarBloco(b, dados);
       return dados;

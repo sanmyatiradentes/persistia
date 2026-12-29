@@ -98,6 +98,26 @@ module.exports = async (req, res) => {
       }));
       return res.status(200).json({ ok: true, feitos, restantes: Math.max(0, lista.length - feitos.length) });
     }
+    // revisão de grafia das aulas salvas: lê aos poucos (a gestora vê a lista) e só troca o que for mandado de volta
+    if (req.method === 'POST' && (req.body || {}).acao === 'revisar_grafia') {
+      const { textosDe, trocarGrafia, revisarGrafia } = require('./_grafia');
+      if (Array.isArray(req.body.trocas)) {
+        const feitas = [];
+        for (const g of req.body.trocas.slice(0, 60)) for (const ch of g.chaves || []) {
+          const r = (await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id = ?', args: [String(ch)] })).rows[0]; if (!r) continue;
+          const p = JSON.parse(r.json), n = trocarGrafia(p, g.lista); if (!n) continue;
+          p.correcoes_grafia = (p.correcoes_grafia || []).concat(g.lista.map(t => ({ de: t.de, para: t.para })));
+          const u = await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ? AND json = ?', args: [JSON.stringify(p), String(ch), r.json] });
+          feitas.push({ chave: ch, trocas: n, gravou: u.rowsAffected });
+        }
+        return res.status(200).json({ ok: true, feitas });
+      }
+      // a mesma aula em vários editais é lida uma vez só
+      const desde = String(req.body.desde || ''), rs = (await db.execute({ sql: "SELECT topico_id, json FROM conteudos WHERE topico_id > ? AND json_extract(json, '$.mapa') IS NOT NULL ORDER BY topico_id LIMIT 20", args: [desde] })).rows, grupos = {};
+      for (const x of rs) { const p = JSON.parse(x.json), k = textosDe(p).join('\n'); (grupos[k] = grupos[k] || { p, chaves: [] }).chaves.push(x.topico_id); }
+      const lidas = await Promise.all(Object.values(grupos).map(async g => { try { return { chaves: g.chaves, lista: await revisarGrafia(g.p) }; } catch (e) { return { chaves: g.chaves, falhou: String(e && e.message).slice(0, 100) }; } }));
+      return res.status(200).json({ ok: true, lidas: rs.length, ultima: rs.length ? rs[rs.length - 1].topico_id : null, achados: lidas.filter(x => x.falhou || x.lista.length) });
+    }
     // palavra errada no mapa, nas cenas ou no macete da aula: troca em todas as cópias e pede página nova
     if (req.method === 'POST' && (req.body || {}).acao === 'trocar_palavra') {
       const { de, para, contar } = req.body;

@@ -87,6 +87,16 @@ const topico = (dono, banca, disc, nome) => {
     assert.equal((await chamar('admin', { token: b, corpo })).s, 403); assert.equal((await chamar('admin', { token: a, corpo: { ...corpo, contar: true } })).d.onde.length, 1); assert.equal(conta(corpo.de), 1);
     assert.equal((await chamar('admin', { token: a, corpo: { ...corpo, para: 'a"b' } })).s, 400); await chamar('admin', { token: a, corpo }); assert.equal(conta(corpo.de), 0); assert.equal(conta(corpo.para), 1);
   });
+  await teste('grafia: só troca pequena, de trecho que existe, e só no que está em destaque', async () => {
+    const { aceitas, trocarGrafia, textosDe } = require('../../api/_grafia'), p = { resumo: 'A Rição continua aqui', mapa: { centro: 'c', ramos: [{ titulo: 'Reação', itens: ['Rição luso-espanhola vitoriosa'] }] }, cenas: [{ arquetipo: 'duplo', legenda: 'Rição final' }] };
+    assert(!textosDe(p).includes('duplo'));
+    const l = aceitas([{ trecho: 'Rição luso-espanhola', correto: 'Reação luso-espanhola' }, { trecho: 'não existe', correto: 'x y' }, { trecho: 'Rição final', correto: 'uma frase toda reescrita e bem maior' }], textosDe(p));
+    assert.equal(l.length, 1); assert.equal(trocarGrafia(p, l), 1); assert.equal(p.mapa.ramos[0].itens[0], 'Reação luso-espanhola vitoriosa'); assert.equal(p.resumo, 'A Rição continua aqui');
+    assert.equal((await chamar('admin', { token: b, corpo: { acao: 'revisar_grafia' } })).s, 403);
+    const k = banco.prepare("SELECT topico_id FROM conteudos WHERE json LIKE '%Cartão 1%'").get().topico_id;
+    const r = await chamar('admin', { token: a, corpo: { acao: 'revisar_grafia', trocas: [{ chaves: [k], lista: [{ de: 'Cartão 1', para: 'Quadro 1' }] }] } }); assert.equal(r.d.feitas.length, 1);
+    assert.equal(JSON.parse(banco.prepare('SELECT json FROM conteudos WHERE topico_id = ?').get(k).json).mapa.ramos[0].titulo, 'Quadro 1');
+  });
   await teste('página com os cartões de outra aula é percebida', async () => {
     const { cartoesDeOutraAula } = require('../../api/ilustracao'), p = '- título "Aliança Indígena"\n    • x\n- título "Reação Portuguesa"\n- título "Legado Histórico"';
     assert(cartoesDeOutraAula('Data\nFundador\nLegado histórico', p)); assert(!cartoesDeOutraAula('ALIANÇA\nINDÍGENA\nReação portuguesa', p));
