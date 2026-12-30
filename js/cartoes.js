@@ -255,7 +255,7 @@
     var R = window.REV; if (!R) return null;
     var nq = (R.questoes || []).length, fc = R.fc_vencidos || 0, cad = (R.caderno || {}).ativos || 0;
     if (!nq && !fc && !cad) return null;
-    var lista = (R.assuntos || []).slice(0, 4).map(function (a) { return '<li>' + e(String(a.topico).slice(0, 70)) + (a.reforco ? ' <small>(reforço)</small>' : '') + '</li>'; }).join('');
+    var lista = (R.assuntos || []).slice(0, 4).map(function (a) { return '<li>' + e(a.topico + (g('qualAula') ? qualAula(a, true) : '')) + (a.reforco ? ' <small>(reforço)</small>' : '') + '</li>'; }).join('');
     return {
       classe: 'pc-c-revisao',
       html: '<span class="pc-tag" style="--tg:var(--warm)">🔁 Revisão de hoje' + (R.minutos ? ' · ~' + R.minutos + ' min' : '') + '</span>' +
@@ -299,7 +299,7 @@
       ? (q.alternativas || []).map(function (a, k) { return '<button class="pc-alt" data-pc-resp="' + k + '">' + String.fromCharCode(65 + k) + ') ' + e(a) + '</button>'; }).join('')
       : '<button class="pc-alt" data-pc-resp="1">Certo</button><button class="pc-alt" data-pc-resp="0">Errado</button>';
     box.innerHTML = '<p class="pc-sub">Questão ' + (QZ.i + 1) + ' de ' + QZ.lista.length + ' · ' + (QZ.fmt === 'me' ? 'múltipla escolha' : 'certo ou errado') + (g('seloDaQuestao') ? seloDaQuestao(q) : '') + '</p>' +
-      '<h3 class="pc-enun">' + e(q.enunciado) + '</h3><div class="pc-alts' + (QZ.fmt === 'ce' ? ' ce' : '') + '">' + alts + '</div>' + (g('fonteDaQuestao') ? fonteDaQuestao(q) : '') + '<div id="pcFb"></div>';
+      (g('mesmoTextoDe') && mesmoTextoDe(QZ.lista, QZ.i) >= 0 ? enunciadoHtml(QZ.lista, QZ.i) : '<h3 class="pc-enun">' + e(q.enunciado) + '</h3>') + '<div class="pc-alts' + (QZ.fmt === 'ce' ? ' ce' : '') + '">' + alts + '</div>' + (g('fonteDaQuestao') ? fonteDaQuestao(q) : '') + '<div id="pcFb"></div>';
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-pc-resp]');
@@ -352,7 +352,7 @@
     var C = window.CONT, it = g('itemAtivo') ? itemAtivo() : null;
     if (modo !== 'revisao' && !C) { aviso('A aula ainda está sendo preparada' + (window.ESPERA_AULA && ESPERA_AULA.mostrou ? ' · ' + ESPERA_AULA.pct + '%' : '') + '. Tente de novo em instantes.'); return; }
     var cards = [], topico = (C && C.topico) || (it && it.topico) || 'Assunto do dia';
-    var parte = C && Number(C.partes) > 1 ? ' · parte ' + C.parte + ' de ' + C.partes : '';
+    var parte = C && Number(C.partes) > 1 ? ' · parte ' + C.parte + ' de ' + C.partes + (C.subtitulo ? ': ' + C.subtitulo : '') : '';
     if (modo === 'revisao') {
       var r = cardRevisao(); if (r) cards.push(r);
     } else if (modo === 'questoes') {
@@ -360,7 +360,7 @@
     } else {
       if (!ler('persis_capa_vista', false)) {
         cards.push({ classe: 'pc-c-capa', html: '<img src="/icone-192.png" alt="" width="64" height="64"><p class="pc-sub">Seu estudo de hoje</p>' +
-          '<h2>' + e(topico) + '</h2><p>Revisão, teoria, macete, Cinema mental e questões, um cartão por vez. Toque em 🎧 Ouvir para escutar.</p><p class="pc-dica">Deslize →</p>' });
+          '<h2>' + e(topico) + '</h2>' + (parte ? '<p class="pc-sub">' + e(parte.slice(3)) + '</p>' : '') + '<p>Revisão, teoria, macete, Cinema mental e questões, um cartão por vez. Toque em 🎧 Ouvir para escutar.</p><p class="pc-dica">Deslize →</p>' });
         gravar('persis_capa_vista', true);
       }
       // Revisão antes do assunto novo só na 1ª abertura do dia; no "Continuar" a aluna

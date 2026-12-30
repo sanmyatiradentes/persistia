@@ -54,11 +54,13 @@ const curto = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, 
 // as aulas de hoje do edital em estudo, sem repetição: a mesma lista da tela Plano
 async function sessoesDeHoje(db, alunoId, ed) {
   const r = await db.execute({
-    sql: `SELECT c.id, c.topico_id, c.parte, t.nome, d.nome AS disc, c.status FROM cronograma c JOIN topicos t ON t.id = c.topico_id
+    sql: `SELECT c.id, c.topico_id, c.parte, c.partes, t.nome, d.nome AS disc, c.status FROM cronograma c JOIN topicos t ON t.id = c.topico_id
           JOIN disciplinas d ON d.id = t.disciplina_id
           WHERE c.aluno_id = ? AND c.edital_id = ? AND c.data = ? ORDER BY c.ordem LIMIT 30`, args: [alunoId, ed ? ed.id : '', hojeLocal()] });   // o dia do plano é o das telas
   return semRepetidas(r.rows, await assuntosRepetidos(db, alunoId));
 }
+// assunto dividido: sem a parte, dois dias seguidos recebiam o mesmo lembrete
+const nomeDaAula = x => curto(x.nome, 90) + (Number(x.partes) > 1 ? `, parte ${x.parte} de ${x.partes}` : '');
 async function msgEstudo(db, i, a) {
   // só o edital em estudo: com o mesmo edital cadastrado duas vezes, o lembrete contava em dobro
   const ed = await editalAtivo(db, i.aluno_id).catch(() => null);
@@ -68,7 +70,7 @@ async function msgEstudo(db, i, a) {
   const x = pend[0];
   return {
     title: '⏰ Hora de estudar',
-    body: x ? `Hoje: ${curto(x.nome, 90)} (${curto(x.disc, 40)}).` + (pend.length > 1 ? ` E mais ${pend.length - 1}.` : '') + '\nToque para abrir o estudo em cartões.'
+    body: x ? `Hoje: ${nomeDaAula(x)} (${curto(x.disc, 40)}).` + (pend.length > 1 ? ` E mais ${pend.length - 1}.` : '') + '\nToque para abrir o estudo em cartões.'
             : 'Seu plano de hoje está pronto. Toque para continuar de onde parou.',
     url: '/?app=1#estudo', tag: 'persisteia-estudo-' + a.data
   };
@@ -116,10 +118,10 @@ async function msgVerbo(db, i, a, v) {
     args: [i.aluno_id, v, new Date(Date.now() - 36 * 3600000).toISOString()] });
   if (feito.rows.some(x => dataLocal(x.atualizado_em, a.tz) === a.data)) return null;  // já fez este verbo hoje
   const x = (await sessoesDeHoje(db, i.aluno_id, await editalAtivo(db, i.aluno_id).catch(() => null))).find(s => s.status !== 'concluido');
-  const assunto = x ? x.nome : '';
+  const assunto = x ? nomeDaAula(x) : '';
   return {
     title: `${V.ic} Hora de ${V.nome.toLowerCase()}`,
-    body: `${V.faz}${assunto ? ' de hoje: ' + curto(assunto, 90) : ' do assunto de hoje'}.\nToque para abrir.`,
+    body: `${V.faz}${assunto ? ' de hoje: ' + assunto : ' do assunto de hoje'}.\nToque para abrir.`,
     url: '/?app=1#verbo-' + v, tag: 'persisteia-verbo-' + v + '-' + a.data
   };
 }

@@ -59,7 +59,8 @@ const linha = de => { const i = H.indexOf(de); assert.ok(i >= 0, de); return H.s
   await teste('tela: toda lista do plano diz o dia do pedaço', () => {
     const c = vm.createContext({ Number }); vm.runInContext(linha('  function diaDaAula(x)'), c);
     assert.equal(c.diaDaAula({ pedaco: 2, pedacos: 4 }), ' · dia 2 de 4'); assert.equal(c.diaDaAula({}), '');
-    assert.equal(H.split('+ diaDaAula(').length - 1, 10);
+    // toda lista passa por qualAula ou rotuloAula, que dizem a parte e o dia
+    assert.ok(H.split(/(?:qual|rotulo)Aula\((?:x|s|a|e|q|it|prox)\b/).length - 1 >= 20); assert.ok(!/partes \+ '<\/span>'|'\/' \+ \w\.partes/.test(H));
     assert.match(fs.readFileSync(path.join(__dirname, '../../sw.js'), 'utf8'), /persisteia-v(1[6-9]|[2-9]\d)/);
   });
   fim();

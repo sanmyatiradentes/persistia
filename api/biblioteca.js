@@ -9,6 +9,7 @@
 const { getDb, ensureSchema, alunoDoToken, cors, acessoDoAluno, editalAtivo, hojeLocal } = require('./_lib');
 const { topicosSuspensos } = require('./_normas');
 const { semRepetidas } = require('./_plano');
+const { distinguir } = require('./_partes');
 const { repetidos, assuntosRepetidos } = require('./_repetidos');
 const { semRepetidosNaAula, chaveDoAssunto, primeiros, norma } = require('./_semelhanca');
 
@@ -59,7 +60,7 @@ module.exports = async (req, res) => {
     // o mesmo concurso cadastrado de novo repetia cada assunto aqui: vale o edital em estudo
     const ativo = await editalAtivo(db, aluno.id);
     const copias = await repetidos(db, aluno.id, ativo ? ativo.id : null);
-    const sessoes = semRepetidas(linhas.rows, await assuntosRepetidos(db, aluno.id));
+    const sessoes = await distinguir(db, semRepetidas(linhas.rows, await assuntosRepetidos(db, aluno.id)));
     for (const r of sessoes) {
       if (suspensos.has(r.topico_id)) continue;
       const chave = Number(r.partes) > 1 ? r.topico_id + ':' + r.parte + '/' + r.partes : r.topico_id;
@@ -82,7 +83,7 @@ module.exports = async (req, res) => {
         topico_id: r.topico_id,
         topico: r.topico,
         disciplina: r.disciplina,
-        subtitulo: p.subtitulo && norma(p.subtitulo) !== norma(r.topico) ? p.subtitulo : null,
+        subtitulo: Number(r.partes) > 1 ? r.subtitulo || null : p.subtitulo && norma(p.subtitulo) !== norma(r.topico) ? p.subtitulo : null,
         parte: Number(r.parte) || 1,
         partes: Number(r.partes) || 1,
         horas: r.horas || null,

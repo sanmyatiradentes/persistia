@@ -127,6 +127,7 @@
         "https://www.desenhaula.com.br/",
         "https://www.publiqueia.com.br/",
         "https://previneia.com.br/",
+        "https://adianteia.com.br/",
         "https://raciocineia.com.br/",
         "https://enceneia.com.br/"
       ]
@@ -384,6 +385,8 @@
   .mm-passos{font-size:.85rem; line-height:1.5; padding-left:20px; margin:0 0 10px}
   .mm-passos li{margin-bottom:6px}
   .mm-comparar summary{cursor:pointer; font-weight:700; color:var(--accent); font-size:.88rem; padding:8px 0}
+  .q-mesmo{margin-bottom:8px; font-size:.82rem}
+  .q-mesmo summary{cursor:pointer; font-weight:700; color:var(--accent); padding:6px 0}
   .q-enun{white-space:pre-line; font-size:.9rem; background:var(--card2); border-radius:12px; padding:12px; margin-bottom:12px}
   .espera{border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin:0 0 14px; font-size:.84rem; line-height:1.5}
   .espera.pronta{border-color:var(--accent)}
@@ -2514,6 +2517,7 @@
             <a class="id-card" style="--c:var(--accent); text-decoration:none; color:inherit" href="https://www.desenhaula.com.br" target="_blank" rel="noopener"><span class="id-ic">🎨</span><span class="id-tx"><b>Desenhaula</b> — fotografe o capítulo e receba a apostila ilustrada, com questões, gabarito e podcast.</span></a>
             <a class="id-card" style="--c:var(--accent); text-decoration:none; color:inherit" href="https://www.publiqueia.com.br" target="_blank" rel="noopener"><span class="id-ic">📣</span><span class="id-tx"><b>PubliqueIA</b> — logo, manual de design e campanhas de Instagram na identidade da sua marca.</span></a>
             <a class="id-card" style="--c:var(--accent); text-decoration:none; color:inherit" href="https://previneia.com.br" target="_blank" rel="noopener"><span class="id-ic">💙</span><span class="id-tx"><b>PrevineIA</b> — dados públicos da sua cidade em linguagem simples, para cuidar antes.</span></a>
+            <a class="id-card" style="--c:var(--accent); text-decoration:none; color:inherit" href="https://adianteia.com.br" target="_blank" rel="noopener"><span class="id-ic">🌟</span><span class="id-tx"><b>AdianteIA</b> — treino diário para crianças: ensina, corrige e avança no ritmo de cada uma.</span></a>
             <a class="id-card" style="--c:var(--accent); text-decoration:none; color:inherit" href="https://raciocineia.com.br" target="_blank" rel="noopener"><span class="id-ic">🧠</span><span class="id-tx"><b>RaciocineIA</b> — seu segundo cérebro para estudar: envie apostilas, PDFs, fotos e aulas e receba respostas com a página da fonte.</span></a>
             <a class="id-card" style="--c:var(--accent); text-decoration:none; color:inherit" href="https://enceneia.com.br" target="_blank" rel="noopener"><span class="id-ic">🎬</span><span class="id-tx"><b>EnceneIA</b> — vídeos, clone digital, novelinhas e imagens com IA, pagando só o que usar.</span></a>
           </div>
@@ -4071,9 +4075,13 @@
   // Antes a janela das questões cortava o nome no primeiro travessão ("Lei 8.112 – Regime jurídico" virava "Lei 8.112").
   var AULA = null;
   function nomeDaAula(){ return AULA ? String(AULA.topico || '') : String(ASSUNTO || '').replace(/\s+—\s+[^—]*$/, ''); }
-  function parteDaAula(){ return AULA && Number(AULA.partes) > 1 ? 'parte ' + AULA.parte + ' de ' + AULA.partes : ''; }
+  function parteDaAula(){ return AULA && Number(AULA.partes) > 1 ? 'parte ' + AULA.parte + ' de ' + AULA.partes + (AULA.subtitulo ? ': ' + AULA.subtitulo : '') : ''; }
   // Aula maior que as horas do dia continua no dia seguinte: sem isto, o plano parecia repetir o assunto.
   function diaDaAula(x){ return Number(x.pedacos) > 1 ? ' · dia ' + x.pedaco + ' de ' + x.pedacos : ''; }
+  // O que distingue uma aula de outra com o mesmo nome, igual em toda lista: a parte e o título dela, o dia e, quando
+  // o edital traz o mesmo nome em duas disciplinas, a disciplina (comDisc: a linha ainda não a mostra).
+  function qualAula(x, comDisc){ return (Number(x.partes) > 1 ? ' · parte ' + x.parte + ' de ' + x.partes + (x.subtitulo ? ': ' + x.subtitulo : '') : '') + diaDaAula(x) + (comDisc && x.homonimo ? ' · ' + x.disciplina : ''); }
+  function rotuloAula(x, comDisc){ var t = qualAula(x, comDisc); return t ? ' <span class="muted">' + esc(t.slice(1)) + '</span>' : ''; }
   var lastQA = null, lgModo = 'cadastro', PROVA_ISO = null, HORAS_EDITAL = 0;
   try { TOKEN = localStorage.getItem('persisteia_token') || ''; } catch(e){}
   function apiFetch(path, body){
@@ -5109,7 +5117,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           rastrear('plano_pronto', { dias: x.dias, horas_dia: x.horas_dia });
           toast('Cronograma montado: ' + fmtHoras(x.horas_dia) + ' por dia, ' +
                 porDiaTxt(x.sessoes_por_dia) + ' em média.' +
-                (x.cobertura && x.cobertura.fora ? ' Até a prova cabem ' + x.cobertura.percentual + '% do edital.' : ''));
+                (x.cobertura && x.cobertura.fora ? ' Até a prova cabem ' + x.cobertura.assuntos_dentro + ' de ' + x.cobertura.assuntos + ' assuntos.' : ''));
           if(x.primeira){
             if(btn){ btn.disabled = true; }
             return escreverPrimeiraAula(x.primeira, btn).then(function(){
@@ -5900,19 +5908,23 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         'Troque para "O que mais cai primeiro", logo abaixo, e o corte passa a atingir os assuntos menos cobrados.'
       : 'O plano segue o que <b>mais cai</b>, e cada disciplina aparece na proporção do que vale na prova.';
 
-    return '<b>Este edital não cabe no prazo — e é melhor você saber.</b><br>' +
-      (dd === 0 ? 'A prova é hoje. ' : '') +
-      'Até a véspera da prova (' + fmtData(d.data_prova) + ') você cobre <b>' + c.percentual + '%</b> do edital: ' +
-      fmtHoras(c.horas_dentro) + ' de ' + fmtHoras(c.horas_totais) + '. <b>Faltam ' + fmtHoras(c.horas_fora) + '</b>.<br>' +
-      'Não ' + (c.assuntos_fora === 1 ? 'cabe' : 'cabem') + ' até a prova <b>' + plural(c.assuntos_fora, 'assunto', 'assuntos') + '</b> (' + plural(c.fora, 'sessão', 'sessões') + ' de ' + c.sessoes + '), que ' + (c.assuntos_fora === 1 ? 'fica' : 'ficam') + ' sem data. Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. ' + criterio + ' ' + textoCaberia(c, dd) +
+    return '<b>Este edital não cabe inteiro até a prova.</b><br>' + (dd === 0 ? 'A prova é hoje. ' : '') +
+      'Até a véspera da prova, marcada para ' + fmtData(d.data_prova) + ', ' + quantoCabe(c) + '<br>' +
+      '<span class="muted">Isso é o que dá tempo de estudar (' + fmtHoras(c.horas_dentro) + ' de ' + fmtHoras(c.horas_totais) + ', ' + c.percentual + '% das horas do edital). Não é o quanto você já estudou.</span><br>' +
+      textoCaberia(c, dd) + ' Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. ' + criterio +
       '<br><button class="btn ghost small" style="margin-top:9px" onclick="verOQueFicaDeFora()">Ver o que fica de fora</button>' +
       ' <button class="btn ghost small" style="margin-top:9px" onclick="irParaRitmo()">Aumentar minhas horas</button>';
   }
+  function quantoCabe(c){
+    return (c.assuntos_dentro === 1 ? 'cabe' : 'cabem') + ' <b>' + c.assuntos_dentro + ' de ' + plural(c.assuntos, 'assunto', 'assuntos') + '</b>. ' +
+      (c.assuntos_fora === 1 ? 'O outro não cabe inteiro' : 'Os outros ' + c.assuntos_fora + ' não cabem inteiros') + ': ' + plural(c.fora, 'sessão fica', 'sessões ficam') + ' sem data.';
+  }
   function textoCaberia(c, dd){
     if(dd !== null && dd <= 1) return '';
-    return c.horas_dia_que_cabe
-      ? 'Para caber tudo nos seus dias de estudo, seriam <b>' + fmtHoras(c.horas_dia_que_cabe) + ' por dia</b>.'
-      : 'Nem com 14 horas por dia caberia tudo nos seus dias de estudo.';
+    var o = [];
+    if(c.horas_dia_que_cabe) o.push('<b>' + fmtHoras(c.horas_dia_que_cabe) + ' por dia</b> nos mesmos dias de estudo');
+    if(c.dias_semana_que_cabe) o.push('<b>' + c.dias_semana_que_cabe + ' dias por semana</b> com as mesmas horas');
+    return o.length ? 'Para caber tudo, seriam ' + o.join(' ou ') + '.' : 'Nem com 14 horas por dia caberia tudo nos seus dias de estudo.';
   }
 
   function verOQueFicaDeFora(){
@@ -5921,14 +5933,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!lista.length){ toast('Tudo cabe antes da prova'); return; }
     var corpo = lista.map(function(x){
       return '<li>' + esc(x.nome) + (x.disciplina ? ' <span class="muted">· ' + esc(x.disciplina) + '</span>' : '') +
-        (x.incidencia != null ? ' <span class="num" style="opacity:.7">incidência ' + x.incidencia + '/10</span>' : '') + '</li>';
+        (x.incidencia != null ? ' <span class="num" style="opacity:.7">incidência ' + x.incidencia + '/10</span>' : '') +
+        (x.sessoes > x.sessoes_fora ? ' <span class="muted">· ' + (x.sessoes - x.sessoes_fora === 1 ? 'cabe 1' : 'cabem ' + (x.sessoes - x.sessoes_fora)) + ' de ' + x.sessoes + ' sessões</span>' : '') + '</li>';
     }).join('');
     $('visorTit').textContent = 'O que não cabe até a prova';
     $('visorBaixar').style.display = 'none';
     VISOR = null;
     $('visorBody').innerHTML =
       '<div style="padding:14px 16px 24px; max-width:640px; margin:0 auto; font-size:.9rem; line-height:1.7">' +
-      '<p>São <b>' + plural(c.assuntos_fora, 'assunto', 'assuntos') + '</b> (' + plural(c.fora, 'sessão', 'sessões') + ') que não cabem até ' + fmtData(REAL.data_prova) + ' no seu ritmo atual. ' +
+      '<p>São <b>' + plural(c.assuntos_fora, 'assunto', 'assuntos') + '</b> (' + plural(c.fora, 'sessão', 'sessões') + ') que não cabem inteiros até ' + fmtData(REAL.data_prova) + ' no seu ritmo atual. ' +
       'Somam cerca de ' + fmtHoras(c.horas_fora) + '. A lista começa pelo que mais cai' + (lista.length < c.assuntos_fora ? ' e mostra os ' + lista.length + ' primeiros' : '') + '.</p>' +
       '<ul style="margin:12px 0 0 18px">' + corpo + '</ul>' +
       '<p class="muted" style="margin-top:16px">Três saídas: aumentar as horas por dia, estudar mais dias por semana, ou aceitar o recorte e focar no que está no plano.</p>' +
@@ -6051,7 +6064,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui refazer agora'); return; }
         ESCOLHIDO = null; CONT = null;
         toast('Pronto: ' + fmtHoras(x.horas_dia) + ' por dia · ' + porDiaTxt(x.sessoes_por_dia) +
-              ' · ' + x.dias + ' dias de estudo' + (x.cobertura && x.cobertura.fora ? '. Até a prova cabem ' + x.cobertura.percentual + '%.' : ''));
+              ' · ' + x.dias + ' dias de estudo' + (x.cobertura && x.cobertura.fora ? '. Até a prova cabem ' + x.cobertura.assuntos_dentro + ' de ' + x.cobertura.assuntos + ' assuntos.' : ''));
         carregarReal();
       })
       .catch(function(){
@@ -6469,10 +6482,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         disc = x.disciplina;
         html += '<div class="esp-disc" style="--tc:' + corDaDisciplina(disc) + '">' + esc(disc) + '</div>';
       }
-      var sufixo = (x.partes > 1) ? ' · parte ' + x.parte + ' de ' + x.partes : '';
       html += '<button class="esp-item" onclick="espAbrirAssunto(\'' + x.topico_id + '\',' + x.parte + ',' + x.partes + ')">' +
         '<span class="nm">' + esc(x.topico) + '<small>' +
-          (x.data ? fmtData(x.data) : 'sem data') + sufixo +
+          (x.data ? fmtData(x.data) : 'sem data') + esc(qualAula(x)) +
           (x.status === 'concluido' ? ' · concluído pelo aluno' : '') +
         '</small></span>' +
         '<span class="esp-sit ' + (x.gerado ? 'sim' : 'nao') + '">' + (x.gerado ? 'gerado' : 'não aberto') + '</span>' +
@@ -6545,14 +6557,14 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(c.questoes && c.questoes.length){
       h += '<div class="esp-sec">Questões Certo/Errado (' + c.questoes.length + ')</div>';
       c.questoes.forEach(function(q, i){
-        h += '<div class="esp-cx"><p class="esp-q">' + (i+1) + '. ' + md(q.enunciado || '') + '</p>' +
+        h += '<div class="esp-cx"><p class="esp-q">' + (i+1) + '. ' + (mesmoTextoDe(c.questoes, i) < 0 ? md(q.enunciado || '') : '(Mesmo texto da questão ' + (mesmoTextoDe(c.questoes, i) + 1) + '.) ' + md(textoBase(q).item)) + '</p>' +
              '<p class="esp-q"><b>' + (q.gabarito ? 'CERTO' : 'ERRADO') + '</b> — ' + md(q.comentario || '') + '</p></div>';
       });
     }
     if(c.questoes_me && c.questoes_me.length){
       h += '<div class="esp-sec">Múltipla escolha (' + c.questoes_me.length + ')</div>';
       c.questoes_me.forEach(function(q, i){
-        h += '<div class="esp-cx"><p class="esp-q">' + (i+1) + '. ' + md(q.enunciado || '') + '</p><ol style="padding-left:20px; font-size:.85rem; line-height:1.6">' +
+        h += '<div class="esp-cx"><p class="esp-q">' + (i+1) + '. ' + (mesmoTextoDe(c.questoes_me, i) < 0 ? md(q.enunciado || '') : '(Mesmo texto da questão ' + (mesmoTextoDe(c.questoes_me, i) + 1) + '.) ' + md(textoBase(q).item)) + '</p><ol style="padding-left:20px; font-size:.85rem; line-height:1.6">' +
              (q.alternativas || []).map(function(alt, k){
                return '<li' + (k === q.correta ? ' style="font-weight:700; color:var(--accent)"' : '') + '>' + esc(alt) + '</li>';
              }).join('') + '</ol><p class="esp-q" style="margin-top:8px">' + md(q.comentario || '') + '</p></div>';
@@ -7563,12 +7575,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       return;
     }
     $('bibLista').innerHTML = lista.map(function(a){
-      var partes = a.partes > 1 ? ' · parte ' + a.parte + '/' + a.partes : '';
+      var partes = rotuloAula(a);
       var audio = a.audios.indexOf('podcast') > -1;
       return '<div class="bib-item">' +
         '<div class="top"><b>' + esc(a.topico) + partes + '</b>' + (a.concluido ? '<span class="chip done" style="flex:none">✓</span>' : '') + '</div>' +
         '<div class="dsc">' + esc(a.disciplina) + '</div>' +
-        '<div class="met">' + (a.subtitulo ? esc(a.subtitulo) + ' · ' : '') +
+        '<div class="met">' + (a.subtitulo && !(a.partes > 1) ? esc(a.subtitulo) + ' · ' : '') +
           a.n_questoes + ' questões · ' + a.n_flashcards + ' flashcards' + (audio ? ' · podcast pronto' : '') + '</div>' +
         '<div class="met">' + (a.automatico ? 'Gerada automaticamente em ' + diaEHora(a.criado_em) + ', antes de você abrir' : a.criado_em ? 'Aula criada em ' + fmtData(String(a.criado_em).slice(0, 10)) : 'Sem data de criação gravada') +
           (a.concluido ? '' : a.fora_da_prova ? ' · sem data no plano: não cabe até a prova' : a.data ? ' · no plano para ' + fmtData(a.data) : '') + '</div>' +
@@ -7696,7 +7708,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(oque === 'simples'){ abrirSimplesDaBiblioteca(c); return; }
     var d = dadosVisual(c);
     VISOR = { tipo: oque, dados: d };
-    $('visorTit').textContent = (oque === 'mapa' ? 'Mapa mental · ' : 'Resumo visual · ') + d.topico;
+    $('visorTit').textContent = (oque === 'mapa' ? 'Mapa mental · ' : 'Resumo visual · ') + d.topico + (d.parte ? ' · ' + d.parte : '');
     $('visorBaixar').style.display = oque === 'info' ? '' : 'none';
     $('visorBody').innerHTML = oque === 'mapa' ? svgMapa(c.mapa) : svgInfografico(d, temaEscuro() ? 'escuro' : 'claro');
     $('visor').classList.add('show');
@@ -7850,7 +7862,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function pintarGuia(){
     var b = $('guiaBtn'); if(!b) return;
     var it = itemAtivo(), n = guiaPasso(), pronta = !!(CONT && CONT.resumo);
-    if(it) $('guiaTit').textContent = it.topico;
+    if(it) $('guiaTit').textContent = it.topico + qualAula(it);
     $('gp1').classList.toggle('feito', !!FEITOS.ler);
     $('gp2').classList.toggle('feito', !!FEITOS.raciocinar);
     [1, 2, 3].forEach(function(k){ $('gp' + k).classList.toggle('agora', k === n); });
@@ -9539,7 +9551,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       porDia[iso].forEach(function(x){
         var feito = x.status === 'concluido';
         letra(10.5, true, TINTA);
-        var linhas = doc.splitTextToSize(textoPdf(x.topico + (Number(x.partes) > 1 ? ' (parte ' + x.parte + ' de ' + x.partes + ')' : '') + diaDaAula(x)), L - 14);
+        var linhas = doc.splitTextToSize(textoPdf(x.topico + qualAula(x)), L - 14);
         var alt = linhas.length * 4.6 + 6.4;
         if(y + alt + (primeiro ? 9 : 0) > FIM){ doc.addPage(); y = M; cabecaDia(iso, !primeiro); }
         else if(primeiro) cabecaDia(iso, false);
@@ -9665,7 +9677,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       fonte(true, false, 17);
       doc.splitTextToSize(titulo, L).forEach(function(l){ cabe(8); doc.text(l, M, y); y += 7.5; });
       var sub = textoPdf((C.disciplina || (AULA || {}).disciplina || '') +
-        (Number(C.partes) > 1 ? '  -  parte ' + C.parte + ' de ' + C.partes : ''));
+        (Number(C.partes) > 1 ? '  -  parte ' + C.parte + ' de ' + C.partes + (C.subtitulo ? ': ' + C.subtitulo : '') : ''));
       fonte(false, false, 9, [110, 110, 110]);
       doc.text((sub ? sub + '  -  ' : '') + new Date().toLocaleDateString('pt-BR'), M, y + 1); y += 6;
       doc.setDrawColor.apply(doc, VERDE); doc.setLineWidth(0.6); doc.line(M, y, M + L, y); y += 8;
@@ -9788,22 +9800,27 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         secao('Questões');
         var semSelo = me.concat(ce).filter(function(q){ return q.conferida !== true; }).length;
         if(C.conferido_em) paragrafo([{ t: 'Gabaritos conferidos: outra leitura resolveu cada questão sem ver a resposta e, quando envolve lei, comparou com o texto oficial. Isso não vale para a teoria da aula.' + (semSelo ? ' Sem essa conferência: ' + semSelo + (semSelo === 1 ? ' questão, marcada' : ' questões, marcadas') + ' com (sem selo).' : ''), b: false }], { tam: 9, justificar: false, depois: 3 });
-        me.forEach(function(q){
+        // no papel o texto-base sai uma vez; as outras questões dizem em qual ele está
+        var enunciadoPdf = function(l, k, antes){
+          var j = mesmoTextoDe(l, k);
+          return j < 0 ? String(l[k].enunciado || '') : 'Texto: o mesmo da questão ' + (antes + j + 1) + '.\n' + textoBase(l[k]).item;
+        };
+        me.forEach(function(q, k){
           n++;
           cabe(14);
           paragrafo([{ t: 'Questão ' + n + ' (múltipla escolha)' + (q.conferida === true ? '' : ' (sem selo)'), b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
-          String(q.enunciado || '').split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
+          enunciadoPdf(me, k, 0).split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
           (q.alternativas || []).forEach(function(a, i){
             paragrafo([{ t: '(' + 'ABCDE'.charAt(i) + ') ', b: true }].concat(runsMd(String(a).replace(/^\s*\(?[A-Ea-e][\).]\s*/, ''))), { recuo: 4, depois: 1 });
           });
           y += 3;
           gab.push({ n: n, r: 'Letra ' + 'ABCDE'.charAt(Number(q.correta) || 0), c: q.comentario, f: q.fontes });
         });
-        ce.forEach(function(q){
+        ce.forEach(function(q, k){
           n++;
           cabe(14);
           paragrafo([{ t: 'Questão ' + n + ' (certo ou errado)' + (q.conferida === true ? '' : ' (sem selo)'), b: true }], { cor: VERDE, justificar: false, depois: 1.2 });
-          String(q.enunciado || '').split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
+          enunciadoPdf(ce, k, me.length).split(/\n+/).forEach(function(par){ if(par.trim()) paragrafo(runsMd(par), { depois: 1.6 }); });
           paragrafo([{ t: '(   ) Certo      (   ) Errado', b: false }], { justificar: false, depois: 4 });
           gab.push({ n: n, r: q.gabarito ? 'Certo' : 'Errado', c: q.comentario, f: q.fontes });
         });
@@ -9838,7 +9855,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('recapFim').classList.remove('show');
       $('recapQs').innerHTML = qs.map(function(q, i){
         return '<div class="rq" id="rq' + i + '">' +
-          '<p class="q-src">' + seloDaQuestao(q) + '</p>' + '<p>' + md(q.enunciado) + '</p>' +
+          '<p class="q-src">' + seloDaQuestao(q) + '</p>' + (textoBase(q).base ? enunciadoHtml(qs, i) : '<p>' + md(q.enunciado) + '</p>') +
           '<div class="q-btns">' +
             '<button class="btn ghost small" onclick="rqA(' + i + ',true)">Certo</button>' +
             '<button class="btn ghost small" onclick="rqA(' + i + ',false)">Errado</button>' +
@@ -10865,7 +10882,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return '<button class="assd" onclick="estudarTopico(\'' + x.cron_id + '\')" title="Abrir a esteira deste assunto">' +
           '<span class="pt" style="background:' + discCor[x.disciplina] + '"></span>' +
           '<span' + (feito ? ' class="ok"' : '') + '>' + esc(x.topico) +
-            (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) + '</span>' +
+            rotuloAula(x) + '</span>' +
           '<small style="display:block; color:var(--muted); font-size:.7rem; margin-left:15px">' +
             esc(x.disciplina) + (x.horas ? ' · ' + fmtHoras(x.horas) : '') + '</small></button>';
       }).join('');
@@ -11403,7 +11420,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     box.style.display = 'block';
     box.innerHTML = achou.length ? achou.map(function(x){
       return '<button class="assd" onclick="estudarTopico(\'' + x.cron_id + '\')"><span' + (x.status === 'concluido' ? ' class="ok"' : '') + '>' +
-        (x.status === 'concluido' ? '✓ ' : '') + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) + '</span>' +
+        (x.status === 'concluido' ? '✓ ' : '') + esc(x.topico) + rotuloAula(x) + '</span>' +
         '<small style="display:block; color:var(--muted); font-size:.72rem">' + esc(x.disciplina) + (x.data ? ' · ' + fmtData(x.data) : '') + '</small></button>';
     }).join('') : '<p class="muted" style="font-size:.82rem; margin:6px 2px">Nenhuma aula com esse nome no seu cronograma.</p>';
   }
@@ -11415,8 +11432,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     box.style.display = 'block';
     if(!lista.length){ box.innerHTML = '<button class="linkbtn achar" onclick="acharAula()">🔎 Achar uma aula no cronograma ›</button>'; return; }
     box.innerHTML = '<b>Voltar a uma aula · <button class="linkbtn achar" onclick="acharAula()">🔎 achar outra ›</button></b><div class="rl">' + lista.map(function(x){
-      return '<button onclick="estudarTopico(\'' + x.cron_id + '\')">' + esc(String(x.topico).slice(0, 60)) +
-        '<small>' + esc(x.disciplina) + (x.partes > 1 ? ' · parte ' + x.parte : '') + (x.status === 'concluido' ? ' · ✓ concluída' : '') + '</small></button>';
+      return '<button onclick="estudarTopico(\'' + x.cron_id + '\')">' + esc(x.topico) +
+        '<small>' + esc(x.disciplina) + esc(qualAula(x)) + (x.status === 'concluido' ? ' · ✓ concluída' : '') + '</small></button>';
     }).join('') + '</div>';
   }
   function registrarAberta(it){
@@ -12117,8 +12134,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       }
     }
     desenharAmanha(it, feito);
-    if($('nextT')) $('nextT').textContent = (feito ? 'Rever a teoria: ' : 'Continuar: ') + it.topico +
-      (Number(it.partes) > 1 ? ' · parte ' + it.parte + ' de ' + it.partes : '');
+    if($('nextT')) $('nextT').textContent = (feito ? 'Rever a teoria: ' : 'Continuar: ') + it.topico + qualAula(it, true);
     if(feito){
       b.className = 'btn small';
       b.textContent = temProx ? 'Seguir para a parte ' + (Number(it.parte) + 1) + ' de ' + it.partes + ' →'
@@ -12141,7 +12157,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       '&details=' + encodeURIComponent('https://www.persisteia.com.br');
     box.style.display = 'block';
     box.innerHTML = (prox ? '<b>Na próxima sessão:</b> ' + esc(prox.topico) +
-        (Number(prox.partes) > 1 ? ' · parte ' + prox.parte + ' de ' + prox.partes : '') +
+        esc(qualAula(prox, true)) +
         (prox.horas ? ' · ' + fmtHoras(prox.horas) : '') + '. A aula já vai estar pronta.<br>' : '') +
       '<a class="linkbtn" href="' + link + '" target="_blank" rel="noopener">Colocar um lembrete diário na minha agenda ↗</a>';
   }
@@ -12644,8 +12660,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('rvSub').textContent = fc ? partes.join(' · ') + '. Nenhum assunto venceu hoje.' : 'Nenhum assunto venceu hoje. Seus erros voltam no dia certo.';
     }
     $('rvLinha').innerHTML = (REV.assuntos || []).map(function(a){
-      return '<span class="rv-pill' + (a.reforco ? ' ref' : '') + '">' + (a.reforco ? 'reforço · ' : '') + esc(String(a.topico).slice(0, 48)) +
-        (Number(a.partes) > 1 ? ' · parte ' + a.parte : '') + '</span>';
+      return '<span class="rv-pill' + (a.reforco ? ' ref' : '') + '">' + (a.reforco ? 'reforço · ' : '') + esc(a.topico) + esc(qualAula(a, true)) + '</span>';
     }).join('');
     $('rvBtn').style.display = nq ? '' : 'none';
     $('rvFc').style.display = fc ? '' : 'none';
@@ -12670,8 +12685,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var h = '<div class="rv-prog"><i style="width:' + Math.round(RV.i / n * 100) + '%"></i></div>' +
       '<span class="rv-tag' + (q.origem === 'erro' ? ' erro' : '') + '">' + (q.origem === 'erro' ? 'do seu caderno de erros · ' : '') +
       esc(q.disciplina || '') + '</span>' +
-      '<p class="q-src" style="margin:0 0 6px">' + esc(q.topico || '') + (Number(q.partes) > 1 ? ' · parte ' + q.parte : '') + (q.conferida ? SELO_Q : SEM_SELO_Q) + '</p>' +
-      '<p class="q-enun">' + esc(q.enunciado) + '</p>';
+      '<p class="q-src" style="margin:0 0 6px">' + esc(q.topico || '') + esc(qualAula(q)) + (q.conferida ? SELO_Q : SEM_SELO_Q) + '</p>' +
+      enunciadoHtml(RV.qs, RV.i);
     if(q.tipo === 'me'){
       h += '<div class="q-btns" style="flex-direction:column; gap:8px">' + (q.alternativas || []).map(function(alt, k){
         return '<button class="btn ghost small" style="text-align:left; justify-content:flex-start" onclick="rvResponder(' + k + ')">' +
@@ -12746,7 +12761,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         var a = mapa[t.topico_id + ':' + t.parte] || {};
         var dt = new Date(t.proxima + 'T12:00:00');
         var quando = dt.getDate() + '/' + (dt.getMonth() + 1);
-        return '<div class="rv-res"><b>' + esc(a.topico || 'Assunto') + (Number(a.partes) > 1 ? ' · parte ' + a.parte : '') + '</b>' +
+        return '<div class="rv-res"><b>' + esc(a.topico || 'Assunto') + esc(qualAula(a, true)) + '</b>' +
           '<small>' + Math.round(t.nota * 100) + '% · ' + (t.passou ? 'firme — próxima revisão em ' + quando
             : 'precisa de reforço — volta amanhã (' + quando + ')') + '</small>' +
           (!t.passou && a.cron_id ? '<div style="margin-top:8px"><button class="btn ghost small" onclick="fecharRevisao(); estudarTopico(\'' + a.cron_id + '\')">Reestudar este assunto</button></div>' : '') +
@@ -12833,7 +12848,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return '<button class="sim-op' + (r === v ? ' sel' : '') + '" onclick="simResponder(' + v + ')">' + t + '</button>';
       }).join('');
     $('simBody').innerHTML = '<span class="rv-tag">' + esc(q.disciplina || '') + '</span>' + (q.conferida ? SELO_Q : '') +
-      '<p class="q-enun">' + esc(q.enunciado) + '</p>' + ops +
+      enunciadoHtml(SIM.qs, SIM.i) + ops +
       '<div class="sim-nav">' +
         '<button class="btn ghost small" ' + (SIM.i ? '' : 'disabled') + ' onclick="simIr(' + (SIM.i - 1) + ')">← Anterior</button>' +
         (SIM.i + 1 < n ? '<button class="btn small" onclick="simIr(' + (SIM.i + 1) + ')">Próxima →</button>' : '') +
@@ -12885,7 +12900,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       '<h3 style="font-size:.9rem; margin:16px 0 8px">Correção</h3>' + itens.map(function(i, k){
         var selo = i.conferida ? SELO_Q : '';
         var gab = i.tipo === 'me' ? String.fromCharCode(65 + Number(i.correta)) + ') ' + esc((i.alternativas || [])[i.correta] || '') : (i.gabarito ? 'Certo' : 'Errado');
-        return '<div class="rv-res"><b>' + (k + 1) + '. ' + esc(i.enunciado) + '</b>' + selo +
+        return '<div class="rv-res"><b>Questão ' + (k + 1) + '</b>' + enunciadoHtml(itens, k) + selo +
           '<small style="display:block; margin-top:4px; color:' + (i.resposta === null ? 'var(--muted)' : (i.certa ? 'var(--good)' : 'var(--crit)')) + '">' +
           (i.resposta === null ? 'Sem resposta' : (i.certa ? 'Acertou' : 'Errou')) + ' · Gabarito: ' + gab + '</small>' +
           (i.comentario ? '<small style="display:block; margin-top:4px">' + esc(i.comentario) + '</small>' : '') + fonteDaQuestao(i, true) +
@@ -12923,15 +12938,16 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('cadBody').innerHTML = '<p class="muted" style="font-size:.85rem">' + (CAD.erros.length ? 'Nenhuma questão pendente — tudo dominado ✓' : 'Seu caderno começa quando você errar a primeira questão. Errar aqui é bom: é aqui que a banca não te pega depois.') + '</p>';
       return;
     }
-    $('cadBody').innerHTML = lista.map(function(e){
+    var qsCad = lista.map(function(e){ return e.questao || {}; });
+    $('cadBody').innerHTML = lista.map(function(e, k){
       var q = e.questao || {}, resp;
       if(q.tipo === 'me') resp = 'Correta: ' + String.fromCharCode(65 + Number(q.correta)) + ') ' + esc((q.alternativas || [])[q.correta] || '');
       else resp = 'Gabarito: ' + (q.gabarito ? 'Certo' : 'Errado');
-      var tp = (e.topico || 'Assunto') + (Number(e.partes) > 1 ? ' · parte ' + e.parte : '');
+      var tp = (e.topico || 'Assunto') + qualAula(e, true);
       return '<div class="bk-item" style="--kc:' + (e.dominado ? 'var(--good)' : 'var(--crit)') + '" onclick="this.classList.toggle(\'open\')">' +
         '<span class="cad-st' + (e.dominado ? ' ok' : '') + '">' + (e.dominado ? 'dominada ✓' : (e.devido ? 'volta hoje' : 'errada ' + e.vezes_errada + 'x')) + '</span>' +
         '<span class="tp">' + esc(tp) + '</span>' + (e.conferida ? SELO_Q : SEM_SELO_Q) +
-        '<div class="fr">' + esc(q.enunciado) + '</div>' +
+        '<div class="fr">' + (textoBase(q).base ? enunciadoHtml(qsCad, k, 0, 'Mesmo texto de uma questão acima') : esc(q.enunciado)) + '</div>' +
         '<div class="vs"><b>' + resp + '</b><br>' + md(q.comentario || '') + fonteDaQuestao({ fontes: e.fontes }, true) +
         '<br><button class="linkbtn" style="font-size:.72rem; margin-top:6px; color:var(--muted)" onclick="event.stopPropagation(); cadDenunciar(\'' + e.id + '\')">Esta questão está errada?</button></div></div>';
     }).join('');
@@ -12995,7 +13011,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return '<button class="ad-aba' + (atual ? ' atual' : '') + (feito ? ' feita' : '') + '" style="--tc:' + corDaDisciplina(s.disciplina) + '"' +
           (atual ? ' aria-current="true"' : ' onclick="estudarTopico(\'' + s.cron_id + '\')"') + '>' +
           '<b>' + (feito ? '✓ ' : '') + 'Aula ' + (k + 1) + '</b><small>' + esc(s.topico) +
-          (Number(s.partes) > 1 ? ' · parte ' + s.parte + '/' + s.partes : '') + diaDaAula(s) + '</small></button>';
+          esc(qualAula(s, true)) + '</small></button>';
       }).join('') + '</div>';
     var at = box.querySelector('.atual');
     if(at && at.scrollIntoView) at.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -13015,13 +13031,25 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       return '<button class="btn ' + (atual ? 'small' : 'ghost small') + '" style="text-align:left" ' +
         'onclick="estudarTopico(\'' + s.cron_id + '\')">' +
         (feito ? '✓ ' : '') + esc(s.topico) +
-        (Number(s.partes) > 1 ? ' <span class="muted">· parte ' + s.parte + '/' + s.partes + '</span>' : '') + diaDaAula(s) +
+        rotuloAula(s) +
         (s.horas ? ' <span class="muted">· ' + fmtHoras(s.horas) + '</span>' : '') + '</button>';
     }).join('');
     lista.insertAdjacentHTML('beforeend',
       '<span class="muted" style="font-size:.75rem; align-self:center">total do dia: ' + fmtHoras(total) + '</span>');
   }
 
+  // A parte da aula no alto da tela Hoje e do Leitor. Volta aqui quando a aula recém-escrita traz o título da parte.
+  function pintarParte(it){
+    $('hdrAssuntoSub').textContent = it.disciplina + qualAula(it) + (it.horas ? ' · ' + fmtHoras(it.horas) : '');
+    $('lParte').textContent = parteDaAula() ? parteDaAula() + ' · ' : '';
+  }
+  function tituloDaParte(c){
+    if(!AULA || !c.subtitulo || !(Number(c.partes) > 1) || Number(c.parte) !== Number(AULA.parte) || AULA.subtitulo === c.subtitulo) return;
+    AULA.subtitulo = c.subtitulo;
+    ((REAL || {}).itens || []).forEach(function(x){ if(x.topico_id === AULA.topico_id && Number(x.parte) === Number(AULA.parte)) x.subtitulo = c.subtitulo; });
+    pintarParte(AULA); rotuloConcluir(AULA); pintarGuia(); desenharAulasDoDia(AULA);
+    if(PLANO_ITENS.length) renderPlanoLista();
+  }
   function aplicarHojeReal(d, it){
     it = it || d.hoje;
     aplicarModoPrimeiro(d);
@@ -13031,12 +13059,11 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       // aula aberta pelo Plano ou pela Biblioteca: o que já foi feito nela também aparece
       (((d.itens || []).filter(function(x){ return x.cron_id === it.cron_id; })[0] || {}).verbos || []).forEach(marcaVerbo);
     }
-    var parteTxt = (Number(it.partes) > 1) ? ' · parte ' + it.parte + ' de ' + it.partes : '';
     AULA = it;
     ASSUNTO = it.topico + (Number(it.partes) > 1 ? ' (parte ' + it.parte + ')' : '') + ' — ' + it.disciplina;
     $('hdrAssunto').textContent = it.topico;
     $('hdrAssunto').classList.toggle('longo', String(it.topico || '').length > 60);
-    $('hdrAssuntoSub').textContent = it.disciplina + parteTxt + (it.horas ? ' · ' + fmtHoras(it.horas) : '');
+    pintarParte(it);
 
     // a faixa veste a cor da disciplina do dia, e a frase muda com a data
     var faixa = document.querySelector('.hn-c');
@@ -13064,11 +13091,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('hnVoltarHoje').style.display = d.hoje && it.cron_id === d.hoje.cron_id ? 'none' : 'block';
     }
     desenharSessoesDia(d, it);
-    $('nextT').textContent = 'Continuar: ' + it.topico + parteTxt;
     $('nextS').textContent = 'teoria no Leitor · depois eu te levo aos outros verbos';
     rotuloConcluir(it);
     $('leitorTitle').textContent = nomeDaAula();
-    $('lParte').textContent = parteDaAula() ? parteDaAula() + ' · ' : '';
     var chatSub = document.querySelector('#chat .c-top small');
     if(chatSub) chatSub.textContent = 'no assunto: ' + it.topico;
     if(!$('btnConcluir')){
@@ -13274,6 +13299,24 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function semNumeroDeTexto(t){
     return typeof t === 'string' ? t.replace(/\b([Tt]exto)\s+\d+\b(?!\s*(?:º|°|ª|\/))/g, '$1') : t;
   }
+  // Interpretação de texto: o mesmo texto serve a várias questões, como na prova. Ele aparece inteiro na primeira; nas
+  // seguintes fica dobrado, a um toque. Igual a textoBase, em api/_semelhanca.js.
+  function textoBase(q){
+    var s = String((q && q.enunciado) || ''), m = s.match(/^Texto:\s*([\s\S]+?)\n\s*\n(?:Item|Quest[ãa]o):\s*([\s\S]+)$/) || s.match(/^Texto:\s*([\s\S]{60,})\n\s*\n([\s\S]+)$/);
+    return m ? { base: m[1].trim(), item: m[2].trim() } : { base: '', item: s };
+  }
+  // número (0, 1…) da primeira questão mostrada antes desta com o mesmo texto; -1 se não há
+  function mesmoTextoDe(lista, i, ini){
+    var b = textoBase(lista[i]).base;
+    if(b) for(var j = ini || 0; j < i; j++) if(textoBase(lista[j]).base === b) return j;
+    return -1;
+  }
+  function enunciadoHtml(lista, i, ini, rotulo){
+    var j = mesmoTextoDe(lista, i, ini), t = textoBase(lista[i]);
+    if(j < 0) return '<p class="q-enun">' + esc(lista[i].enunciado) + '</p>';
+    return '<details class="q-mesmo" onclick="event.stopPropagation()"><summary>' + (rotulo || 'Mesmo texto da questão ' + (j + 1)) + ' · ver o texto</summary><p class="q-enun">' + esc(t.base) + '</p></details>' +
+      '<p class="q-enun">' + esc(t.item) + '</p>';
+  }
   function limparQuestoesTexto(c){
     if(!c) return c;
     (c.questoes || []).forEach(function(q){ q.enunciado = semNumeroDeTexto(q.enunciado); q.comentario = semNumeroDeTexto(q.comentario); });
@@ -13285,6 +13328,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function aplicarConteudoReal(c){
     limparQuestoesTexto(c);
+    tituloDaParte(c);
     var parcial = !!c.parcial;
     if(c.mapa || !parcial) desenharMapa(c.mapa);
     try { desenharInfografico(); } catch(e){}
@@ -13392,7 +13436,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(q < Q_INICIO) continue;
         html += '<div class="rq" id="rq_' + q + '">' +
           '<p class="q-src">Questão ' + (q + 1) + ' · múltipla escolha' + seloDaQuestao(me[q]) + '</p>' +
-          '<p class="q-enun">' + esc(me[q].enunciado) + '</p><div class="q-btns" style="flex-direction:column; gap:8px">';
+          enunciadoHtml(me, q, Q_INICIO) + '<div class="q-btns" style="flex-direction:column; gap:8px">';
         (me[q].alternativas || []).forEach(function(alt, k){
           html += '<button class="btn ghost small" style="text-align:left; justify-content:flex-start" onclick="ansME(' + q + ',' + k + ')">' +
             String.fromCharCode(65 + k) + ') ' + esc(alt) + '</button>';
@@ -13407,7 +13451,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         if(i < Q_INICIO) continue;
         html += '<div class="rq" id="rq_' + i + '">' +
           '<p class="q-src">Questão ' + (i + 1) + ' · certo/errado' + seloDaQuestao(qz[i]) + '</p>' +
-          '<p class="q-enun">' + esc(qz[i].enunciado) + '</p>' +
+          enunciadoHtml(qz, i, Q_INICIO) +
           '<div class="q-btns">' +
             '<button class="btn ghost small" onclick="ansReal(' + i + ',true)">Certo</button>' +
             '<button class="btn ghost small" onclick="ansReal(' + i + ',false)">Errado</button>' +
@@ -13515,7 +13559,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">' +
         (rp.atrasadas > 0 ? (rp.atrasadas === 1 ? 'Uma sessão atrasada voltou' : rp.atrasadas + ' sessões atrasadas voltaram') + ' para o calendário. ' : '') +
         'Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. Por isso <b>faltam ' + fmtHoras(c.horas_fora) + '</b>: ' +
-        c.assuntos_fora + (c.assuntos_fora === 1 ? ' assunto não cabe até a prova e fica' : ' assuntos não cabem até a prova e ficam') + ' sem data. ' + textoCaberia(c, dd) + '</p>' +
+        'até a prova ' + quantoCabe(c) + ' ' + textoCaberia(c, dd) + '</p>' +
         '<p style="font-size:.78rem; margin-top:8px"><button class="lg-alt" style="padding:0" onclick="verOQueFicaDeFora()">Ver o que ficou de fora →</button><br>' +
         '<button class="lg-alt" style="padding:0; margin-top:6px" onclick="irParaRitmo()">Ajustar minhas horas →</button></p>';
     } else if(rp.atrasadas > 0){
@@ -13659,8 +13703,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         var st = x.status === 'concluido' ? 'done' : (x.cron_id === (itemAtivo() || {}).cron_id ? 'now' : 'next');
         html += '<button class="a-row" style="width:100%; background:none; border:none; text-align:left; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
           '<span class="st ' + st + '"></span>' +
-          '<span class="an">' + esc(x.topico) +
-            (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) +
+          '<span class="an">' + esc(x.topico) + rotuloAula(x, true) +
             (x.horas ? ' <span class="muted">· ' + fmtHoras(x.horas) + '</span>' : '') + '</span>' +
           '<span class="ah num">' + (x.data ? fmtData(x.data) : x.fora_da_prova ? 'não cabe até a prova' : '') + '</span></button>';
       });
@@ -13702,7 +13745,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
              (tudoFeito ? 'var(--good)' : (ehHoje ? 'var(--accent)' : (passou ? 'var(--warm)' : 'var(--line)'))) + '"></span>' +
           '<span class="nm">' + dt.getDate() + '/' + (dt.getMonth()+1) + ' <span class="muted" style="font-weight:600">· ' + DIAS[dt.getDay()] + '</span> ' + etiqueta +
             '<span class="assunto">' + lista.map(function(x){
-              var nome = esc(x.topico) + (Number(x.partes) > 1 ? ' (parte ' + x.parte + '/' + x.partes + ')' : '') + diaDaAula(x);
+              var nome = esc(x.topico) + esc(qualAula(x, true));
               var txt = '<i style="color:' + discCor[x.disciplina] + '">' + nome + '</i>';
               return x.status === 'concluido' ? '<s>' + txt + ' ✓</s>' : txt;
             }).join(' <span class="muted">·</span> ') + '</span>' +
@@ -13714,7 +13757,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         var st = x.status === 'concluido' ? 'done' : (x.cron_id === (itemAtivo() || {}).cron_id ? 'now' : 'next');
         html += '<button class="a-row" style="width:100%; background:none; border:none; text-align:left; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
           '<span class="st ' + st + '"></span>' +
-          '<span class="an">' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) +
+          '<span class="an">' + esc(x.topico) + rotuloAula(x) +
             '<small style="display:block; font-size:.72rem; font-weight:700; color:' + discCor[x.disciplina] + '">' +
               esc(x.disciplina) + (x.horas ? ' <span class="muted" style="font-weight:600">· ' + fmtHoras(x.horas) + '</span>' : '') + '</small></span>' +
           '</button>';
@@ -13730,7 +13773,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         '<span class="hrs num">' + semData.length + (semData.length === 1 ? ' sessão' : ' sessões') + '</span></button><div class="assuntos">' +
         semData.map(function(x){
           return '<button class="a-row" style="width:100%; background:none; border:none; text-align:left; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
-            '<span class="st next"></span><span class="an">' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + '/' + x.partes + '</span>' : '') + diaDaAula(x) +
+            '<span class="st next"></span><span class="an">' + esc(x.topico) + rotuloAula(x) +
             '<small style="display:block; font-size:.72rem; font-weight:700; color:' + discCor[x.disciplina] + '">' + esc(x.disciplina) + '</small></span></button>';
         }).join('') + '</div></div>';
     }
@@ -13825,7 +13868,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var feito = x.status === 'concluido';
       return '<div class="block"><span class="hr num">' + (x.horas ? fmtHoras(x.horas) : '—') + '</span>' +
         '<button class="card" style="text-align:left; border:1px solid ' + (feito ? 'var(--line)' : 'var(--accent)') + '; cursor:pointer; font:inherit; color:inherit" onclick="estudarTopico(\'' + x.cron_id + '\')">' +
-          '<b>' + esc(x.topico) + (Number(x.partes) > 1 ? ' <span class="muted">· parte ' + x.parte + ' de ' + x.partes + '</span>' : '') + diaDaAula(x) + '</b><small>' + esc(x.disciplina) + '</small>' +
+          '<b>' + esc(x.topico) + rotuloAula(x) + '</b><small>' + esc(x.disciplina) + '</small>' +
           '<div class="vtags"><span class="vtag' + (feito ? '' : ' w') + '">' + (feito ? 'concluído ✓' : 'abrir a esteira dos 8 verbos') + '</span></div>' +
         '</button></div>';
     }).join('');
@@ -13974,7 +14017,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           // o que foi feito de verdade: aula concluída com 2 verbos mostra 2, e não 8
           var fz = {}; (ehAtivo ? Object.keys(FEITOS) : (x.verbos || [])).forEach(function(v){ fz[v] = true; });
           var feitosN = ordemV.filter(function(v){ return fz[v]; }).length;
-          th += '<div class="trow"><div class="tn"><b>' + esc(x.topico) + '</b><span class="num">' + feitosN + '/8 · ' + (x.status === 'concluido' ? 'concluído' : (ehAtivo ? 'em estudo' : x.data ? fmtData(x.data) : 'não cabe até a prova')) + '</span></div><div class="vmx">';
+          th += '<div class="trow"><div class="tn"><b>' + esc(x.topico) + rotuloAula(x, true) + '</b><span class="num">' + feitosN + '/8 · ' + (x.status === 'concluido' ? 'concluído' : (ehAtivo ? 'em estudo' : x.data ? fmtData(x.data) : 'não cabe até a prova')) + '</span></div><div class="vmx">';
           for(var vi = 0; vi < 8; vi++){
             var cls = '';
             if(fz[ordemV[vi]]) cls = 'on';
@@ -14003,7 +14046,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
 <script src="/js/programas.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=12" defer></script>
+<script src="/js/cartoes.js?v=13" defer></script>
 <script src="/js/video.js?v=1" defer></script>
 <script src="/js/leitura.js?v=6" defer></script>
 <script src="/rastreio.js?v=1" defer></script>

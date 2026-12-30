@@ -150,6 +150,12 @@ function horasQueCabem(fila, op) {
   return null;
 }
 
+// Quantos dias por semana, com as mesmas horas, fariam caber tudo (null: nem os sete).
+function diasQueCabem(fila, op) {
+  for (let d = op.diasSemana + 1; d <= 7; d++) if (!foraDaProva(distribuirMelhor(fila, Object.assign({}, op, { diasSemana: d })), op)) return d;
+  return null;
+}
+
 /** O que cabe até a véspera e o que ficou de fora, do que mais cai para o que menos cai. */
 function cobertura(itens, { dataProva, hoje, horasDia, diasSemana }) {
   const total = itens.length;
@@ -157,27 +163,29 @@ function cobertura(itens, { dataProva, hoje, horasDia, diasSemana }) {
   if (!dataProva) return { tem_prova: false, sessoes: total, horas: horasTotais, fora: 0 };
   if (dataProva < hoje) return { tem_prova: true, prova_passou: true, sessoes: total, horas: horasTotais, fora: 0 };
   let dentro = 0, horasDentro = 0;
-  const fora = [], vistos = new Set(), pend = [], ocupado = {};
+  const fora = [], vistos = new Map(), assuntos = new Map(), pend = [], ocupado = {};
   for (const r of itens) {
     const h = Number(r.horas) || 0, feito = r.status === 'concluido';
+    assuntos.set(r.topico_id, (assuntos.get(r.topico_id) || 0) + 1);
     if (feito) {
       if (r.data >= hoje) { const o = ocupado[r.data] = ocupado[r.data] || { horas: 0, topicos: new Set() }; o.horas += h; o.topicos.add(r.topico_id); }
     } else pend.push(r);
     if (feito || r.data < dataProva) { dentro++; horasDentro += h; continue; }
-    if (vistos.has(r.topico_id)) continue;
-    vistos.add(r.topico_id);
-    fora.push({ nome: r.topico || r.nome, disciplina: r.disciplina, incidencia: r.incidencia == null ? null : Number(r.incidencia) });
+    if (vistos.has(r.topico_id)) { vistos.get(r.topico_id).sessoes_fora++; continue; }
+    fora.push({ sessoes_fora: 1, topico_id: r.topico_id, nome: r.topico || r.nome, disciplina: r.disciplina, incidencia: r.incidencia == null ? null : Number(r.incidencia) });
+    vistos.set(r.topico_id, fora[fora.length - 1]);
   }
+  for (const x of fora) { x.sessoes = assuntos.get(x.topico_id); delete x.topico_id; }
   const nota = x => x.incidencia == null ? 5 : x.incidencia;
   fora.sort((a, b) => nota(b) - nota(a));
-  const nFora = total - dentro;
+  const nFora = total - dentro, conta = { hoje, dataProva, diasSemana, horasDia, ocupado };
   return {
-    tem_prova: true, sessoes: total, dentro, fora: nFora, assuntos_fora: fora.length,
+    tem_prova: true, sessoes: total, dentro, fora: nFora, assuntos: assuntos.size, assuntos_dentro: assuntos.size - fora.length, assuntos_fora: fora.length,   // dentro: cabe inteiro
     // em horas, como a frase da tela; arredonda para baixo: "100%" só quando tudo cabe
     percentual: !nFora ? (total ? 100 : 0) : Math.min(99, Math.floor((horasDentro / (horasTotais || 1)) * 100)),
     horas_dentro: h1(horasDentro), horas_totais: horasTotais, horas_fora: h1(Math.max(0, horasTotais - horasDentro)),
     horas_dia: horasDia,
-    horas_dia_que_cabe: nFora ? horasQueCabem(pend, { hoje, dataProva, diasSemana, horasDia, ocupado }) : null,
+    horas_dia_que_cabe: nFora ? horasQueCabem(pend, conta) : null, dias_semana_que_cabe: nFora ? diasQueCabem(pend, conta) : null,
     exemplos_fora: fora.slice(0, 40)
   };
 }

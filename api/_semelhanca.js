@@ -107,16 +107,39 @@ const mesmoCartao = (a, b) => {
 };
 // "Questão 3:", "(FGV - 2023)" e "a)" não fazem outra questão
 const semRotulo = s => String(s || '').replace(/^\s*(?:(?:quest[ãa]o|item)\s*(?:n[º°.]*\s*)?\d+\s*[.:)–—-]+\s*|\d{1,3}\s*[.)]\s+(?=\S)|\((?![^()]*\b(?:lei|lc|cf|cp|cpc|cpp|art|decreto|constitui|s[úu]mula|resolu|portaria|emenda))[^()]{2,60}\b(?:19|20)\d\d[^()]{0,30}\)\s*[-–—:]?\s*)+/i, '');
+// Interpretação de texto: "Texto: …" + linha em branco + a pergunta. O mesmo texto serve a várias questões, como na prova:
+// a comparação olha a pergunta, e o texto à parte (juntos, duas perguntas sobre um texto longo pareciam a mesma).
+function textoBase(enunciado) {
+  const s = String(enunciado || ''), m = s.match(/^Texto:\s*([\s\S]+?)\n\s*\n(?:Item|Quest[ãa]o):\s*([\s\S]+)$/) || s.match(/^Texto:\s*([\s\S]{60,})\n\s*\n([\s\S]+)$/);
+  return m ? { base: m[1].trim(), item: m[2].trim() } : { base: '', item: s };
+}
+/** Para mostrar em lista: o texto-base inteiro só na primeira questão que o usa. */
+const umTextoPorVez = qs => qs.map((q, i) => {
+  const { base, item } = textoBase(q.enunciado), j = base ? qs.findIndex(x => textoBase(x.enunciado).base === base) : i;
+  return j < i ? Object.assign({}, q, { enunciado: `(Mesmo texto da questão ${j + 1}.) ${item}` }) : q;
+});
+const palavrasDoTexto = t => new Set(norma(t).split(' ').filter(p => p.length > 3));
+/** O mesmo texto-base, ainda que com uma palavra ou outra trocada. */
+function mesmoTexto(a, b) {
+  if (norma(a) === norma(b)) return true;
+  const x = palavrasDoTexto(a), y = palavrasDoTexto(b), n = Math.min(x.size, y.size);
+  return n >= 12 && comuns(x, y) / Math.max(x.size, y.size) >= 0.8;
+}
+/** Os textos-base das questões, um de cada. */
+function textosUsados(qs) {
+  return qs.map(q => textoBase(q && q.enunciado).base).filter(Boolean).reduce((l, t) => l.some(x => mesmoTexto(x, t)) ? l : l.concat(t), []);
+}
 const semLetra = s => String(s || '').replace(/^\s*\(?[a-eA-E]\s*[).:]\s+/, '');
 // as mesmas alternativas, em qualquer ordem e com qualquer letra. Acento fica: "à" e "a" são alternativas diferentes
 const opcoes = l => [...new Set(l.map(a => igualar(semLetra(a))))].sort().join('|');
 function questao(q, assunto) {
   const me = Array.isArray(q.alternativas), certa = me ? semLetra(q.alternativas[Number(q.correta)] || '') : String(!!q.gabarito);
-  const e = igualar(semRotulo(q.enunciado));
+  const e = igualar(semRotulo(q.enunciado)), { base, item } = textoBase(q.enunciado);
   // "Assinale a alternativa correta" abre questões diferentes: a certa entra na chave
-  return { exatas: me ? [e + '|' + igualar(certa), e + '|o|' + opcoes(q.alternativas)] : [e], frente: null, opcoes: me && q.alternativas.length > 2 ? opcoes(q.alternativas) : null, assunto: (assunto || '') + (me ? '|me' : '|ce'), p: ler(semRotulo(q.enunciado)), r: ler(certa), certa: igualar(certa), me };
+  return { exatas: me ? [e + '|' + igualar(certa), e + '|o|' + opcoes(q.alternativas)] : [e], frente: null, opcoes: me && q.alternativas.length > 2 ? opcoes(q.alternativas) : null, assunto: (assunto || '') + (me ? '|me' : '|ce'), p: ler(semRotulo(item)), r: ler(certa), certa: igualar(certa), me, base };
 }
 const mesmaQuestao = (a, b) => {
+  if ((a.base || b.base) && !mesmoTexto(a.base, b.base)) return false;                                 // a mesma pergunta sobre outro texto é outra questão
   const s = perguntaParecida(a.p, b.p);
   if (a.me && a.opcoes && a.opcoes === b.opcoes && a.certa === b.certa && s >= 0.5) return true; // só o enunciado foi reescrito
   if (a.me) return s >= (Math.min(a.r.termos.size, b.r.termos.size) >= 3 ? 0.7 : 0.85) && a.p.termos.size > 3 && mesmaResposta(a.r, b.r, 0.7);
@@ -175,10 +198,10 @@ function semAsDeOutraParte(p, outras) {
 function marcarParecidas(qs) {
   const l = qs.map(q => questao(q)), parte = (a, b) => comuns(a, b) / (Math.min(a.size, b.size) || 1);
   return qs.map((q, i) => {
-    const y = l[i], j = l.findIndex((x, k) => k < i && x.me === y.me && Math.min(x.p.termos.size, y.p.termos.size) >= 3 &&
+    const y = l[i], j = l.findIndex((x, k) => k < i && x.me === y.me && (x.base === y.base || mesmoTexto(x.base, y.base)) && Math.min(x.p.termos.size, y.p.termos.size) >= 3 &&
       parte(x.p.termos, y.p.termos) >= 0.75 && (!x.me || parte(x.r.termos, y.r.termos) >= 0.5));   // "Assinale a correta": decide a resposta
     return j < 0 ? q : Object.assign({}, q, { parecida: j + 1 });
   });
 }
 
-module.exports = { cortar, tituloDoEdital, semAsDeOutraParte, semNumero, marcarParecidas, norma, igualar, chaveDoAssunto, gruposDeCartoes, gruposDeQuestoes, primeiros, semRepetidosNaAula, soIneditos };
+module.exports = { textoBase, umTextoPorVez, mesmoTexto, textosUsados, cortar, tituloDoEdital, semAsDeOutraParte, semNumero, marcarParecidas, norma, igualar, chaveDoAssunto, gruposDeCartoes, gruposDeQuestoes, primeiros, semRepetidosNaAula, soIneditos };

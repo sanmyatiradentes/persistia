@@ -3,7 +3,8 @@
 // recebe menos teoria e menos questões que um de 2 h, e um tópico grande é
 // dividido em partes (parte 2 de 3), cada uma com seu próprio pacote.
 // GET ?topico_id=...&parte=2  → {subtitulo, resumo, acronimo, trecho_chave, questoes, ...}
-const { semRepetidosNaAula: semRepetidos, semAsDeOutraParte, chaveDoAssunto } = require('./_semelhanca');
+const { semRepetidosNaAula: semRepetidos, semAsDeOutraParte, chaveDoAssunto, mesmoTexto } = require('./_semelhanca');
+const { titulosDasPartes, aulasLeves, partesDe } = require('./_partes');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA, MODELO_LEVE } = require('./_lib');
 const { consertarAcentos } = require('./_fala');
 const { problemaDoMacete, refazerMacete } = require('./_macete');
@@ -11,7 +12,7 @@ const { revisarGrafia, trocarGrafia } = require('./_grafia');
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
-const { conferirPacote, corrigirAula, denunciadas, semDenunciadas, faltaConferir, comoMostrar, reconferirGabaritos, reconferirFila } = require('./_questoes');
+const { conferirPacote, corrigirAula, denunciadas, semDenunciadas, faltaConferir, comoMostrar: paraATela, reconferirGabaritos, reconferirFila } = require('./_questoes');
 const { anexoDasLeis } = require('./_artigos');
 const { normalizarFormato, instrucaoDoFormato } = require('./_formato');
 
@@ -39,7 +40,9 @@ function tamanhos(h) {
 
 // Interpretação e compreensão de textos: a prova sempre traz um texto. Sem texto, o
 // aluno decora definições e não treina o que a banca cobra (achado do teste de 08/12/2026).
-const REGRA_LEITURA = `ESTE ASSUNTO É LEITURA DE TEXTOS. Nas "questoes" e "questoes_me", TODA questão traz um texto-base ORIGINAL (escrito por você, nunca copiado de autor real) de 60 a 140 palavras (NO MÍNIMO 4 frases; texto de uma ou duas frases é proibido — a prova traz parágrafos, e é no parágrafo que se treina achar a ideia central e separar inferência de extrapolação) — trecho de notícia, artigo de opinião, crônica, propaganda, ofício, tira descrita em palavras ou poema curto —, e o item é julgado por ele. Escreva PRIMEIRO os textos no campo "textos_base" (de 2 a 4 textos, cada um um parágrafo inteiro de 60 a 140 palavras) e, em cada questão, ponha em "texto" o número (0, 1, 2…) do texto a que ela se refere; o "enunciado" traz só a afirmação ou a pergunta, sem repetir o texto. Os itens pedem o que a banca pede: ideia central, informação explícita, inferência válida, extrapolação, intenção do autor, sentido de palavra ou expressão no contexto, relação entre partes. No "resumo", inclua pelo menos um texto curto de exemplo analisado passo a passo.`;
+// Até 29/12/2026 eram de 2 a 4 textos para mais de 20 questões: o mesmo texto aparecia inteiro em cinco ou seis seguidas.
+const textosPedidos = t => Math.min(7, Math.max(3, Math.ceil((t.questoes + t.me) / 3)));
+const regraLeitura = t => `ESTE ASSUNTO É LEITURA DE TEXTOS. Nas "questoes" e "questoes_me", TODA questão traz um texto-base ORIGINAL (escrito por você, nunca copiado de autor real) de 60 a 140 palavras (NO MÍNIMO 4 frases; texto de uma ou duas frases é proibido — a prova traz parágrafos, e é no parágrafo que se treina achar a ideia central e separar inferência de extrapolação) — trecho de notícia, artigo de opinião, crônica, propaganda, ofício, tira descrita em palavras ou poema curto —, e o item é julgado por ele. Escreva PRIMEIRO os textos no campo "textos_base" (${textosPedidos(t)} textos, cada um um parágrafo inteiro de 60 a 140 palavras, todos diferentes entre si no tema e no gênero: nunca repita nem reescreva um texto) e, em cada questão, ponha em "texto" o número (0, 1, 2…) do texto a que ela se refere (cada texto serve a 2 ou 3 questões, no máximo 4, uma depois da outra); o "enunciado" traz só a afirmação ou a pergunta, sem repetir o texto. Os itens pedem o que a banca pede: ideia central, informação explícita, inferência válida, extrapolação, intenção do autor, sentido de palavra ou expressão no contexto, relação entre partes. No "resumo", inclua pelo menos um texto curto de exemplo analisado passo a passo.`;
 function ehLeitura(disciplina, topico) {
   return /portugu|l[íi]ngua|reda[çc]/i.test(String(disciplina || '')) &&
     /interpreta|compreens|leitura|g[êe]neros?\s+textua|tipologia|tipos?\s+(de\s+)?texto/i.test(String(topico || ''));
@@ -89,7 +92,7 @@ Regras:
   Cenas diferentes tratam de ideias diferentes, nunca a mesma com outro desenho. Nunca prometa aprovação, nunca cite banca, órgão, preço ou período de teste nas cenas.
 - "numeros": até 4 dados que a prova cobra de cor — prazo, quórum, percentual, idade, valor — cada um com "valor" curto (ex.: "5 anos", "2/3", "48 h") e "rotulo" de até 6 palavras. Se o assunto não tiver números decorativos, devolva lista vazia; não invente.
 - "pegadinhas": 3 erros que as bancas mais exploram neste assunto, cada um em até 18 palavras, escrito como alerta ("Confundir X com Y: ...").
-${leitura ? '\n' + REGRA_LEITURA : ''}
+${leitura ? '\n' + regraLeitura(t) : ''}
 ${estilo}`;
 }
 
@@ -198,7 +201,8 @@ S_PRATICA_LEITURA.required = ['textos_base'].concat(S_PRATICA.required);
 const palavras = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 // junta texto e item no enunciado (é o que todas as telas e a conferência já leem)
 function montarLeitura(d) {
-  const textos = (Array.isArray(d && d.textos_base) ? d.textos_base : []).map(t => String(t || '').trim());
+  // texto repetido na lista vira um só: a questão aponta para o primeiro
+  const textos = (Array.isArray(d && d.textos_base) ? d.textos_base : []).map(t => String(t || '').trim()).map((t, _, l) => l.find(x => mesmoTexto(x, t)));
   const junta = q => {
     if (!q || !q.enunciado) return q;
     const i = Number(q.texto);
@@ -395,6 +399,10 @@ module.exports = async (req, res) => {
       const r = await db.execute({ sql: `SELECT json FROM conteudos WHERE topico_id IN (${ks.map(() => '?').join(',')})`, args: ks });
       for (const x of r.rows) { try { anteriores.push(JSON.parse(x.json)); } catch (_) { /* pacote estragado */ } }
     }
+    // título próprio desta parte: a IA às vezes dá às duas o mesmo subtítulo, ou o nome do assunto (ver _partes.js; o gravado não muda)
+    const chavesPartes = partes > 1 ? partesDe(topicoId, partes) : [], leves = partes > 1 ? await aulasLeves(db, chavesPartes).catch(() => ({})) : {};
+    const titulos = p => titulosDasPartes(t.rows[0].topico, chavesPartes.map((k, i) => i === parte - 1 ? p : leves[k]));
+    const comoMostrar = (p, c) => paraATela(partes > 1 && p && p.resumo ? Object.assign({}, p, { subtitulo: titulos(p)[parte - 1] }) : p, c);
     const semRepetidosNaAula = p => semAsDeOutraParte(semRepetidos(p), anteriores);
     const contextoAula = `Disciplina: ${t.rows[0].disciplina}\nTópico: ${t.rows[0].topico}\n`;
     // Questão ainda sem conferência não sai do servidor: a tela recebe a aula e pede ?conferir=1.
@@ -488,7 +496,9 @@ module.exports = async (req, res) => {
     }
 
     const recorte = partes > 1
-      ? `Este tópico é amplo e foi dividido em ${partes} sessões de estudo. Divida o assunto em ${partes} blocos, na ordem didática natural (do fundamento ao detalhe), e desenvolva SOMENTE o bloco ${parte}. Não repita o que pertence aos outros blocos; escreva como quem continua uma aula.`
+      ? `Este tópico é amplo e foi dividido em ${partes} sessões de estudo. Divida o assunto em ${partes} blocos, na ordem didática natural (do fundamento ao detalhe), e desenvolva SOMENTE o bloco ${parte}. Não repita o que pertence aos outros blocos; escreva como quem continua uma aula.` +
+        ' O "subtitulo" diz só o que ESTE bloco cobre: nunca o nome do tópico nem o título de outro bloco.' +
+        titulos(null).map((x, i) => x ? ` O bloco ${i + 1} já foi escrito e trata de "${x}".` : '').join('')
       : 'Este tópico cabe em uma única sessão de estudo. Cubra-o por inteiro, sem inflar: se o assunto é curto, o pacote é curto e completo.';
 
     const alvo = tamanhos(horas);
@@ -576,11 +586,14 @@ module.exports = async (req, res) => {
       let dados = await gerar(sis, pedido, leitura ? S_PRATICA_LEITURA : SCHEMAS[b]);
       if (leitura) {
         // textos curtos demais: pede de novo uma vez, deixando claro o motivo
-        const curtos = d => !(d && Array.isArray(d.textos_base) && d.textos_base.length) || d.textos_base.some(x => palavras(x) < 50);
-        if (curtos(dados)) {
+        // ou repetidos, ou bem menos do que o pedido: idem
+        const lista = d => (d && Array.isArray(d.textos_base) ? d.textos_base : []), distintos = d => lista(d).filter((x, i, l) => l.findIndex(y => mesmoTexto(x, y)) === i);
+        const pedidos = textosPedidos(alvo), soma = d => distintos(d).reduce((n, x) => n + palavras(x), 0);
+        const ruins = d => !lista(d).length || lista(d).some(x => palavras(x) < 50) || distintos(d).length < Math.max(lista(d).length, Math.ceil(pedidos / 2));
+        if (ruins(dados)) {
           try {
-            const outra = await gerar(sis, pedido + '\n\nATENÇÃO: na tentativa anterior os textos-base vieram curtos. Cada item de "textos_base" precisa ter de 60 a 140 palavras (um parágrafo de 4 a 7 frases).', S_PRATICA_LEITURA);
-            if (!curtos(outra) || (outra.textos_base || []).reduce((n, x) => n + palavras(x), 0) > (dados.textos_base || []).reduce((n, x) => n + palavras(x), 0)) dados = outra;
+            const outra = await gerar(sis, pedido + '\n\nATENÇÃO: na tentativa anterior os textos-base vieram curtos, repetidos ou poucos. "textos_base" precisa ter ' + pedidos + ' textos diferentes entre si, cada um de 60 a 140 palavras (um parágrafo de 4 a 7 frases).', S_PRATICA_LEITURA);
+            if (!ruins(outra) || soma(outra) > soma(dados)) dados = outra;
           } catch (_) {}
         }
         dados = montarLeitura(dados);

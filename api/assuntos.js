@@ -16,7 +16,7 @@
 // do assunto, que é o mesmo para qualquer pessoa que o estude.
 const { getDb, ensureSchema, agora, alunoDoToken, cors, ehAdmin } = require('./_lib');
 const { soConferidas } = require('./_questoes');
-const { semRepetidosNaAula } = require('./_semelhanca');
+const { semRepetidosNaAula, umTextoPorVez } = require('./_semelhanca');
 const { revisarAula } = require('./_escrita');
 const { normaLocal } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
@@ -300,7 +300,7 @@ ${leis.map(d => {
     sec.push(`<section class="card"><span class="rotulo">Treine</span>
 <h2>Questões de Certo ou Errado${banca ? ' no estilo ' + esc(banca) : ''}</h2>
 <p class="nota">Julgue o item antes de abrir o gabarito.</p>
-${qs.map((q, i) => `<details class="q"><summary><b>${i + 1}.</b> ${esc(q.enunciado)}<span class="ver">Ver gabarito</span></summary>
+${umTextoPorVez(qs).map((q, i) => `<details class="q"><summary><b>${i + 1}.</b> ${esc(q.enunciado)}<span class="ver">Ver gabarito</span></summary>
 <div class="gab">${q.gabarito ? '<span class="c">CERTO.</span>' : '<span class="e">ERRADO.</span>'} ${esc(q.comentario || '')}</div></details>`).join('\n')}
 </section>`);
   }

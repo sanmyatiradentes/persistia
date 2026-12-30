@@ -9,7 +9,8 @@
 // POST {acao:'avisar', assunto, mensagem, para} → aviso por e-mail (todos ou um grupo)
 // POST {acao:'testar_email', para?}             → confere se o Resend está ligado
 const { getDb, ensureSchema, agora, emDias, alunoDoToken, cors, ehAdmin, hashSenha, PRECO, TRIAL_DIAS, fimTesteLimite, confirmarPendentes, editalAtivo } = require('./_lib');
-const { semRepetidas, totaisDosAlunos } = require('./_plano');
+const { semRepetidas, marcarPedacos, totaisDosAlunos } = require('./_plano');
+const { distinguir } = require('./_partes');
 const { assuntosRepetidos } = require('./_repetidos');
 const { semRepetidosNaAula, tituloDoEdital } = require('./_semelhanca');
 const { funil, umaPorAssunto, umaPorQuestao } = require('./_painel');
@@ -394,9 +395,9 @@ module.exports = async (req, res) => {
       return res.status(200).json({
         aluno: dono.rows[0],
         edital: { id: ed.id, titulo: ed.titulo, banca: ed.banca, data_prova: ed.data_prova },
-        itens: semRepetidas(itens.rows, await assuntosRepetidos(db, alunoId)).map(r => ({
+        itens: (await distinguir(db, marcarPedacos(semRepetidas(itens.rows, await assuntosRepetidos(db, alunoId))))).map(r => ({
           cron_id: r.cron_id, data: r.data, status: r.status,
-          parte: Number(r.parte) || 1, partes: Number(r.partes) || 1, horas: r.horas,
+          parte: Number(r.parte) || 1, partes: Number(r.partes) || 1, subtitulo: r.subtitulo, pedaco: r.pedaco, pedacos: r.pedacos, horas: r.horas,
           topico_id: r.topico_id, topico: r.topico, disciplina: r.disciplina,
           gerado: Number(r.pacotes) > 0
         }))

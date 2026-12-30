@@ -2,7 +2,7 @@
 // o candidato quer aprofundar. O lote entra no pacote já guardado, então serve
 // todos os alunos daquele assunto — e o aluno decide quando gastar.
 // POST {topico_id, parte, partes, tipo:'questoes'|'questoes_me'|'flashcards'}
-const { soIneditos } = require('./_semelhanca');
+const { soIneditos, textosUsados, mesmoTexto } = require('./_semelhanca');
 const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGemini, falhaIA } = require('./_lib');
 const { normaLocal, registroDaNorma, regrasDaNorma } = require('./_normas');
 const { conferirLote, conferirPacote, loteParaMostrar } = require('./_questoes');
@@ -148,28 +148,33 @@ Cobre pontos DIFERENTES dos que já foram usados. Quando afirmar regra jurídica
       schema.properties.itens.items.properties.texto_base = { type: 'string' };
       schema.properties.itens.items.required = ['texto_base'].concat(schema.properties.itens.items.required);
       sisFinal = sis + `
-Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" um texto curto e original, de 80 a 120 palavras (notícia, artigo de opinião, crônica ou trecho técnico), e o "enunciado" julga SOMENTE esse texto. Não numere os textos nem escreva "texto 1", "texto 2": diga apenas "o texto". Varie os gêneros e os temas entre os itens.`;
+Este é um assunto de INTERPRETAÇÃO DE TEXTO. Cada item traz em "texto_base" um texto curto e original, de 80 a 120 palavras (notícia, artigo de opinião, crônica ou trecho técnico), e o "enunciado" julga SOMENTE esse texto. Não numere os textos nem escreva "texto 1", "texto 2": diga apenas "o texto". Cada item tem um texto só dele: nunca use o mesmo texto em dois itens, nem os que já foram usados. Varie os gêneros e os temas.`;
     }
     // A conferência às cegas descarta as duvidosas (às vezes metade). Repete até juntar 10,
     // pedindo um pouco a mais a cada volta, sem passar de 3 voltas (13/12/2026).
     const META = (tipo === 'flashcards') ? cfg.n : 10;
     // o que as outras partes do assunto já trazem também não é novidade
-    const irmas = [];
+    const irmas = [], textosIrmas = [];
     if (Number(partes) > 1) for (const x of (await db.execute({ sql: 'SELECT json FROM conteudos WHERE topico_id LIKE ? AND topico_id NOT LIKE ?', args: [String(topico_id) + ':%/' + Number(partes) + '%', chave + '%'] })).rows) {
-      try { irmas.push(...(JSON.parse(x.json)[tipo] || [])); } catch (_) { /* pacote estragado */ }
+      try { const j = JSON.parse(x.json); irmas.push(...(j[tipo] || [])); if (leitura) textosIrmas.push(...textosUsados((j.questoes || []).concat(j.questoes_me || []))); } catch (_) { /* pacote estragado */ }
     }
     let novos = [];
+    const textosDaAula = leitura ? textosUsados((pacote.questoes || []).concat(pacote.questoes_me || [])).concat(textosIrmas) : [];
     const inicio = Date.now();
     for (let volta = 0; volta < 3 && novos.length < META && Date.now() - inicio < 110000; volta++) {
       const falta = META - novos.length;
       const pedir = tipo === 'flashcards' ? falta : Math.min(16, Math.ceil(falta * 1.5) + 1);
       const evitar = novos.length ? '\n\nTambém já foram geradas agora (não repita):\n- ' +
         novos.map(x => String(x.enunciado || x.frente || '').replace(/^Texto:[\s\S]*?\n\nItem:\s*/, '').slice(0, 160)).join('\n- ') : '';
-      const bruto = await chamarGemini(sisFinal.replace('Gere ' + cfg.n + ' ', 'Gere ' + pedir + ' '), pedido + evitar, schema);
+      const jaLidos = leitura ? textosDaAula.concat(textosUsados(novos)) : [];
+      const evitarTextos = jaLidos.length ? '\n\nTextos-base já usados (escreva outros, sobre outros temas):\n- ' + jaLidos.slice(-20).map(t => t.replace(/\s+/g, ' ').slice(0, 140)).join('\n- ') : '';
+      const bruto = await chamarGemini(sisFinal.replace('Gere ' + cfg.n + ' ', 'Gere ' + pedir + ' '), pedido + evitar + evitarTextos, schema);
       let lote = (JSON.parse(bruto).itens || []).filter(Boolean);
       if (leitura) {
         const semNum = x => typeof x === 'string' ? x.replace(/\b([Tt]exto)\s+\d+\b(?!\s*(?:º|°|ª|\/))/g, '$1') : x;
-        lote = lote.filter(x => String(x.texto_base || '').split(/\s+/).length >= 40).map(x => {
+        lote = lote.filter(x => String(x.texto_base || '').split(/\s+/).length >= 40)
+          // texto repetido sai antes da conferência: fica só o primeiro item de cada um
+          .filter(x => !jaLidos.some(t => mesmoTexto(t, x.texto_base)) && jaLidos.push(x.texto_base)).map(x => {
           const tb = String(x.texto_base).trim();
           delete x.texto_base;
           x.enunciado = 'Texto: ' + tb + '\n\nItem: ' + semNum(x.enunciado);
