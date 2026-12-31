@@ -343,7 +343,7 @@
     width:46px; height:46px; border-radius:50%; background:var(--accent); color:var(--on-accent);
     border:none; display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none;
   }
-  .wave{display:flex; align-items:center; gap:2px; height:34px; flex:1}
+  .wave{display:flex; align-items:center; gap:2px; height:34px; flex:1; min-width:0; overflow:hidden}
   .wave i{width:3px; border-radius:2px; background:var(--accent); opacity:.35}
   .wave i.past{opacity:1}
   .ptime{font-size:.75rem; color:var(--muted)}
@@ -815,7 +815,7 @@
                 font:700 .66rem/1.2 "Albert Sans",sans-serif; padding:6px 0 7px; border-radius:12px; cursor:pointer; text-align:center; white-space:nowrap}
   .l-ind button span{display:block; font-size:1.12rem; line-height:1.25}
   .l-ind button.sel{background:var(--vc); color:#fff}
-  .l-rola .fora, #leitor.fora-texto .l-bar, #leitor.fora-texto .l-top .iconbtn:not(:first-child){display:none !important}
+  .l-rola .fora, .vjan-body .fora, #leitor.fora-texto .l-bar, #leitor.fora-texto .l-top .iconbtn:not(:first-child){display:none !important}
   .l-segue{padding:0 14px 26px}
   .l-segue .card{margin:14px 0 0 !important}
   .l-segue button[onclick^="expandirBloco"], .l-segue button[onclick^="expandirBloco"] + .muted{display:none}
@@ -1884,6 +1884,8 @@
   .vjan-tt small{color:var(--muted); font-size:.74rem; line-height:1.35}
   .vjan-body{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:14px 14px 20px}
   .vjan-body > .card{margin-bottom:14px}
+  /* o que já está nos botões do topo ou no rodapé da janela não se repete dentro do cartão */
+  .vjan-body .btn-feito, .vjan-body #qFmt, .vjan-body #fcModos{display:none !important}
   #quizBox .rq{margin-top:18px; padding-top:14px; border-top:1px solid var(--line)}
   #quizBox .rq:first-of-type{border-top:none; padding-top:0; margin-top:6px}
   .q-placar{position:sticky; top:0; z-index:2; background:var(--card); padding:8px 0; font-size:.82rem; color:var(--muted); border-bottom:1px solid var(--line)}
@@ -3183,7 +3185,7 @@
           <span class="stbadge wait num" id="sbTreinar">a fazer</span>
         </button>
         <div class="task-b"><div class="inner" id="fcWrap">
-          <div class="lmode" style="margin-bottom:12px; width:fit-content">
+          <div class="lmode" id="fcModos" style="margin-bottom:12px; width:fit-content">
             <button id="fcModoHoje" class="sel" onclick="fcModo('hoje')">Assunto de hoje</button>
             <button id="fcModoRev" onclick="fcModo('revisao')">Revisões pendentes</button>
           </div>
@@ -3652,6 +3654,7 @@
       <div class="vjan-tt"><b id="vjanTit">—</b><small id="vjanSub"></small></div>
       <button class="pdf-btn" id="vjanPdf" style="display:none" onclick="apostilaPDF()" aria-label="Baixar a apostila em PDF">⬇ Apostila PDF</button>
     </div>
+    <nav class="l-ind" id="vjanIndice" aria-label="Partes deste verbo" style="display:none"></nav>
     <div class="vjan-body" id="vjanBody"></div>
     <div class="vjan-fim v-nav" id="vjanNav"></div>
   </div>
@@ -8689,6 +8692,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     FC_MODO = m;
     $('fcModoHoje').classList.toggle('sel', m === 'hoje');
     $('fcModoRev').classList.toggle('sel', m === 'revisao');
+    if(typeof pintarPartesVerbo === 'function') pintarPartesVerbo();
     if(m === 'hoje'){
       if(FC_HOJE && FC_HOJE.length){
         // tudo avaliado: tocar aqui recomeça o treino; no meio dele, segue de onde estava
@@ -11445,6 +11449,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(ler){ carregarIlustracao(); pintarBotaoConcluir(); openLeitor(); return; }
     $('vjan').classList.add('open');
     if($('vjanPdf')) $('vjanPdf').style.display = v === 'ler' ? '' : 'none';
+    PARTE_VERBO = PARTES_VERBO[v] ? PARTES_VERBO[v][0][0] : '';
+    pintarPartesVerbo();
     janelaNoInicio();
     pintarBotaoConcluir();
     empilhar({ tela: 'hoje', verbo: v }, '#hoje');
@@ -11507,6 +11513,34 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     requestAnimationFrame(function(){ c.scrollTop = 0; });
     setTimeout(function(){ c.scrollTop = 0; }, 120);
   }
+  /* ---------- botões no topo, como no Ler: Ouvir e Escrever mostram uma parte por vez (31/12/2026) ---------- */
+  // [cartão, ícone, botão, cor, nome no “Próximo: …”]
+  var PARTES_VERBO = {
+    ouvir: [['t-ouvir','🎧','Podcast','#0B8562','podcast'],['t-musica','🎸','Música','#C9581A','música'],['cardMinhaVoz','🎙️','Minha voz','#6D5BF5','minha voz']],
+    escrever: [['t-escrever','✍️','Mapa à mão','#1E78C8','mapa à mão'],['t-visual','🖼️','Resumo visual','#CC3468','resumo visual']]
+  };
+  // escolhas do mesmo cartão: [valor, ícone, botão, cor]
+  var MODOS_VERBO = {
+    raciocinar: { atual: function(){ return Q_FMT; }, ir: function(m){ setFormato(m); }, l: [['ce','✅','Certo/Errado','#0B8562'],['me','🔠','Múltipla escolha','#6D5BF5']] },
+    treinar: { atual: function(){ return FC_MODO; }, ir: function(m){ fcModo(m); }, l: [['hoje','🃏','Assunto de hoje','#C9581A'],['revisao','🔁','Revisões','#1E78C8']] }
+  };
+  function irModoVerbo(m){
+    var x = MODOS_VERBO[VJAN && VJAN.v]; if(!x || x.atual() === m) return;
+    x.ir(m); $('vjanBody').scrollTop = 0;
+  }
+  var PARTE_VERBO = '';
+  function pintarPartesVerbo(){
+    var n = $('vjanIndice'); if(!n || !VJAN || VJAN.v === 'ler') return;
+    var l = PARTES_VERBO[VJAN.v], modos = MODOS_VERBO[VJAN.v], sel = l ? PARTE_VERBO : modos ? modos.atual() : '';
+    n.style.display = l || modos ? '' : 'none';
+    n.innerHTML = (l || (modos && modos.l) || []).map(function(p){
+      return '<button type="button" class="' + (p[0] === sel ? 'sel' : '') + '" style="--vc:' + p[3] + '" onclick="' + (l ? 'irParteVerbo' : 'irModoVerbo') + '(\'' + p[0] + '\')"><span aria-hidden="true">' + p[1] + '</span>' + p[2] + '</button>'; }).join('');
+    if(l) l.forEach(function(p){ $(p[0]).classList.toggle('fora', p[0] !== PARTE_VERBO); });
+  }
+  function irParteVerbo(id){
+    if(id === PARTE_VERBO) return;
+    PARTE_VERBO = id; pintarPartesVerbo(); pintarNav(); $('vjanBody').scrollTop = 0;
+  }
   /* ---------- fim de cada verbo: voltar, concluir e já seguir para o próximo, sem passar pela tela Hoje (31/12/2026) ---------- */
   function verboVizinho(d){ var l = VERBOS_ANEL.map(function(x){ return x[0]; }); return VJAN ? VERBOS_ANEL[l.indexOf(VJAN.v) + d] || null : null; }
   function pintarNav(){
@@ -11520,6 +11554,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var a = vizinhaLer(-1), p = vizinhaLer(1);
       volta = a ? [NOME_PARTE[a] || 'texto', "irParteLer('" + a + "')"] : null;
       if(p && NOME_PARTE[p]){ extra = feito ? extra : vai; vai = ['Próximo: ' + NOME_PARTE[p] + ' →', "irParteLer('" + p + "')"]; }
+    }
+    var pv = PARTES_VERBO[v];
+    if(pv){
+      var i = pv.map(function(x){ return x[0]; }).indexOf(PARTE_VERBO), pa = pv[i - 1], pp = pv[i + 1];
+      if(pa) volta = [pa[4], "irParteVerbo('" + pa[0] + "')"];
+      if(pp){ extra = feito ? extra : vai; vai = ['Próximo: ' + pp[4] + ' →', "irParteVerbo('" + pp[0] + "')"]; }
     }
     box.innerHTML = '<div class="v-nl">' + (volta ? '<button class="btn ghost v-volta" onclick="' + volta[1] + '">← ' + volta[0] + '</button>' : '') +
       '<button class="btn v-vai" onclick="' + vai[1] + '">' + vai[0] + '</button></div>' + (extra ? '<button class="lg-alt" onclick="' + extra[1] + '">' + extra[0] + '</button>' : '');
@@ -11582,7 +11622,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function devolverVerbo(){
     if(!VJAN) return;
-    VJAN.itens.forEach(function(it){ if(it.marca.parentNode){ it.marca.parentNode.insertBefore(it.el, it.marca); it.marca.remove(); } });
+    VJAN.itens.forEach(function(it){ it.el.classList.remove('fora'); if(it.marca.parentNode){ it.marca.parentNode.insertBefore(it.el, it.marca); it.marca.remove(); } });
     PARTES_LER.forEach(function(p){ $(p[0]).classList.remove('fora'); }); $('cardRefazer').classList.remove('fora');
     if(VJAN.v === 'ler'){ pararFala(); stopTp(); stopEco(); $('leitor').classList.remove('open'); }
     VJAN = null;
@@ -11945,7 +11985,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '31/12/2026 · seguir de um verbo para o outro sem voltar à tela Hoje, Ler com botões no topo e mapas em cada parágrafo, música em rock';
+  var VERSAO = '31/12/2026 · botões no topo em todo verbo com mais de uma parte; seguir de um verbo para o outro; mapas em cada parágrafo; música em rock';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -13592,6 +13632,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     try { localStorage.setItem('persisteia_formato', f); } catch(e){}
     $('fmtCE').classList.toggle('sel', f === 'ce');
     $('fmtME').classList.toggle('sel', f === 'me');
+    pintarPartesVerbo();
     renderQuestoes();
   }
 
@@ -13624,8 +13665,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }
     $('fmtCE').classList.toggle('sel', Q_FMT === 'ce');
     $('fmtME').classList.toggle('sel', Q_FMT === 'me');
+    pintarPartesVerbo();
     var html = '';
-    var vazio = '<p class="muted" style="font-size:.85rem">Nenhuma questão deste formato passou na conferência. Troque o formato acima ou toque em “Gerar mais 10 questões”.</p>';
+    var vazio = '<p class="muted" style="font-size:.85rem">Nenhuma questão deste formato passou na conferência. Troque o formato no topo ou toque em “Gerar mais 10 questões”.</p>';
     if(Q_FMT === 'me'){
       var me = CONT.questoes_me || [];
       if(!me.length){
