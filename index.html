@@ -808,7 +808,40 @@
   @keyframes faseg{to{transform:rotate(360deg)}}
   .l-prog{height:4px; background:var(--ring-track)}
   .l-prog i{display:block; height:100%; background:var(--accent); transition:width .3s}
-  .l-body{flex:1; overflow-y:auto; padding:24px 22px 40px; font-family:Georgia,"Times New Roman",serif; line-height:1.9; position:relative}
+  /* o Ler é uma página só: os botões do topo trocam a parte à vista: texto com mapas, explicação, desenho, vídeo, macete, quiz e material (31/12/2026) */
+  .l-rola{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; position:relative; overflow-anchor:none}
+  .l-ind{display:flex; gap:4px; padding:7px 8px; border-bottom:1px solid var(--line); background:var(--card); flex:none}
+  .l-ind button{flex:1 1 0; min-width:0; border:1.5px solid transparent; background:color-mix(in srgb, var(--vc) 12%, var(--card)); color:var(--ink);
+                font:700 .66rem/1.2 "Albert Sans",sans-serif; padding:6px 0 7px; border-radius:12px; cursor:pointer; text-align:center; white-space:nowrap}
+  .l-ind button span{display:block; font-size:1.12rem; line-height:1.25}
+  .l-ind button.sel{background:var(--vc); color:#fff}
+  .l-rola .fora, #leitor.fora-texto .l-bar, #leitor.fora-texto .l-top .iconbtn:not(:first-child){display:none !important}
+  .l-segue{padding:0 14px 26px}
+  .l-segue .card{margin:14px 0 0 !important}
+  .l-segue button[onclick^="expandirBloco"], .l-segue button[onclick^="expandirBloco"] + .muted{display:none}
+  .l-segue .so-fora{display:none !important}
+  .l-segue .task-h{pointer-events:none}   /* já vem aberto: não há o que abrir ou fechar */
+  .l-segue > .btn{width:100%; margin:16px 0 0}
+  #leitor.tpmode .l-segue, #leitor.tpmode .l-ind, #leitor.tpmode .l-leg, #leitor.tpmode .mpl, #leitor.tpmode .mpl-t, #leitor.tpmode .mpl-esp{display:none !important}
+  .folego{display:block; height:.7em}
+  /* mapa mental de cada parágrafo */
+  .mpl-t{font:800 1.08em/1.3 "Bricolage Grotesque",sans-serif; color:var(--ink); margin:6px 0 8px; letter-spacing:-.01em}
+  .mpl-t small{display:block; font:700 .64em "Albert Sans",sans-serif; color:var(--muted); letter-spacing:.02em; margin-bottom:2px}
+  .mpl{font-family:"Albert Sans",sans-serif; line-height:1.35; margin:0 -6px 34px; color:var(--ink); --fio:color-mix(in srgb, var(--accent) 55%, var(--line))}
+  .mpl-c{width:fit-content; max-width:88%; margin:0 auto; background:var(--accent); color:var(--on-accent); border-radius:999px; padding:.5em 1.1em; font-weight:800; font-size:.86em; text-align:center}
+  .mpl-g{display:grid; grid-template-columns:1fr 1fr; gap:10px 26px; padding-top:12px; position:relative}
+  .mpl-g:before{content:""; position:absolute; top:0; left:calc(50% - 1px); width:2px; height:12px; background:var(--fio)}
+  .mpl-r{position:relative; background:color-mix(in srgb, var(--c) 11%, var(--card)); border:1.5px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius:14px; padding:.55em .7em .65em; font-size:.8em; overflow-wrap:break-word}
+  .mpl-r b{display:block; color:color-mix(in srgb, var(--c) 78%, var(--ink)); font-weight:800; margin-bottom:1px}
+  .mpl-r:before{content:""; position:absolute; top:50%; width:13px; height:2px; background:var(--fio)}
+  .mpl-r:nth-child(odd):before{right:-14px} .mpl-r:nth-child(even):before{left:-14px}
+  .mpl-r:nth-child(odd):after{content:""; position:absolute; right:-15.5px; width:2px; top:-1.5px; height:calc(50% + 2.5px); background:var(--fio)}
+  .mpl-r:nth-child(odd):not(:nth-last-child(-n+2)):after{height:calc(100% + 13px)}
+  .mpl-r:last-child:nth-child(odd){grid-column:1 / -1}
+  .mpl-r:last-child:nth-child(odd):before, .mpl-r:last-child:nth-child(odd):after{display:none}
+  .mpl-esp{font:600 .8rem/1.4 "Albert Sans",sans-serif; color:var(--muted); margin:-4px 0 18px}
+  .l-body.sem-mm .mpl, .l-body.sem-mm .mpl-t, .l-body.sem-mm .mpl-esp, .l-body.sem-mm .folego{display:none}
+  .l-body{padding:24px 22px 26px; font-family:Georgia,"Times New Roman",serif; line-height:1.9; position:relative}
   .l-body p{margin-bottom:16px; max-width:100%}
   .w{cursor:pointer; border-radius:4px; padding:0 1px}
   .w.mark{background:var(--warm-soft); box-shadow:inset 0 -2px 0 var(--warm)}
@@ -896,6 +929,7 @@
   /* barra de gravação: estado e saída sempre visíveis */
   .l-recbar{display:none; border-top:1px solid var(--line); background:var(--card); padding:11px 14px 13px;
             flex-direction:column; gap:9px}
+  @media(max-width:480px){.l-bar{padding:9px 10px; gap:6px} .l-bar .lmode button{padding:7px 10px} #leitor:not(.anot):not(.eco) #lHint{display:none}}
   #leitor.tpmode .l-bar{display:none}
   #leitor.tpmode .l-recbar{display:flex}
   .lr-info{display:flex; align-items:center; gap:9px; font-size:.88rem}
@@ -1073,8 +1107,9 @@
   #leitor.sepia .w.eapp{background:#DCEBDD}
   #leitor.sepia .w.eyou{background:#F0DCB4}
   .recap{
-    display:none; position:absolute; inset:0; z-index:6; background:var(--bg);
-    padding:26px 20px; overflow-y:auto; flex-direction:column; gap:14px;
+    display:none; position:absolute; left:0; right:0; bottom:0; z-index:6; background:var(--bg);
+    padding:22px 20px calc(24px + env(safe-area-inset-bottom)); flex-direction:column; gap:10px;
+    border-radius:22px 22px 0 0; box-shadow:0 0 0 100vmax rgba(8,20,14,.45);
   }
   .recap.show{display:flex}
   .recap h3{font-family:"Bricolage Grotesque",sans-serif; font-size:1.15rem; letter-spacing:-.01em}
@@ -2918,15 +2953,15 @@
       <div class="card task open" id="t-ler" style="border-color:var(--accent)">
         <button class="task-h" onclick="tg('t-ler')">
           <span class="task-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a2 2 0 012-2h5v18H6a2 2 0 01-2-2V5zm16 0a2 2 0 00-2-2h-5v18h5a2 2 0 002-2V5z"/></svg></span>
-          <span><b>Ler · Teoria completa no Leitor</b><small>Todo assunto começa aqui — silenciosa ou em voz alta</small></span>
-          <span class="stbadge now num" id="sbLer">agora</span>
+          <span><b>Fonte da aula e o seu material</b><small>De onde veio o texto e como melhorar com a sua apostila</small></span>
+          <span class="stbadge now num so-fora" id="sbLer">agora</span>
         </button>
         <div class="task-b"><div class="inner">
-          <p style="font-size:.88rem" id="lerIntro">O essencial do assunto de hoje:</p>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px">
+          <p class="so-fora" style="font-size:.88rem" id="lerIntro">O essencial do assunto de hoje:</p>
+          <div class="so-fora" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px">
             <button class="btn small" style="margin:0" onclick="openLeitor()">Abrir a teoria completa no Leitor</button>
           </div>
-          <p class="muted" style="font-size:.72rem; margin-top:6px">Leitura silenciosa ou em voz alta com teleprompter — a teoria vem antes da prática.</p>
+          <p class="muted so-fora" style="font-size:.72rem; margin-top:6px">Leitura silenciosa ou em voz alta com teleprompter — a teoria vem antes da prática.</p>
           <div id="alertasAula" class="nl-nota" style="display:none; margin-top:10px"></div>
           <div id="fonteAula" class="fonte-aula"></div>
           <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line)">
@@ -2943,7 +2978,7 @@
         <button class="task-h" onclick="tg('t-simples')">
           <span class="task-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M7 10.5V15c0 1.7 2.2 3 5 3s5-1.3 5-3v-4.5"/></svg></span>
           <span><b>Entender antes de decorar</b><small>O assunto explicado como se você tivesse 12 anos</small></span>
-          <span class="stbadge wait num" id="sbSimples">leia primeiro</span>
+          <span class="stbadge wait num" id="sbSimples">explicação fácil</span>
         </button>
         <div class="task-b"><div class="inner">
           <div class="simples" id="simplesBox">
@@ -3649,11 +3684,26 @@
       <button class="ltool" onclick="anotDesfazer()" title="Desfazer">↶</button>
       <button class="ltool" onclick="anotLimpar()" title="Limpar tudo">Limpar</button>
     </div>
+    <nav class="l-ind" id="lIndice" aria-label="Partes do Ler"></nav>
+    <div class="l-rola" id="lRola">
     <div class="l-leg" id="lLeg" style="display:none"></div>
     <div class="l-body" id="lBody" style="font-size:1.05rem">
       <p>Os princípios do artigo 37 são o alicerce de toda a Administração Pública brasileira. O caput enumera cinco princípios expressos, que formam o acrônimo LIMPE: legalidade, impessoalidade, moralidade, publicidade e eficiência.</p>
       <p>Pela legalidade, a Administração só pode fazer o que a lei autoriza, ao contrário do particular, que pode fazer tudo o que a lei não proíbe. A impessoalidade exige atuação voltada ao interesse público, vedando a promoção pessoal de autoridades, conforme o parágrafo primeiro.</p>
       <p>A moralidade impõe honestidade e boa-fé como requisito de validade do ato, e dela o Supremo extraiu a vedação ao nepotismo. A publicidade faz da transparência a regra, ressalvado o sigilo imprescindível à segurança da sociedade e do Estado. A eficiência, incluída pela Emenda 19 de 1998, cobra resultados com economicidade.</p>
+    </div>
+    <div class="l-segue" id="lSegue">
+      <div id="lSegA"></div>
+      <div class="card" id="cardMemoria" style="display:none">
+        <h2 style="font-size:1rem">30 segundos de memória</h2>
+        <p class="muted" style="font-size:.8rem; margin:4px 0 12px">Responder agora, sem voltar ao texto, faz a matéria ficar.</p>
+        <div id="recapQs" style="display:flex; flex-direction:column; gap:12px"></div>
+        <div class="recap-fim" id="recapFim" style="margin-top:12px"><b>Muito bem ✓</b> Agora é só concluir aqui embaixo.</div>
+      </div>
+      <div id="lSegB"></div>
+      <button class="btn" id="lerProx" onclick="proximaParteLer()">Próximo →</button>
+      <button class="btn ghost" id="lerOk" onclick="concluirVerboJanela()">✓ Concluí este verbo</button>
+    </div>
     </div>
     <div class="l-done" id="lDone">
       <b>Leitura em voz alta concluída · 2:41 gravados · fluência: 142 palavras/min (+6 na semana)</b><br>
@@ -3666,15 +3716,9 @@
     <div class="recap" id="recap">
       <div style="display:flex; align-items:flex-start; gap:12px">
         <div style="flex:1">
-          <h3 id="recapTit">Antes de sair: 30 segundos de memória</h3>
-          <p id="recapSub" class="muted" style="font-size:.8rem">Recuperar agora o que você acabou de ler multiplica a retenção.</p>
+          <h3 id="recapTit">Terminou a leitura?</h3>
         </div>
         <button class="iconbtn" onclick="reallyClose()" aria-label="Fechar sem responder">✕</button>
-      </div>
-      <div id="recapQs"></div>
-      <div class="recap-fim" id="recapFim">
-        <b>Sessão registrada ✓</b> Suas <b class="num" id="rMarks">0</b> marcações viraram flashcards e entraram no <b>Meu Resumo</b> do assunto. Amanhã eu retomo exatamente de onde você parou.
-        <div style="margin-top:12px"><button class="btn small" onclick="reallyClose(true)">Concluir leitura</button></div>
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px">
         <button class="btn small" style="margin:0" onclick="reallyClose(true)">✓ Terminei a leitura</button>
@@ -3687,9 +3731,8 @@
         <button id="mTp" onclick="setLMode('tp')">🎙 Gravar</button>
         <button id="mEco" onclick="setLMode('eco')">Eco</button>
       </div>
-      <button class="btn ghost small" id="btnOuvirTeoria" onclick="ouvirTeoria()" style="padding:6px 12px; font-size:.76rem">🔊 Ouvir o texto</button>
+      <button class="btn ghost small" id="btnOuvirTeoria" onclick="ouvirTeoria()" style="margin:0; padding:7px 11px; font-size:.76rem; white-space:nowrap">🔊 Ouvir</button>
       <button class="iconbtn velbtn" onclick="velProxima()" aria-label="Velocidade da leitura" title="Velocidade da leitura">1×</button>
-      <button class="iconbtn" onclick="refazerConteudo()" aria-label="Gerar este assunto de novo" title="Gerar este assunto de novo">↻</button>
       <span class="rec"><i></i><span id="recTxt">REC</span></span>
       <span class="tpctl" style="display:contents">
         <button class="iconbtn tpc" id="btnPause" onclick="tpPause()" aria-label="Pausar gravação">⏸</button>
@@ -6697,7 +6740,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var el = $(b); if(el && el.dataset.rotulo) el.textContent = el.dataset.rotulo;
     });
     var p = $('ptime'); if(p && p.textContent === 'ouvindo') p.textContent = 'ouvir';
-    if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto';
+    if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir';
   }
 
   // Nada toca sobreposto: antes de qualquer som, tudo o que estava tocando para.
@@ -6758,9 +6801,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function ouvirTeoria(){
     if(!('speechSynthesis' in window)){ toast('Seu aparelho não tem leitura em voz alta'); return; }
-    if(FALA.tipo === 'teoria'){ pararFala(); limparKaraoke(); $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto'; return; }
+    if(FALA.tipo === 'teoria'){ pararFala(); limparKaraoke(); $('btnOuvirTeoria').textContent = '🔊 Ouvir'; return; }
     pararFala(); limparKaraoke(); FALA.tipo = 'teoria';
-    $('btnOuvirTeoria').textContent = '⏸ Parar leitura';
+    $('btnOuvirTeoria').textContent = '⏸ Parar';
     buildReader();
     var pars = [].slice.call(document.querySelectorAll('#lBody p')).filter(function(p){ return p.textContent.trim(); });
     if(!pars.length){ toast('Abra a teoria primeiro'); return; }
@@ -6801,7 +6844,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if(i === pars.length - 1){
         u.onend = function(){
           FALA.tipo = null; limparKaraoke();
-          $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto';
+          $('btnOuvirTeoria').textContent = '🔊 Ouvir';
           evento('teoria_ouvida', 'ouvir', null, 'em_andamento');
         };
       }
@@ -7841,7 +7884,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   /* ---------- expanders ---------- */
   function tg(id, abrir){ var el = $(id); if(!el) return;
-    if(abrir && /^t-/.test(id) && !(VJAN && $('vjanBody').contains(el))){
+    if(abrir && /^t-/.test(id) && !(VJAN && ($('vjanBody').contains(el) || $('lSegue').contains(el)))){
       var vb = Object.keys(FOCO_CARTOES).filter(function(k){ return FOCO_CARTOES[k].indexOf(id) >= 0; })[0];
       if(vb){ focoVerbo(vb); return; }
     }
@@ -8592,7 +8635,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     [].forEach.call(document.querySelectorAll('audio'), function(a){ a.playbackRate = VEL; });
     if(FALA.tipo){
       var t = FALA.tipo; pararFala();
-      if(t === 'teoria'){ $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto'; ouvirTeoria(); }
+      if(t === 'teoria'){ $('btnOuvirTeoria').textContent = '🔊 Ouvir'; ouvirTeoria(); }
       else if(t === 'simples'){ ouvirBloco('simplesBox', 'simples', $('btnOuvirSimples')); }
       else if(t === 'transcricao'){ ouvirBloco('podTx', 'transcricao', $('btnOuvirTx')); }
       else falarNavegador(t);
@@ -9209,8 +9252,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function dimensionarCanvas(){
     var body = $('lBody'), cv = $('lCanvas');
     if(!body || !cv) return;
-    var w = body.clientWidth, h = Math.max(body.scrollHeight, body.clientHeight);
-    var dpr = window.devicePixelRatio || 1;
+    var w = body.clientWidth, h = body.offsetHeight; if(!w || !h) return;
+    // o iPhone não desenha num quadro maior que 16 milhões de pontos: aula comprida usa menos definição
+    var dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(15e6 / (w * h)));
     cv.style.width = w + 'px'; cv.style.height = h + 'px';
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     var ctx = cv.getContext('2d');
@@ -9243,7 +9287,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var cv = $('lCanvas'), W = cv ? cv.clientWidth : 1, H = cv ? cv.clientHeight : 1;
     var dx = (t.p[t.p.length-1][0] - t.p[0][0]) * W, dy = (t.p[t.p.length-1][1] - t.p[0][1]) * H;
     var dist = Math.sqrt(dx*dx + dy*dy);
-    if(t.p.length > 2 || dist > 6){ ANOT.tracos.push(t); salvarAnot(); }
+    if(t.p.length > 2 || dist > 6){ ancorarTraco(t); ANOT.tracos.push(t); salvarAnot(); }
     redesenhar();
   }
   function apagarEm(p){
@@ -9282,8 +9326,24 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     salvarAnot(); redesenhar();
     toast('Marcações apagadas');
   }
+  // O desenho fica preso ao parágrafo em que foi feito: mapa que chega, letra maior ou menor não o tiram do lugar.
+  function ancorarTraco(t){
+    var b = $('lBody'), H = b.offsetHeight, ps = b.querySelectorAll('p'), alvo = 0; if(!H || !ps.length) return;
+    var meio = t.p.reduce(function(n, q){ return n + q[1]; }, 0) / t.p.length * H;
+    [].forEach.call(ps, function(p, i){ if(p.offsetTop <= meio) alvo = i; });
+    var o = ps[alvo]; t.a = alvo;
+    t.q = t.p.map(function(q){ return [q[0], (q[1] * H - o.offsetTop) / (o.offsetHeight || 1)]; });
+  }
+  function assentarTracos(){
+    var b = $('lBody'), H = b.offsetHeight; if(!H || !ANOT.tracos.length) return;
+    var velhos = ANOT.tracos.filter(function(t){ return t.a == null; });
+    if(velhos.length){ b.classList.add('sem-mm'); velhos.forEach(ancorarTraco); b.classList.remove('sem-mm'); }   // feitos antes dos mapas
+    var ps = b.querySelectorAll('p');
+    ANOT.tracos.forEach(function(t){ var o = ps[t.a]; if(o && t.q) t.p = t.q.map(function(q){ return [q[0], (o.offsetTop + q[1] * o.offsetHeight) / H]; }); });
+  }
   function redesenhar(){
     var cv = $('lCanvas'); if(!cv) return;
+    assentarTracos();
     var ctx = cv.getContext('2d'), W = cv.clientWidth, H = cv.clientHeight;
     ctx.clearRect(0, 0, W, H);
     var lista = ANOT.tracos.concat(ANOT.atual ? [ANOT.atual] : []);
@@ -9344,27 +9404,144 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(e.target && e.target.tagName === 'AUDIO'){ try { e.target.playbackRate = VEL; } catch(err){} }
   }, true);
 
-  var recapShown = false, rqDone = 0;
+  var recapShown = false, rqDone = 0, LEU_ATE_O_FIM = false;
   function progressoRolagem(){
-    var b = $('lBody'); if(!b || FASE) return;      // aula ainda chegando não é “100% lido”
-    var sobra = b.scrollHeight - b.clientHeight;
-    // texto que cabe inteiro na tela já está lido
-    var pc = sobra <= 8 ? 100 : Math.round(100 * Math.min(1, b.scrollTop / sobra));
+    var b = $('lBody'), r = $('lRola'); if(!b || !r || FASE || PARTE_LER !== 'lBody') return;      // aula ainda chegando não é “100% lido”
     if($('leitor').classList.contains('tpmode')) return; // no teleprompter quem manda é a voz
+    // conta só o texto: a explicação, o vídeo e o resto vêm depois dele
+    var sobra = b.offsetTop + b.offsetHeight - r.clientHeight;
+    var pc = sobra <= 8 ? 100 : Math.round(100 * Math.min(1, r.scrollTop / sobra));
+    if(pc >= 98) LEU_ATE_O_FIM = true;
     $('lProg').style.width = pc + '%';
     if($('lPct')) $('lPct').textContent = pc + '%';
   }
 
+  /* ---------- partes do Ler: um toque no botão mostra só aquela parte ---------- */
+  var PARTES_LER = [['lBody','📖','Texto','#C9581A'],['t-simples','🧒','Fácil','#0B8562'],['t-ilustra','🎨','Desenho','#CC3468'],['t-cine','🎬','Vídeo','#6D5BF5'],
+                    ['t-mnemo','💡','Macete','#946A00'],['cardMemoria','❓','Quiz','#1E78C8'],['t-ler','📎','Material','#0E8792']];
+  var NOME_PARTE = { 't-simples': 'explicação fácil', 't-ilustra': 'desenho', 't-cine': 'vídeo', 't-mnemo': 'macete', cardMemoria: 'quiz rápido' };
+  var PARTE_LER = 'lBody', ROLAGEM_TEXTO = 0;
+  function partesLer(){ return PARTES_LER.filter(function(p){ var el = $(p[0]); return el && el.style.display !== 'none' && $('lRola').contains(el); }); }
+  function pintarPartes(){
+    var n = $('lIndice'), l = partesLer(); if(!n || !VJAN || VJAN.v !== 'ler') return;
+    n.innerHTML = l.map(function(p){
+      return '<button type="button" class="' + (p[0] === PARTE_LER ? 'sel' : '') + '" style="--vc:' + p[3] + '" onclick="irParteLer(\'' + p[0] + '\')"><span aria-hidden="true">' + p[1] + '</span>' + p[2] + '</button>'; }).join('');
+    PARTES_LER.forEach(function(p){ var el = $(p[0]); if(el && $('lRola').contains(el)) el.classList.toggle('fora', p[0] !== PARTE_LER); });
+    $('cardRefazer').classList.toggle('fora', PARTE_LER !== 't-ler');
+    $('lLeg').classList.toggle('fora', PARTE_LER !== 'lBody');
+    $('leitor').classList.toggle('fora-texto', PARTE_LER !== 'lBody');
+    var i = l.map(function(p){ return p[0]; }).indexOf(PARTE_LER), px = l[i + 1], ha = px && NOME_PARTE[px[0]];
+    $('lerProx').style.display = ha ? '' : 'none';
+    if(ha) $('lerProx').textContent = 'Próximo: ' + px[1] + ' ' + ha + ' →';
+    $('lerOk').classList.toggle('ghost', !!ha || !!FEITOS.ler);
+  }
+  function irParteLer(id){
+    var r = $('lRola'); if(id === PARTE_LER) return;
+    if(PARTE_LER === 'lBody'){ ROLAGEM_TEXTO = r.scrollTop; setLMode('sil'); if($('leitor').classList.contains('anot')) toggleAnot(); }
+    PARTE_LER = id; pintarPartes();
+    r.scrollTop = id === 'lBody' ? ROLAGEM_TEXTO : 0;   // volta ao ponto em que a leitura parou
+    if(id === 'lBody'){ dimensionarCanvas(); redesenhar(); progressoRolagem(); }
+  }
+  function proximaParteLer(){ var l = partesLer().map(function(p){ return p[0]; }), px = l[l.indexOf(PARTE_LER) + 1]; if(px) irParteLer(px); }
+  // três perguntas da própria aula, no fim da leitura
+  var MEMORIA_DE = '';
+  function pintarMemoria(){
+    var qs = (CONT && CONT.questoes) ? CONT.questoes.slice(0, 3) : [], k = qs.map(function(q){ return q.enunciado; }).join('|');
+    $('cardMemoria').style.display = qs.length ? '' : 'none';
+    if(k !== MEMORIA_DE){
+      MEMORIA_DE = k; rqDone = 0; $('recapFim').classList.remove('show');
+      $('recapQs').innerHTML = qs.map(function(q, i){
+        return '<div class="rq" id="rq' + i + '">' +
+          '<p class="q-src">' + seloDaQuestao(q) + '</p>' + (textoBase(q).base ? enunciadoHtml(qs, i) : '<p>' + md(q.enunciado) + '</p>') +
+          '<div class="q-btns">' +
+            '<button class="btn ghost small" onclick="rqA(' + i + ',true)">Certo</button>' +
+            '<button class="btn ghost small" onclick="rqA(' + i + ',false)">Errado</button>' +
+          '</div><p class="fbm"></p></div>';
+      }).join('');
+    }
+    pintarPartes();
+  }
+
+  /* ---------- mapa mental depois de cada parágrafo (api/_mapas.js) ---------- */
+  var PARAS = [], MAPAS = {}, MAPAS_INDO = '';
+  function chavePar(t){ return String(t || '').trim().slice(0, 80).trim(); }
+  // parágrafo comprido ganha um respiro entre as frases; continua sendo um parágrafo só (marcações, PDF e voz não mudam)
+  function comFolego(pp){
+    var frases = String(pp).split(/([.!?…]["”)]?\s+)(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ“"])/), grupos = [], g = '', n = function(t){ return t.trim().split(/\s+/).length; };
+    for(var i = 0; i < frases.length; i += 2){
+      var antes = frases[i], fr = antes + (frases[i + 1] || '');
+      g += fr;
+      var abreviado = /(^|[\s(])(art|arts|inc|al|n|nº|p|pág|dr|dra|sr|sra|prof|ex|cf|etc|min|des|[A-Z])$/i.test(antes);
+      var inteiro = (g.match(/\*\*/g) || []).length % 2 === 0 && (g.match(/\(/g) || []).length === (g.match(/\)/g) || []).length;
+      if(!abreviado && inteiro && n(g) >= 38 && n(frases.slice(i + 2).join('') || ' ') >= 22){ grupos.push(g); g = ''; }
+    }
+    if(g.trim()) grupos.push(g);
+    return grupos.map(function(x){ return md(x.trim()); }).join(' <i class="folego"></i>');
+  }
+  function mapaHtml(m){
+    return '<div class="mpl-c">' + esc(m.centro) + '</div><div class="mpl-g">' + m.ramos.map(function(r, i){
+      return '<div class="mpl-r" style="--c:var(--d' + [1, 3, 2, 5][i % 4] + ')"><b>' + esc(r.icone) + ' ' + esc(r.rotulo) + '</b>' + esc(r.texto) + '</div>'; }).join('') + '</div>';
+  }
+  function pintarMapas(){
+    var ps = document.querySelectorAll('#lBody > p[data-par]'), rola = $('lRola'), mudou = false; if(!ps.length) return;
+    // quem já está lendo não pode ver o texto pular quando os mapas chegam
+    var topo = rola.getBoundingClientRect().top, ref = rola.scrollTop > 0 && PARTE_LER === 'lBody' ? [].filter.call(ps, function(p){ return p.getBoundingClientRect().bottom > topo; })[0] : null;
+    var antes = ref ? ref.getBoundingClientRect().top : 0;
+    [].forEach.call(ps, function(p){
+      var m = MAPAS[chavePar(PARAS[p.dataset.par])];
+      if(!m || p._mm) return;
+      p._mm = m; mudou = true;
+      var t = document.createElement('div'); t.className = 'mpl-t';
+      t.innerHTML = '<small>' + (Number(p.dataset.par) + 1) + ' de ' + PARAS.length + '</small>' + esc(m.centro);
+      p.parentNode.insertBefore(t, p);
+      var d = document.createElement('div'); d.className = 'mpl'; d.setAttribute('role', 'note'); d.setAttribute('aria-label', 'Mapa mental: ' + m.centro);
+      d.innerHTML = mapaHtml(m); p.parentNode.insertBefore(d, p.nextSibling);
+    });
+    if(ref) rola.scrollTop += ref.getBoundingClientRect().top - antes;
+    if(mudou){ dimensionarCanvas(); redesenhar(); progressoRolagem(); }
+  }
+  function esperaMapas(sim){
+    var e = document.querySelector('#lBody .mpl-esp'); if(e) e.remove();
+    var p = document.querySelector('#lBody > p[data-par]'); if(!sim || !p) return;
+    e = document.createElement('div'); e.className = 'mpl-esp'; e.innerHTML = '<span class="fase-g"></span>Montando os mapas mentais desta aula. Pode ir lendo: eles aparecem sozinhos.';
+    p.parentNode.insertBefore(e, p);
+  }
+  function carregarMapas(vez){
+    var it = itemAtivo(); if(!it || !API || !TOKEN || !PARAS.length) return;
+    pintarMapas();
+    if(PARAS.every(function(p){ return chavePar(p) in MAPAS; })) return esperaMapas(false);
+    var k = it.topico_id + ':' + (it.parte || 1) + '|' + PARAS.map(chavePar).join('|').length;
+    esperaMapas(true);
+    if(MAPAS_INDO === k && !vez) return;
+    MAPAS_INDO = k;
+    apiFetch('/api/conteudo?topico_id=' + encodeURIComponent(it.topico_id) + '&parte=' + (it.parte || 1) + '&mapas=1').then(function(r){
+      if(r.status !== 200) throw r.status;
+      return r.json();
+    }).then(function(d){
+      (d.mapas || []).forEach(function(x){ MAPAS[chavePar(x.t)] = x.m; });
+      if(MAPAS_INDO === k){ MAPAS_INDO = ''; pintarMapas(); esperaMapas(false); }
+    }).catch(function(){
+      if(MAPAS_INDO !== k) return;
+      vez = vez || 0;
+      if(vez >= 3){ MAPAS_INDO = ''; esperaMapas(false); return; }   // sem mapas a leitura segue igual
+      setTimeout(function(){ if(MAPAS_INDO === k) carregarMapas(vez + 1); }, [4000, 10000, 20000][vez]);
+    });
+  }
+
   function openLeitor(){
-    buildReader(); recapShown = false; $('recap').classList.remove('show');
+    // a leitura e os cartões dela são uma janela só: quem chega por outro botão passa pelo mesmo caminho
+    if(!VJAN || VJAN.v !== 'ler') return focoVerbo('ler');
+    if($('leitor').classList.contains('open')) return;
+    PARTE_LER = 'lBody'; ROLAGEM_TEXTO = 0;
+    buildReader(); recapShown = false; LEU_ATE_O_FIM = false; $('recap').classList.remove('show');
     $('lProg').style.width = '0%'; if($('lPct')) $('lPct').textContent = '0%';
-    var _b = $('lBody');
-    if(_b && !_b.dataset.rolagem){ _b.dataset.rolagem = '1'; _b.addEventListener('scroll', progressoRolagem, { passive: true }); }
+    var _b = $('lRola');
+    if(!_b.dataset.rolagem){ _b.dataset.rolagem = '1'; _b.addEventListener('scroll', progressoRolagem, { passive: true }); }
     setTimeout(progressoRolagem, 240);
     $('leitor').classList.add('open');
+    _b.scrollTop = 0; pintarMemoria();
     setTimeout(function(){ dimensionarCanvas(); redesenhar(); }, 120);
-    empilhar({ tela: telaAtual(), leitor: true }, '#leitor');
-    if(!FASE) toast('Modo foco ligado — role para ler; ao fechar, você diz se terminou');
+    empilhar({ tela: telaAtual(), verbo: 'ler', leitor: true }, '#leitor');
   }
   // PDF da aula aberta no Leitor (13/12/2026): texto de verdade (pesquisável), no celular abre o "Compartilhar/Salvar".
   function carregarJsPDF(){
@@ -9705,7 +9882,15 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         var tag = el.tagName;
         if(/^H/.test(tag)){ y += 1; paragrafo([{ t: el.innerText, b: true }], { tam: 12.5, cor: VERDE, justificar: false, depois: 1.5 }); return; }
         if(tag === 'LI'){ paragrafo([{ t: '- ', b: false }].concat(runsDoParagrafo(el)), { recuo: 4 }); return; }
+        var mm = el._mm;
+        if(mm){ cabe(24); paragrafo([{ t: mm.centro, b: true }], { tam: 12.5, cor: VERDE, justificar: false, depois: 1.5 }); }
         paragrafo(runsDoParagrafo(el), { italico: tag === 'BLOCKQUOTE' });
+        if(mm){
+          cabe(mm.ramos.length * 6 + 4); var y1 = y - 3.4;
+          mm.ramos.forEach(function(r){ paragrafo([{ t: r.rotulo + ': ', b: true }, { t: r.texto, b: false }], { recuo: 6, tam: 9.5, cor: [70, 70, 70], justificar: false, depois: 0.3 }); });
+          doc.setDrawColor.apply(doc, KW_COR_PDF.principio); doc.setLineWidth(0.8); if(y - 3 > y1) doc.line(M + 2.5, y1, M + 2.5, y - 3.4);
+          y += 4;
+        }
       });
 
       // 1b. lei seca: o texto do dispositivo como está no Leitor, com a citação e a fonte
@@ -9846,35 +10031,19 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function closeLeitor(){
     stopTp(); stopEco();
     if(FASE) return reallyClose();         // fechou antes de a aula chegar: não há o que perguntar
-    var qs = (CONT && CONT.questoes) ? CONT.questoes.slice(0, 3) : [];
-    if(!recapShown && (qs.length || !FEITOS.ler)){
-      $('recapTit').textContent = qs.length ? 'Antes de sair: 30 segundos de memória' : 'Terminou a leitura?';
-      $('recapSub').style.display = qs.length ? '' : 'none';
-      recapShown = true; rqDone = 0;
-      $('rMarks').textContent = marks;
-      $('recapFim').classList.remove('show');
-      $('recapQs').innerHTML = qs.map(function(q, i){
-        return '<div class="rq" id="rq' + i + '">' +
-          '<p class="q-src">' + seloDaQuestao(q) + '</p>' + (textoBase(q).base ? enunciadoHtml(qs, i) : '<p>' + md(q.enunciado) + '</p>') +
-          '<div class="q-btns">' +
-            '<button class="btn ghost small" onclick="rqA(' + i + ',true)">Certo</button>' +
-            '<button class="btn ghost small" onclick="rqA(' + i + ',false)">Errado</button>' +
-          '</div><p class="fbm"></p></div>';
-      }).join('');
-      $('recap').classList.add('show');
-      return;
-    }
+    // leu até o fim e não marcou: pergunta uma vez; nos outros casos só fecha
+    if(!recapShown && LEU_ATE_O_FIM && !FEITOS.ler){ recapShown = true; $('recap').classList.add('show'); return; }
     reallyClose();
   }
   // Abrir e rolar não é ter lido: “Ler” só fica feito quando a pessoa diz que terminou.
   function reallyClose(terminou){
     if(!FASE) evento('leitura_teoria', 'ler', { marcacoes: marks }, terminou === true ? 'concluido' : 'em_andamento');
     pararFala();
-    if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto';
+    if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir';
     stopTp(); stopEco();
     $('recap').classList.remove('show');
     $('leitor').classList.remove('open');
-    if(VJAN && typeof janelaNoInicio === 'function') janelaNoInicio();
+    if(VJAN && VJAN.v === 'ler') devolverVerbo();
     if(!VOLTANDO && (history.state || {}).leitor){ try { history.back(); } catch(e){} }
   }
   function rqA(i, escolha){
@@ -9956,11 +10125,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     pararFala();
     if(typeof limparKaraoke === 'function') limparKaraoke();
     if(m !== 'sil' && typeof setTool === 'function') setTool('mao');
-    if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir o texto';
+    if($('btnOuvirTeoria')) $('btnOuvirTeoria').textContent = '🔊 Ouvir';
     $('mSil').classList.toggle('sel', m === 'sil');
     $('mTp').classList.toggle('sel', m === 'tp');
     $('mEco').classList.toggle('sel', m === 'eco');
     stopEco();
+    $('leitor').classList.toggle('eco', m === 'eco');
     if(m === 'eco'){
       pararGravacao(true);
       $('leitor').classList.remove('tpmode'); $('lBody').classList.remove('tp');
@@ -9975,7 +10145,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       $('lDone').classList.remove('show');
       tpIdx = 0; PALAVRAS_OUVIDAS = 0; TRANSCRICAO = '';
       lWords.forEach(function(w){ w.classList.remove('past','cur','kwlit'); });
-      $('lBody').scrollTop = 0;
+      $('lRola').scrollTop = 0;
       marcarAtual();
       iniciarGravacao();
     } else {
@@ -10999,7 +11169,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     lWords.forEach(function(w){ w.classList.remove('past','cur','kwlit'); });
     $('lDone').classList.remove('show');
     $('leitor').classList.add('tpmode');
-    $('lBody').scrollTop = 0;
+    $('lRola').scrollTop = 0;
     marcarAtual();
     iniciarGravacao();
     toast('Nova gravação iniciada — a anterior foi descartada');
@@ -11243,21 +11413,21 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   // Hoje limpo: os cartões dos verbos ficam guardados; um toque no verbo mostra só ele.
   var FOCO_CARTOES = {
-    ler: ['t-simples', 't-ilustra', 't-mnemo', 't-cine', 't-ler', 'cardRefazer']   /* teoria no fim: já foi lida no Leitor */, ouvir: ['t-ouvir', 't-musica', 'cardMinhaVoz'], raciocinar: ['t-raciocinar'],
+    ler: ['t-simples', 't-ilustra', 't-cine', 't-mnemo', 't-ler', 'cardRefazer']   /* em sequência, abaixo do texto */, ouvir: ['t-ouvir', 't-musica', 'cardMinhaVoz'], raciocinar: ['t-raciocinar'],
     treinar: ['t-treinar'], falar: ['t-falar'], digitar: ['t-digitar'], escrever: ['t-escrever', 't-visual'], perguntar: ['t-perguntar']
   };
   var NOME_VERBO = { ler: 'Ler · a teoria', ouvir: 'Ouvir', raciocinar: 'Raciocinar · questões', treinar: 'Treinar · cartões', falar: 'Falar', digitar: 'Digitar', escrever: 'Escrever', perguntar: 'Perguntar' };
   var VJAN = null; // { v, itens: [{ el, marca }] }
   function focoVerbo(v){
     if(VJAN) devolverVerbo();
-    var corpo = $('vjanBody'); if(!corpo) return;
+    var ler = v === 'ler', corpo = $(ler ? 'lSegue' : 'vjanBody'); if(!corpo) return;
     var ids = FOCO_CARTOES[v] || ['t-' + v], itens = [];
     ids.forEach(function(id){
       var el = $(id); if(!el) return;
       var marca = document.createComment('verbo:' + id);
       el.parentNode.insertBefore(marca, el);
       el.classList.add('open');
-      corpo.appendChild(el);
+      (ler ? $(id === 't-ler' || id === 'cardRefazer' ? 'lSegB' : 'lSegA') : corpo).appendChild(el);
       itens.push({ el: el, marca: marca });
     });
     if(!itens.length) return;
@@ -11271,20 +11441,21 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       var box = m && $(m[1]);
       if(box && !box.classList.contains('aberto')){ box.classList.add('aberto'); b.textContent = 'recolher'; }
     });
-    $('vjan').classList.add('open');
     document.body.classList.add('vjan-aberta');
+    if(ler){ carregarIlustracao(); pintarBotaoConcluir(); openLeitor(); return; }
+    $('vjan').classList.add('open');
     if($('vjanPdf')) $('vjanPdf').style.display = v === 'ler' ? '' : 'none';
     janelaNoInicio();
     pintarBotaoConcluir();
     empilhar({ tela: 'hoje', verbo: v }, '#hoje');
-    // Ler já abre o Leitor; ao fechar, a aluna cai na janela com explicação, macete e cinema abertos
-    if(v === 'ler'){ carregarIlustracao(); if(typeof openLeitor === 'function') setTimeout(openLeitor, 60); }
   }
   // Página ilustrada do assunto: gerada uma vez (por quem abre primeiro) e guardada para todos
   var ILUS = { chave: '', url: '', vigia: null };
   function chaveIlus(it){ return it ? it.topico_id + ':' + (it.parte || 1) + '/' + (it.partes || 1) : ''; }
   function pintarIlus(st, url){
     var card = $('t-ilustra'), box = $('ilustraBox'); if(!card || !box) return;
+    setTimeout(pintarPartes, 0);
+
     if(st === 'sem_chave'){ card.style.display = 'none'; return; }
     card.style.display = '';
     if(st === 'pronta'){
@@ -11337,10 +11508,12 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     setTimeout(function(){ c.scrollTop = 0; }, 120);
   }
   function pintarBotaoConcluir(){
-    var b = $('vjanOk'); if(!b || !VJAN) return;
+    if(!VJAN) return;
+    var b = $(VJAN.v === 'ler' ? 'lerOk' : 'vjanOk'); if(!b) return;
     var feito = !!FEITOS[VJAN.v];
     b.textContent = feito ? '✓ Verbo concluído · toque para desfazer' : '✓ Concluí este verbo';
     b.classList.toggle('ghost', feito);
+    if(VJAN.v === 'ler') pintarPartes();
   }
   // Apertou sem querer: tocar de novo desfaz (13/12/2026)
   function desmarcarVerbo(v){
@@ -11380,6 +11553,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!VJAN) return;
     var v = VJAN.v;
     if(FEITOS[v]){ desmarcarVerbo(v); toast('Desfeito: ' + (NOME_VERBO[v] || v).split(' ·')[0] + ' voltou a ficar em aberto'); return; }
+    if(v === 'ler'){ toast('✓ Ler concluído'); reallyClose(true); return; }
     if(!FEITOS[v]){
       evento('verbo_concluido_manual', v, { manual: true }, 'concluido');
       toast('✓ ' + (NOME_VERBO[v] || v).split(' ·')[0] + ' concluído');
@@ -11389,6 +11563,8 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function devolverVerbo(){
     if(!VJAN) return;
     VJAN.itens.forEach(function(it){ if(it.marca.parentNode){ it.marca.parentNode.insertBefore(it.el, it.marca); it.marca.remove(); } });
+    PARTES_LER.forEach(function(p){ $(p[0]).classList.remove('fora'); }); $('cardRefazer').classList.remove('fora');
+    if(VJAN.v === 'ler'){ pararFala(); stopTp(); stopEco(); $('leitor').classList.remove('open'); }
     VJAN = null;
     $('vjan').classList.remove('open');
     document.body.classList.remove('vjan-aberta');
@@ -11740,6 +11916,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         aplicarMusica(c);
       } else if(b === 'pratica'){
         renderQuestoes();
+        pintarMemoria();
         aplicarFlashcards(c);
         if(c.feynman && c.feynman.length){
           $('feynQ').innerHTML = 'Explique em voz alta: <b>' + esc(c.feynman[0].pergunta) + '</b>';
@@ -11748,7 +11925,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '28/12/2026 · um plano por concurso mesmo com leitura diferente do edital, números com rótulo, título sem repetição, texto e ícones sem corte e questão repetida fora';
+  var VERSAO = '31/12/2026 · o Ler com botões no topo (texto, fácil, desenho, vídeo, macete, quiz) e mapa mental em cada parágrafo';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -11871,7 +12048,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('leitor').classList.remove('esperando');
     var box = $('esperaAula'); if(box && box.dataset.fase){ delete box.dataset.fase; box.style.display = 'none'; }
     // Leitor aberto durante a espera: liga aqui as marcações, que só eram ligadas ao abrir
-    if(CONT && $('leitor').classList.contains('open')){ buildReader(); $('lBody').scrollTop = 0; setTimeout(progressoRolagem, 60); }
+    if(CONT && $('leitor').classList.contains('open')){ buildReader(); $('lRola').scrollTop = 0; setTimeout(progressoRolagem, 60); }
   }
   function fasePintar(){
     var f = FASE; if(!f) return;
@@ -13351,8 +13528,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         'padding:10px 13px; margin-bottom:16px; font-style:normal; font-weight:600">' +
         'Este texto veio incompleto do gerador. Toque em “Gerar este assunto de novo”, no fim da tela Hoje, para refazê-lo.</div>';
     }
-    corpo += paras.map(function(pp){ return '<p>' + md(pp) + '</p>'; }).join('');
+    PARAS = paras;
+    corpo += paras.map(function(pp, i){ return '<p data-par="' + i + '">' + comFolego(pp) + '</p>'; }).join('');
     $('lBody').innerHTML = corpo;
+    setTimeout(carregarMapas, 0);
 
     // palavras-chave coloridas por tipo, vindas da própria geração do conteúdo
     KWMAP = (c.palavras_chave && c.palavras_chave.length)
@@ -13373,6 +13552,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(c.questoes || c.questoes_me || !parcial) renderQuestoes();
 
     aplicarFlashcards(c);
+    if($('leitor').classList.contains('open')) pintarMemoria();
     if(c.feynman && c.feynman.length){
       $('feynQ').innerHTML = 'Explique em voz alta: <b>' + esc(c.feynman[0].pergunta) + '</b>';
     }
