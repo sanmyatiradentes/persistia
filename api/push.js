@@ -159,11 +159,21 @@ async function enviar(db, insc, msg) {
     return 'ok';
   } catch (e) {
     if (e.statusCode === 404 || e.statusCode === 410) {
+      // o endereço é do aparelho: vale para os lembretes do aluno e para o da Leitura do dia
+      await db.execute({ sql: 'INSERT OR REPLACE INTO push_mortas (endpoint, motivo, em) VALUES (?,?,?)', args: [insc.endpoint, String(e.statusCode), new Date().toISOString()] });
       await db.execute({ sql: 'DELETE FROM inscricoes_push WHERE endpoint = ?', args: [insc.endpoint] });
+      await db.execute({ sql: 'DELETE FROM lembretes_leitura WHERE endpoint = ?', args: [insc.endpoint] });
+      console.log('[push] inscrição removida: o serviço respondeu', e.statusCode);
       return 'removida';
     }
     return 'erro ' + (e.statusCode || e.message);
   }
+}
+
+// endereço que já morreu: gravar de novo não adianta, o aparelho precisa criar outro
+const VENCIDA = { erro: 'A ligação deste aparelho venceu. Tente de novo.', refazer: true };
+async function morta(db, endpoint) {
+  return !!(await db.execute({ sql: 'SELECT 1 AS m FROM push_mortas WHERE endpoint = ?', args: [endpoint] })).rows[0];
 }
 
 function chamadaDoAgendamento(req) {
@@ -254,18 +264,22 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true });
     }
     if (!k.p256dh || !k.auth) return res.status(400).json({ erro: 'Inscrição incompleta' });
+    if (await morta(db, ep)) return res.status(410).json(VENCIDA);
     const hora = horaOk(b.hora) ? b.hora : '07:00';
     const fz = agoraLocal(String(b.fuso || 'America/Manaus')).tz, a = agoraLocal(fz), agoraIso = new Date().toISOString();
-    // horário que já passou hoje: começa amanhã (ligar à noite não dispara na hora)
+    const ant = (await db.execute({ sql: 'SELECT hora, ultimo FROM lembretes_leitura WHERE endpoint = ?', args: [ep] })).rows[0];
+    // horário que já passou hoje: começa amanhã (ligar à noite não dispara na hora); sem mudar o horário, mantém o que valia
+    const ultimo = ant && ant.hora === hora ? ant.ultimo : (a.hora >= hora ? a.data : null);
     await db.execute({
       sql: `INSERT INTO lembretes_leitura (endpoint, p256dh, auth, fuso, hora, ultimo, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?)
             ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, fuso=excluded.fuso, hora=excluded.hora,
               ultimo=excluded.ultimo, atualizado_em=excluded.atualizado_em`,
-      args: [ep, k.p256dh, k.auth, fz, hora, a.hora >= hora ? a.data : null, agoraIso, agoraIso]
+      args: [ep, k.p256dh, k.auth, fz, hora, ultimo, agoraIso, agoraIso]
     });
-    if (vapid()) {
-      await enviar(db, { endpoint: ep, p256dh: k.p256dh, auth: k.auth },
+    if (!b.silencioso && vapid()) {   // silencioso: o app só conferindo a ligação ao abrir
+      const st = await enviar(db, { endpoint: ep, p256dh: k.p256dh, auth: k.auth },
         { title: '🔔 Lembrete ligado', body: 'Todo dia às ' + hora + ' chega a Leitura do dia: uma ideia, uma técnica e a Constituição do dia.', url: '/?leitura=1#leitura', tag: 'persisteia-leitura-confirma' });
+      if (st === 'removida') return res.status(410).json(VENCIDA);
     }
     return res.status(200).json({ ok: true });
   }
@@ -278,6 +292,7 @@ module.exports = async (req, res) => {
 
   if (b.acao === 'apagar') {
     await db.execute({ sql: 'DELETE FROM inscricoes_push WHERE endpoint = ? AND aluno_id = ?', args: [endpoint, aluno.id] });
+    console.log('[push] a pessoa desligou os lembretes');
     return res.status(200).json({ ok: true });
   }
 
@@ -300,12 +315,13 @@ module.exports = async (req, res) => {
       msg.tag += '-teste-' + Date.now();
     }
     const st = await enviar(db, i, msg);
-    return st === 'ok' ? res.status(200).json({ ok: true }) : res.status(502).json({ erro: 'Não consegui entregar: ' + st });
+    return st === 'ok' ? res.status(200).json({ ok: true }) : st === 'removida' ? res.status(410).json(VENCIDA) : res.status(502).json({ erro: 'Não consegui entregar: ' + st });
   }
 
   // salvar: cria ou atualiza o aparelho com os horários de cada lembrete
   const keys = insc.keys || {};
   if (!keys.p256dh || !keys.auth) return res.status(400).json({ erro: 'Inscrição incompleta' });
+  if (await morta(db, endpoint)) return res.status(410).json(VENCIDA);
   const fuso = agoraLocal(String(b.fuso || 'America/Manaus')).tz;
   const a = agoraLocal(fuso);
   const v = {};

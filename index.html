@@ -139,7 +139,7 @@
 <body>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Albert+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap">
 <link rel="stylesheet" href="/css/leitura.css?v=7">
-<link rel="stylesheet" href="/css/cartoes.css?v=4">
+<link rel="stylesheet" href="/css/cartoes.css?v=5">
 <style>
   :root{
     --bg:#FAFAF6; --card:#FFFFFF; --card2:#F3F6F2; --ink:#10201A; --muted:#56675E;
@@ -3287,8 +3287,8 @@
       <div class="card task open so-depois" id="t-perguntar">
         <button class="task-h" onclick="tg('t-perguntar')">
           <span class="task-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 01-8 8H4l2.2-2.6A8 8 0 1121 12z"/><path d="M9.6 9.2a2.6 2.6 0 115 1c-.6 1-1.6 1.2-1.6 2.3M13 15.8h.01"/></svg></span>
-          <span><b>Perguntar · Interrogue o assunto</b><small>Formule 2 perguntas suas e tire com o Persi</small></span>
-          <span class="stbadge wait num" id="sbPerguntar">0/2 · a fazer</span>
+          <span><b>Perguntar · Interrogue o assunto</b><small>Tire uma dúvida com o Persi, escrevendo ou falando</small></span>
+          <span class="stbadge wait num" id="sbPerguntar">a fazer</span>
         </button>
         <div class="task-b"><div class="inner">
           <p style="font-size:.88rem">Perguntar é aprender duas vezes: formular a própria dúvida expõe lacunas que você não sabia que tinha. Pergunte qualquer coisa do assunto — o Persi responde com a fonte citada, e a dúvida vira flashcard.</p>
@@ -5279,7 +5279,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       if($('leitor') && $('leitor').classList.contains('open') && !st.leitor){ reallyClose(); return; }
       if($('visor') && $('visor').classList.contains('show') && !st.visor){ fecharVisor(); return; }
       if($('cine') && $('cine').classList.contains('show') && !st.cine){ fecharCine(); return; }
-      if($('chat') && $('chat').classList.contains('open') && !st.chat){ $('chat').classList.remove('open'); return; }
+      if($('chat') && $('chat').classList.contains('open') && !st.chat){ micSair(); $('chat').classList.remove('open'); return; }
       if(VJAN && !st.verbo){ devolverVerbo(); return; }
       if($('login') && $('login').classList.contains('show') && !TOKEN){ voltarAoSite(); return; }
       if(st.leitor){ if(!$('leitor').classList.contains('open')) openLeitor(); return; }
@@ -7136,7 +7136,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
             return;
           }
           // nova rodada: só as novas na tela, placar zerado
-          Q_INICIO = Math.max(0, (CONT[alvo] || []).length - x.d.novos.length);
+          Q_INICIO = Math.max(0, (CONT[alvo] || []).length - (ineditas.length || x.d.novos.length));
           renderQuestoes();
           var pl = $('qPlacar');
           if(pl) pl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -8408,8 +8408,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     // no celular e no app instalado o reconhecimento do navegador falha ou corta: grava e transcreve no servidor
-    var instalado = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
-    if(SR && !instalado && !/iPhone|iPad|Android/i.test(navigator.userAgent) && !(/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)){
+    if(SR && ouveNoNavegador()){
       try {
         var r = new SR();
         r.lang = 'pt-BR'; r.continuous = true; r.interimResults = true;
@@ -8440,6 +8439,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     feynGravar();
   }
 
+  function ouveNoNavegador(){
+    var instalado = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    return !instalado && !/iPhone|iPad|Android/i.test(navigator.userAgent) && !(/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+  }
   function feynGravar(){
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       feynOn = false; feynEstado(false);
@@ -11262,7 +11265,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('chat').classList.add('open');
     empilhar({ tela: telaAtual(), chat: true }, '#persi');
   }
+  // saiu com o microfone ligado: para de ouvir e não envia
+  function micSair(){
+    if(MIC.sr){ var sr = MIC.sr; sr.onend = null; sr.onerror = null; MIC.sr = null; try { sr.abort(); } catch(e){} micEstado(false); }
+    if(MIC.rec){ MIC.descartar = true; pararDeOuvir(); }
+  }
   function fecharChat(){
+    micSair();
     $('chat').classList.remove('open');
     if(!VOLTANDO && (history.state || {}).chat){ try { history.back(); } catch(e){} }
   }
@@ -11317,7 +11326,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function perguntarFalando(){
     if(MIC.ativo){ pararDeOuvir(); return; }
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if(SR){
+    if(SR && ouveNoNavegador()){
       // o próprio navegador transcreve: é instantâneo e não custa nada
       try {
         var r = new SR();
@@ -11332,7 +11341,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
           MIC.sr = null; micEstado(false);
           if(($('cInput').value || '').trim()) askFree();
         };
-        r.onerror = function(){ MIC.sr = null; micEstado(false); toast('Não consegui ouvir — tente de novo'); };
+        r.onerror = function(ev){
+          var e = (ev && ev.error) || '';
+          r.onend = null; MIC.sr = null; micEstado(false);
+          if(e === 'aborted') return;
+          if(e === 'no-speech'){ toast('Não ouvi nada. Toque no microfone e fale mais perto'); return; }
+          gravarPergunta();   // no app do iPhone o reconhecimento existe mas é negado: grava e transcreve
+        };
         r.start();
         toast('Pode falar — eu paro sozinha quando você terminar');
         return;
@@ -11347,8 +11362,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       toast('Seu navegador não deixa gravar áudio aqui'); return;
     }
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+      // fechou a conversa antes de liberar o microfone
+      if(!$('chat').classList.contains('open')){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
       MIC.chunks = [];
-      MIC.mime = '';
+      MIC.mime = ''; MIC.descartar = false;
       ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus',''].some(function(t){
         if(!t || (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t))){ MIC.mime = t; return true; }
         return false;
@@ -11360,6 +11377,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       rec.onstop = function(){
         stream.getTracks().forEach(function(t){ t.stop(); });
         micEstado(false); MIC.rec = null;
+        if(MIC.descartar){ MIC.descartar = false; return; }
         if(!MIC.chunks.length){ toast('Não gravou nada'); return; }
         var blob = new Blob(MIC.chunks, { type: MIC.mime });
         if(blob.size > 2400000){ toast('Áudio longo demais — fale por até um minuto'); return; }
@@ -11401,7 +11419,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var t = document.createElement('div');
     t.className = 'typing'; t.innerHTML = '<i></i><i></i><i></i>';
     box.appendChild(t); box.scrollTop = box.scrollHeight;
-    apiFetch('/api/persi', { question: q, assunto: ASSUNTO })
+    apiFetch('/api/persi', { question: q, assunto: ASSUNTO, aula: CONT ? String(CONT.resumo || '') : '' })
     .then(function(r){ return r.json(); })
     .then(function(d){
       t.remove();
@@ -12034,7 +12052,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '31/12/2026 · voltar depois de faltar com um botão e reorganizar o plano com um toque, sem perder o que já fez; Falar conserta a gravação; botões no topo em todo verbo com mais de uma parte; música em rock';
+  var VERSAO = '31/12/2026 · Persi responde pela aula e não inventa lei; voltar depois de faltar com um botão e reorganizar o plano com um toque, sem perder o que já fez; Falar conserta a gravação; botões no topo em todo verbo com mais de uma parte; música em rock';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -14398,7 +14416,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 </script>
 <script src="/conteudo/diario.js?v=1" defer></script>
 <script src="/js/programas.js?v=1" defer></script>
-<script src="/js/cartoes.js?v=13" defer></script>
+<script src="/js/cartoes.js?v=14" defer></script>
 <script src="/js/video.js?v=1" defer></script>
-<script src="/js/leitura.js?v=6" defer></script>
+<script src="/js/leitura.js?v=7" defer></script>
 <script src="/rastreio.js?v=1" defer></script>

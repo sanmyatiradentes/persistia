@@ -153,27 +153,27 @@
     return '<div class="ld-lembrete"><button class="ld-fechar" data-ld="lembrete" aria-label="Fechar">×</button>' +
       '<b>🔔 Lembrete da Leitura do dia</b>' + corpo + '</div>';
   }
-  function chaveB64(b64) {
-    var pad = '='.repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
-    var arr = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i); return arr;
-  }
   function avisar(t) { if (typeof window.toast === 'function') window.toast(t); else alert(t); }
+  // a ligação do aparelho (e a troca de endereço vencido) está em js/cartoes.js, dividida com os lembretes do aluno
+  function conectarLeitura(hora, silencioso) {
+    return PersisPush.conectar(function (sub) {
+      return [{ acao: 'leitura_salvar', inscricao: sub.toJSON(), hora: hora, silencioso: !!silencioso,
+        fuso: Intl.DateTimeFormat().resolvedOptions().timeZone }];
+    }).then(function () { PersisPush.aviso('leitura', null); });
+  }
+  function sincronizarLeitura() {
+    var hora = lembreteLigado();
+    if (!hora || !window.PersisPush || !PersisPush.suporta) return;
+    var religar = function () { return conectarLeitura(lembreteLigado() || hora); };
+    if (Notification.permission !== 'granted') { PersisPush.aviso('leitura', religar); return; }
+    conectarLeitura(hora, true).catch(function (er) { if (!PersisPush.semRede(er)) PersisPush.aviso('leitura', religar); });
+  }
+  document.addEventListener('persis:push-novo', function () { setTimeout(sincronizarLeitura, 0); });
   function ligarLembrete() {
     var hora = (document.getElementById('ldLemHora') || {}).value || '07:00';
     Notification.requestPermission().then(function (perm) {
       if (perm !== 'granted') { avisar('Sem permissão, não dá para avisar. Libere as notificações do site nos ajustes.'); return; }
-      return navigator.serviceWorker.register('/sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
-        return fetch('/api/push').then(function (r) { return r.json(); }).then(function (d) {
-          return reg.pushManager.getSubscription().then(function (s) {
-            return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveB64(d.chave) });
-          });
-        });
-      }).then(function (sub) {
-        return fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ acao: 'leitura_salvar', inscricao: sub.toJSON ? sub.toJSON() : sub, hora: hora,
-            fuso: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
-      }).then(function (r) {
-        if (!r.ok) throw new Error('falhou');
+      return navigator.serviceWorker.register('/sw.js').then(function () { return conectarLeitura(hora); }).then(function () {
         gravar('persis_lembrete_leitura', { on: true, hora: hora });
         painelLembrete = false; render();
         avisar('Lembrete ligado: todo dia às ' + hora + ' ✓');
@@ -181,6 +181,7 @@
     }).catch(function () { avisar('Não consegui ligar agora. Tente de novo.'); });
   }
   function desligarLembrete() {
+    if (window.PersisPush) PersisPush.aviso('leitura', null);
     navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
       if (sub) fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'leitura_apagar', inscricao: sub.toJSON() }) });
     }).catch(function () {});
@@ -480,6 +481,7 @@
       }, 700);
     }
     if ('speechSynthesis' in window) speechSynthesis.getVoices();
+    setTimeout(sincronizarLeitura, 6000);   // se o aparelho perdeu a ligação, refaz sozinho (ou avisa)
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

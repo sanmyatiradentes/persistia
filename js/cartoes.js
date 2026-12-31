@@ -438,9 +438,88 @@
   function b64(s) { var p = '='.repeat((4 - s.length % 4) % 4), bin = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), o = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
   function api(corpo) {
     return fetch('/api/push', { method: corpo ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (window.TOKEN || '') }, body: corpo ? JSON.stringify(corpo) : undefined })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.erro || 'erro ' + r.status); return j; }); });
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var er = new Error(j.erro || 'erro ' + r.status); er.refazer = !!j.refazer; throw er; } return j; }); });
   }
   function inscricao() { return suporta ? navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }) : Promise.resolve(null); }
+
+  // Ligação do aparelho com o servidor, dividida entre os lembretes do aluno e o da Leitura do dia
+  // (js/leitura.js): o aparelho tem um endereço só. Se ele morreu (a Apple/Google invalidou), joga
+  // fora e cria outro; reenviar o velho diria "pronto" sem nunca chegar nada.
+  var fila = Promise.resolve();
+  function obter(morto) {
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (i) {
+        return i && morto === i.endpoint ? i.unsubscribe().then(function () { return null; }) : i;
+      }).then(function (i) {
+        return i || api().then(function (j) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(j.chave) }); });
+      });
+    });
+  }
+  // montar(insc) devolve os corpos a enviar, em ordem; se o endereço estiver vencido, refaz uma vez
+  function conectar(montar) {
+    function tentar(morto) {
+      return obter(morto).then(function (i) {
+        return montar(i).reduce(function (p, corpo) { return p.then(function () { return api(corpo); }); }, Promise.resolve())
+          .then(function () { if (morto) document.dispatchEvent(new CustomEvent('persis:push-novo')); return i; })
+          .catch(function (er) { if (er.refazer && !morto) return tentar(i.endpoint); throw er; });
+      });
+    }
+    var p = fila.then(function () { return tentar(null); });
+    fila = p.catch(function () {});
+    return p;
+  }
+  function semRede(er) { return navigator.onLine === false || er instanceof TypeError; }
+
+  // Aviso de que os lembretes pararam, com um botão que religa em um toque.
+  var parados = {};   // {aluno: fn, leitura: fn}: o que religar
+  function avisoReligar(quem, religar) {
+    if (religar) parados[quem] = religar; else delete parados[quem];
+    var d = $('pcReligar');
+    if (!Object.keys(parados).length) { if (d) d.remove(); return; }
+    if (d) return;
+    d = document.createElement('div'); d.id = 'pcReligar';
+    d.innerHTML = '<span>🔔 Seus lembretes pararam de chegar.</span><button class="pc-btn p" data-religar="1">Religar</button><button class="pc-mini" data-religar="x" aria-label="Dispensar">×</button>';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-religar]'); if (!b) return;
+      if (b.dataset.religar === 'x') { d.remove(); parados = {}; return; }
+      // o pedido de permissão tem de ser a primeira coisa do toque
+      var pedido = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
+      b.disabled = true; b.textContent = 'Religando…';
+      pedido.then(function (perm) {
+        if (perm !== 'granted') throw new Error('As notificações estão bloqueadas. No iPhone: Ajustes › Notificações › PersisteIA › Permitir. No Android: cadeado ao lado do endereço › Notificações › Permitir.');
+        return Object.keys(parados).reduce(function (p, q) { var fn = parados[q]; return p.then(fn).then(function () { delete parados[q]; }); }, Promise.resolve());
+      }).then(function () { d.remove(); aviso('Lembretes religados ✓'); })
+        .catch(function (er) { b.disabled = false; b.textContent = 'Religar'; aviso(er.message || 'Não consegui religar agora. Tente de novo.'); });
+    });
+  }
+  window.PersisPush = { suporta: suporta, conectar: conectar, aviso: avisoReligar, semRede: semRede };
+
+  // A pessoa ligou os lembretes do aluno neste aparelho? (antes de 31/12/2026 não havia a marca)
+  function alunoLigou(insc) {
+    var m = ler('persis_lembretes_ligado', null);
+    return m === true || (m === null && !!insc && !!ler('persis_lembretes', null));
+  }
+  function conectarAluno(confirmar) {
+    return conectar(function (i) {
+      return [corpoSalvar(i, cfg())].concat(confirmar ? [{ acao: 'teste', inscricao: i.toJSON(), confirmar: true }] : []);
+    }).then(function (i) { gravar('persis_lembretes_ligado', true); avisoReligar('aluno', null); return i; });
+  }
+  // A cada visita: fuso em dia e, se o aparelho perdeu a ligação, refaz sozinho (ou avisa).
+  function sincronizarAluno() {
+    if (!suporta || !window.TOKEN) return;
+    var religar = function () { return conectarAluno(true); };
+    inscricao().then(function (i) {
+      if (!alunoLigou(i)) {
+        if (ler('persis_lembretes_ligado', null) === null && ler('persis_lembretes', null) && Notification.permission === 'granted') avisoReligar('aluno', religar);
+        return;
+      }
+      if (Notification.permission !== 'granted') { avisoReligar('aluno', religar); return; }
+      return conectarAluno(false);
+    }).catch(function (er) { if (!semRede(er)) avisoReligar('aluno', religar); });
+  }
+  document.addEventListener('persis:push-novo', function () { setTimeout(sincronizarAluno, 0); });
+
   function corpoSalvar(insc, c) {
     var o = { acao: 'salvar', inscricao: insc.toJSON(), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Manaus' };
     TIPOS.forEach(function (t) { o[t.id] = { on: c[t.id].on, hora: c[t.id].hora }; });
@@ -454,7 +533,7 @@
       d.addEventListener('click', function (ev) { if (ev.target === d) d.hidden = true; }); }
     var c = cfg();
     inscricao().catch(function () { return null; }).then(function (insc) {
-      var ligado = !!insc && Notification.permission === 'granted';
+      var ligado = !!insc && Notification.permission === 'granted' && alunoLigou(insc);
       var avisoTxt = '';
       if (!suporta && ios && !instalado) avisoTxt = 'No iPhone, os lembretes só funcionam com a PersisteIA <b>instalada na tela de início</b>: no Safari, toque em <b>Compartilhar</b> ⬆️ e em <b>Adicionar à Tela de Início</b>. Abra pelo ícone e volte aqui.';
       else if (!suporta) avisoTxt = 'Este navegador não recebe notificações. No celular, use o Chrome (Android) ou instale a PersisteIA na tela de início (iPhone).';
@@ -499,23 +578,14 @@
       var pedido = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
       gravar('persis_lembretes', c);
       b.disabled = true; estado('Ligando…');
-      var jaLigado = false;
-      inscricao().then(function (i) { jaLigado = !!i && Notification.permission === 'granted'; return pedido; })
-        .then(function (perm) {
+      pedido.then(function (perm) {
           if (perm !== 'granted') throw new Error('As notificações foram bloqueadas. No iPhone: Ajustes › Notificações › PersisteIA › Permitir. No Android: cadeado ao lado do endereço › Notificações › Permitir. Depois tente de novo.');
-          return navigator.serviceWorker.ready;
+          return conectarAluno(true);   // só diz "Pronto!" se a notificação de confirmação for aceita
         })
-        .then(function (reg) {
-          return reg.pushManager.getSubscription().then(function (i) {
-            return i || api().then(function (j) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(j.chave) }); });
-          });
-        })
-        .then(function (insc) { return api(corpoSalvar(insc, c)).then(function () { return insc; }); })
-        .then(function (insc) { return jaLigado ? null : api({ acao: 'teste', inscricao: insc.toJSON(), confirmar: true }).catch(function () {}); })
         .then(function () {
           var r = TIPOS.filter(function (t) { return c[t.id].on; }).map(function (t) { return t.nome.split(' ')[0] + ' ' + c[t.id].hora; })
             .concat(VERBOS.filter(function (v) { return c.verbos[v.id].on; }).map(function (v) { return v.nome.split(' ')[0] + ' ' + c.verbos[v.id].hora; }));
-          estado('🔔 Pronto! ' + r.join(' · ') + '.' + (jaLigado ? '' : ' Chegou uma notificação confirmando os horários.'));
+          estado('🔔 Pronto! ' + r.join(' · ') + '.' + ' Enviamos uma notificação confirmando os horários.');
           setTimeout(function () { $('pcLb').hidden = true; }, 2200);
         })
         .catch(function (er) { estado(er.message || String(er), true); })
@@ -529,7 +599,10 @@
         .then(function () { b.disabled = false; });
     }
     if (a === 'desligar') {
-      inscricao().then(function (i) { if (!i) return; return api({ acao: 'apagar', inscricao: i.toJSON() }).catch(function () {}).then(function () { return i.unsubscribe(); }); })
+      gravar('persis_lembretes_ligado', false); avisoReligar('aluno', null);
+      // o lembrete da Leitura do dia usa o mesmo endereço: se estiver ligado, o endereço fica
+      var leitura = (ler('persis_lembrete_leitura', null) || {}).on;
+      inscricao().then(function (i) { if (!i) return; return api({ acao: 'apagar', inscricao: i.toJSON() }).catch(function () {}).then(function () { return leitura ? null : i.unsubscribe(); }); })
         .then(function () { estado('Lembretes desligados. Os dados deste aparelho foram apagados.'); setTimeout(abrirLembretes, 1400); });
     }
   });
@@ -579,11 +652,8 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') lerBilhete().then(abrirDestino); });
     // atalho das revisões acompanha a revisão do dia
     setInterval(pintarAtalhos, 3000); pintarAtalhos();
-    // mantém o fuso do aparelho em dia no servidor (viagem, horário de verão)
-    setTimeout(function () {
-      if (!suporta || !window.TOKEN || Notification.permission !== 'granted') return;
-      inscricao().then(function (i) { if (i) api(corpoSalvar(i, cfg())).catch(function () {}); });
-    }, 8000);
+    // mantém o fuso e a ligação do aparelho em dia no servidor
+    setTimeout(sincronizarAluno, 8000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
