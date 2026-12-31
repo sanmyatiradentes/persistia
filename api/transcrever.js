@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
   const b = req.body || {};
   const audio = String(b.audio_base64 || '');
   if (!audio) return res.status(400).json({ erro: 'Envie o áudio' });
-  if (audio.length > LIMITE) return res.status(413).json({ erro: 'Áudio longo demais — fale por até um minuto' });
+  if (audio.length > LIMITE) return res.status(413).json({ erro: 'Áudio longo demais — tente uma explicação mais curta' });
 
   const key = process.env.GEMINI_API_KEY;
   if (!key) return res.status(500).json({ erro: 'GEMINI_API_KEY não configurada' });
@@ -31,7 +31,7 @@ module.exports = async (req, res) => {
             'Transcreva a fala em português do Brasil, exatamente como foi dita. Devolva SOMENTE a transcrição, ' +
             'sem aspas, sem comentários e sem descrever o áudio. Se não houver fala inteligível, devolva uma string vazia.' }] },
           contents: [{ role: 'user', parts: [{ inlineData: { mimeType: b.mime || 'audio/webm', data: audio } }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } }
+          generationConfig: { temperature: 0, maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 0 } }
         })
       }
     );

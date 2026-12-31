@@ -51,10 +51,10 @@ const total = sql => banco.prepare('SELECT COUNT(*) n FROM ' + sql).get().n;
   let k = 0;
   const cartao = (t, frente, verso, dias = 1) => banco.prepare('INSERT INTO flashcards (id, aluno_id, frente, verso, origem, intervalo_dias, proxima_revisao, criado_em) VALUES (?,?,?,?,?,0,?,?)').run('n' + (++k), aluno, frente, verso, t && 'topico:' + t, ha(dias), ha(9));
   const dolo = topico(ed, 'Dolo e culpa');
-  cartao(dolo, 'O que é dolo eventual?', 'O agente assume o risco de produzir o resultado.');
-  cartao(dolo, 'Qual o conceito de **dolo eventual**?', 'Quando o agente assume o risco do resultado');              // reescrita
-  cartao(topico(copia, 'Dolo e culpa'), 'O que é dolo eventual?', 'Assumir o risco de produzir o resultado, pelo agente');   // cópia do edital
-  cartao(topico(outraData, 'Dolo e culpa'), 'Defina dolo eventual', 'O agente assume o risco de produzir o resultado');       // outra data
+  cartao(dolo, 'O que é dolo eventual?', 'O agente assume o risco de produzir o resultado.', 2);
+  cartao(dolo, 'Qual o conceito de **dolo eventual**?', 'Quando o agente assume o risco do resultado', 2);              // reescrita
+  cartao(topico(copia, 'Dolo e culpa'), 'O que é dolo eventual?', 'Assumir o risco de produzir o resultado, pelo agente', 2);   // cópia do edital
+  cartao(topico(outraData, 'Dolo e culpa'), 'Defina dolo eventual', 'O agente assume o risco de produzir o resultado', 2);       // outra data
   cartao(topico(outro, 'Inflação'), 'O que é inflação?', 'Alta geral de preços');                                            // outro concurso: fora
   cartao(topico(ed, 'Lei Orgânica do Município'), 'Quantos dias de férias?', '30 dias');                                                    // norma local suspensa
   for (let i = 1; i <= 24; i++) cartao(dolo, 'Pergunta ' + i, 'resposta ' + i);

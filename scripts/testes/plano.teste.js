@@ -42,6 +42,46 @@ const total = itens => Math.round(itens.reduce((n, i) => n + Number(i.horas), 0)
     });
   }
 
+  await teste('refazer e reorganizar nunca apagam o que já foi feito', async () => {
+    const x = await montar({ horas: 2, dias: 7, prova: mais(60) });
+    const ver = async () => (await chamar('cronograma', { token: x.token })).d;
+    for (let i = 0; i < 5; i++) assert.equal((await chamar('cronograma', { token: x.token, corpo: { concluir: (await ver()).hoje.cron_id } })).s, 200);
+    const a = await ver(), feitas = a.itens.filter(i => i.status === 'concluido').map(i => i.cron_id).sort(), assuntos = new Set(a.itens.map(i => i.topico_id)).size;
+    assert.equal(feitas.length, 5);
+    // um toque: muda o ritmo e as datas; as aulas são as mesmas
+    const r = await chamar('cronograma', { token: x.token, corpo: { reorganizar: true, horas_dia: 3 } });
+    assert.equal(r.s, 200); assert.equal(r.d.horas_dia, 3); assert.equal(r.d.dias_semana, 7);
+    const b = await ver(); conferir(b.itens.filter(i => i.status !== 'concluido'), { horas: 3, prova: mais(60) });
+    assert.deepEqual(b.itens.map(i => i.cron_id).sort(), a.itens.map(i => i.cron_id).sort());
+    const leve = await chamar('cronograma', { token: x.token, corpo: { reorganizar: true, horas_dia: 1, dias_semana: 5 } }); assert.equal(leve.d.dias_semana, 5);
+    const c = await ver(); conferir(c.itens.filter(i => i.status !== 'concluido'), { horas: 1, dias: 5, prova: mais(60) });
+    assert.ok(Math.abs(total(c.itens) - total(a.itens)) < 1);   // pedaços arredondados
+    // aula começada (só o Ler feito) também fica como estava
+    const meio = c.hoje, nomeMeio = meio.topico + (Number(meio.partes) > 1 ? ' (parte ' + meio.parte + ')' : '') + ' — ' + meio.disciplina;
+    assert.equal((await chamar('evento', { token: x.token, corpo: { tipo: 'leitura_teoria', assunto: nomeMeio, verbo: 'ler', status: 'concluido' } })).s, 200);
+    // refazer pela ordem do edital: as concluídas ficam, nenhum assunto some nem se repete
+    for (let k = 0; k < 2; k++) {
+      const g = await chamar('cronograma', { token: x.token, corpo: { gerar: true, horas_dia: 2, dias_semana: 7, ordem_estudo: k ? 'prioridade' : 'edital' } }); assert.equal(g.s, 200, JSON.stringify(g));
+      const d = await ver(); conferir(d.itens.filter(i => i.status !== 'concluido'), { horas: 2, prova: mais(60) });
+      assert.deepEqual(d.itens.filter(i => i.status === 'concluido').map(i => i.cron_id).sort(), feitas);
+      assert.deepEqual(d.itens.find(i => i.cron_id === meio.cron_id).verbos, ['ler']);
+      assert.equal(new Set(d.itens.map(i => i.topico_id)).size, assuntos); assert.equal(g.d.sessoes, d.itens.length); assert.ok(Math.abs(total(d.itens) - total(a.itens)) < 1);
+    }
+  });
+  await teste('faltou três dias: a aula perdida é a de hoje, sem fazer nada', async () => {
+    const x = await montar({ horas: 2, dias: 7 }), a = (await chamar('cronograma', { token: x.token })).d;
+    for (const i of a.itens) banco.prepare('UPDATE cronograma SET data = ? WHERE id = ?').run(mais(-3, i.data), i.cron_id);
+    const b = (await chamar('cronograma', { token: x.token })).d;
+    assert.equal(b.hoje.cron_id, a.hoje.cron_id); assert.equal(b.hoje.data, HOJE); assert.ok(b.replano.atrasadas > 0);
+    // o aviso diz quantas aulas e em quantos dias, dura até a última e some ao reorganizar
+    const n = a.itens.filter(i => mais(-3, i.data) < HOJE).length;
+    assert.equal(b.atraso.aulas, n); assert.equal(b.atraso.dias, 3); assert.equal(b.atraso.ate, mais(2));
+    await chamar('cronograma', { token: x.token, corpo: { concluir: b.hoje.cron_id } });
+    const c = (await chamar('cronograma', { token: x.token })).d; assert.equal(c.replano, null); assert.equal(c.atraso.aulas, n - 1);
+    await chamar('cronograma', { token: x.token, corpo: { reorganizar: true } });
+    assert.equal((await chamar('cronograma', { token: x.token })).d.atraso, null);
+  });
+
   await teste('muitos atrasos: 60 dias parados, prova em 15 dias', async () => {
     const x = await montar({ horas: 2, dias: 6, prova: mais(15) });
     // tudo marcado para trás e um dia com o que sobrou empilhado (o caso das 96h55)

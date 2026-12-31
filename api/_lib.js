@@ -185,6 +185,7 @@ const MIGRACOES = [
   'ALTER TABLE topicos ADD COLUMN incidencia REAL',
   'ALTER TABLE disciplinas ADD COLUMN questoes INTEGER',
   // 'prioridade' (o que mais cai primeiro) ou 'edital' (na ordem do documento)
+  'ALTER TABLE config ADD COLUMN atrasadas TEXT',
   'ALTER TABLE config ADD COLUMN ordem_estudo TEXT'
   // A ligação dos cronogramas antigos ao edital saiu daqui em 24/12/2026: já não havia
   // nenhum sem edital, e ela lia o cronograma inteiro toda vez que o servidor acordava.

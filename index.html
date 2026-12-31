@@ -2080,6 +2080,24 @@
   #planoBuscaRes .assd{display:block; width:100%; text-align:left; font:inherit; font-size:.86rem; line-height:1.35; padding:11px 14px; border:1px solid var(--line); border-radius:14px; background:var(--card); color:var(--ink); cursor:pointer}
   #planoBuscaRes .assd .ok{color:var(--accent)}
   .recentes{margin:0 0 14px}
+  .retomar{position:relative; background:var(--accent-soft); border:1.5px solid var(--accent); border-radius:20px; padding:16px; margin-bottom:14px; text-align:center}
+  .retomar > b{font:700 1.1rem "Bricolage Grotesque",sans-serif; display:block; padding:0 28px}
+  .retomar p{font-size:.88rem; line-height:1.5; margin:6px 0 12px}
+  .retomar .btn{width:100%; margin:0}
+  .retomar .lg-alt{display:block; margin:10px auto 0; font-size:.84rem}
+  .retomar .rt-x{position:absolute; top:6px; right:6px; width:36px; height:36px; border:none; background:none; color:var(--muted); font-size:1rem; cursor:pointer}
+  .reorg-link{display:block; margin:2px auto 16px; font-size:.84rem; padding:8px 12px}
+  #scr-hoje.primeiro .retomar, #scr-hoje.primeiro .reorg-link{display:none !important}
+  .reorg{position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center}
+  .reorg.open{display:flex}
+  .reorg-cx{background:var(--card); color:var(--ink); width:100%; max-width:480px; max-height:88vh; overflow-y:auto; border-radius:24px 24px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .reorg-t{display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:1.1rem}
+  .reorg-cx > p{font-size:.84rem; line-height:1.5; margin:4px 0 12px}
+  .reorg-op{display:flex; align-items:center; gap:12px; width:100%; text-align:left; border:1.5px solid color-mix(in srgb, var(--vc) 45%, transparent); background:color-mix(in srgb, var(--vc) 12%, var(--card)); color:var(--ink); border-radius:16px; padding:13px 14px; margin-bottom:9px; cursor:pointer; font:600 .95rem "Albert Sans",sans-serif}
+  .reorg-op i{font-style:normal; font-size:1.4rem; flex:none}
+  .reorg-op small{display:block; font-weight:500; font-size:.78rem; color:var(--muted); margin-top:2px}
+  .reorg-op:disabled{opacity:.5}
+  @media(min-width:520px){.reorg{align-items:center} .reorg-cx{border-radius:24px}}
   .recentes > b{display:block; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 6px 2px}
   .recentes .rl{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch}
   .recentes .rl::-webkit-scrollbar{display:none}
@@ -2087,10 +2105,12 @@
   .recentes button small{display:block; color:var(--muted); font-size:.7rem; margin-top:2px}
   /* no computador o título da aula fica no alto e "Voltar a uma aula" logo abaixo dele, ao lado dos verbos */
   @media(min-width:900px){
-    #scr-hoje:not(.primeiro){grid-template-rows:auto auto auto auto 1fr}
-    #scr-hoje:not(.primeiro) > .ringwrap{grid-row:2 / span 4}
+    #scr-hoje:not(.primeiro){grid-template-rows:auto auto auto auto auto auto 1fr}
+    #scr-hoje:not(.primeiro) > .ringwrap{grid-row:2 / span 6}
     #scr-hoje:not(.primeiro) > .hn-dia, #scr-hoje:not(.primeiro) > .hoje-nav, #scr-hoje:not(.primeiro) > #avisoReplano{grid-column:1}
-    #scr-hoje:not(.primeiro) > .recentes{grid-column:1; grid-row:5; margin-top:12px}
+    #scr-hoje:not(.primeiro) > .retomar{grid-column:1}
+    #scr-hoje:not(.primeiro) > .reorg-link{grid-column:1; grid-row:7; align-self:start}
+    #scr-hoje:not(.primeiro) > .recentes{grid-column:1; grid-row:6; margin-top:12px}
     #scr-hoje.primeiro{grid-template-rows:auto auto auto auto auto 1fr}
     #scr-hoje.primeiro > .ringwrap{grid-row:2 / span 5}
     #scr-hoje.primeiro > #guiaPrimeiro, #scr-hoje.primeiro > .hn-dia, #scr-hoje.primeiro > .hoje-nav, #scr-hoje.primeiro > #avisoReplano{grid-column:1}
@@ -2845,6 +2865,15 @@
       <button class="btn guia-btn" id="guiaBtn" onclick="guiaSeguir()">Começar pela leitura</button>
     </div>
 
+    <!-- voltou depois de faltar: um botão só, e reorganizar com um toque (31/12/2026) -->
+    <div class="retomar so-depois" id="retomar" style="display:none">
+      <button class="rt-x" onclick="fecharRetomar()" aria-label="Fechar">✕</button>
+      <b id="rtTit">💚 Que bom te ver de novo!</b>
+      <p id="rtTxt"></p>
+      <button class="btn" onclick="continuarDeOndeParei()">▶ Continuar de onde parei</button>
+      <button class="lg-alt" onclick="abrirReorganizar()">Reorganizar meu plano</button>
+    </div>
+
     <div class="hn-dia hn-fora so-depois"><span class="d" id="hnData">—</span><span class="tag" id="hnTag" style="display:none"></span></div>
     <div class="aulas-dia" id="aulasDia" style="display:none"></div>
     <div class="hoje-nav">
@@ -2888,6 +2917,7 @@
       <button class="rv-linha1" id="revLinha" style="display:none" onclick="atalhoRevisao()"></button>
     </div>
     <div class="recentes so-depois" id="aulasRecentes" style="display:none"></div>
+    <button class="lg-alt reorg-link so-depois" onclick="abrirReorganizar()">🗓 Reorganizar meu plano</button>
 
     <div class="trial" id="faixaTeste">
       <span id="faixaTxt">—</span>
@@ -3430,12 +3460,12 @@
           <p style="font-size:.8rem; margin:0 0 8px" id="prioTxt">—</p>
           <button class="btn small" id="prioBtn" onclick="calcularPrioridades()">Avaliar o que mais cai neste edital</button>
         </div>
-        <button class="btn small" style="margin-top:12px" id="ritmoBtn" onclick="salvarRitmo()">Aplicar e refazer o cronograma</button>
-        <p class="muted" style="font-size:.72rem; margin-top:8px">Mudar aqui redistribui o edital inteiro pelas horas novas. Um dia de 6 h recebe vários assuntos, com intervalo entre eles; o que já foi concluído volta para a fila.</p>
+        <button class="btn small" style="margin-top:12px" id="ritmoBtn" onclick="salvarRitmo()">Aplicar no meu plano</button>
+        <p class="muted" style="font-size:.72rem; margin-top:8px">Mudar aqui só reorganiza os dias. O que você já concluiu continua concluído, e não precisa colocar o edital de novo.</p>
       </div>
 
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:16px">
-        <button class="btn ghost small" onclick="refazerCronograma()">Refazer cronograma</button>
+        <button class="btn ghost small" onclick="abrirReorganizar()">🗓 Reorganizar meu plano</button>
         <button class="btn ghost small" onclick="trocarEdital()">Trocar de edital</button>
         <button class="btn ghost small" onclick="sair()">Sair da conta</button>
       </div>
@@ -3646,6 +3676,15 @@
       <div id="sgMinhas" style="margin-top:18px"></div>
     </div>
   </section>
+
+  <!-- reorganizar o plano: cada opção já aplica -->
+  <div class="reorg" id="reorg" role="dialog" aria-label="Reorganizar meu plano" onclick="if(event.target === this) fecharReorganizar()">
+    <div class="reorg-cx">
+      <div class="reorg-t"><b>Reorganizar meu plano</b><button class="iconbtn" onclick="fecharReorganizar()" aria-label="Fechar">✕</button></div>
+      <p class="muted">Um toque e pronto. O que você já fez continua feito, e não precisa colocar o edital de novo.</p>
+      <div id="reorgOps"></div>
+    </div>
+  </div>
 
   <!-- ================= JANELA DO VERBO (13/12/2026): cada verbo abre aqui, a tela Hoje fica limpa ================= -->
   <div id="vjan" role="dialog" aria-label="Atividade do verbo">
@@ -5924,20 +5963,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       .catch(function(){ toast('Não consegui salvar a data agora'); });
   }
 
-  function refazerCronograma(){
-    if(!confirm('Refazer o cronograma redistribui todos os assuntos do edital pelas horas que você tem por dia. O que já foi concluído volta para a fila. Continuar?')) return;
-    toast('Refazendo seu cronograma…');
-    // manda o ritmo junto: assim o que está na tela é o que vale
-    apiFetch('/api/cronograma', { gerar: true, horas_dia: selVal('rH', (REAL && REAL.horas_dia) || 2), dias_semana: selVal('rD', (REAL && REAL.dias_semana) || 6), ordem_estudo: ordemEscolhida() })
-      .then(function(r){ return r.json(); })
-      .then(function(x){
-        ESCOLHIDO = null; CONT = null; enterLoading(); carregarReal();
-        toast(x && x.ok
-          ? 'Cronograma refeito: ' + x.dias + ' dias, ' + porDiaTxt(x.sessoes_por_dia)
-          : 'Cronograma refeito ✓');
-      })
-      .catch(function(){ toast('Não consegui refazer agora'); });
-  }
 
   /* ---------- a projeção, dita com honestidade ----------
      Quando o edital não cabe no prazo, não adianta anunciar a data em que ele
@@ -6062,7 +6087,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         });
       }, Promise.resolve()).then(function(){
         btn.disabled = false;
-        $('prioTxt').innerHTML = '<b>Pronto.</b> Avaliei ' + feito + ' disciplinas. Toque em "Aplicar e refazer o cronograma" para o plano usar isso.';
+        $('prioTxt').innerHTML = '<b>Pronto.</b> Avaliei ' + feito + ' disciplinas. Toque em "🗓 Reorganizar meu plano" e depois em "Refazer tudo" para o plano usar isso.';
         toast('Prioridades calculadas — agora refaça o cronograma');
       });
     }).catch(function(){
@@ -6103,13 +6128,18 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   function salvarRitmo(){
     var h = selVal('rH', (REAL && REAL.horas_dia) || 2), d = selVal('rD', (REAL && REAL.dias_semana) || 6);
     var btn = $('ritmoBtn');
-    btn.disabled = true; btn.textContent = 'Redistribuindo o edital…';
+    btn.disabled = true; btn.textContent = 'Reorganizando…';
+    // só mudaram horas ou dias: as aulas continuam as mesmas, mudam as datas
+    if(REAL && ordemEscolhida() === (REAL.ordem_estudo || 'prioridade')){
+      pedirReorganizar(h, d).then(function(){ btn.disabled = false; btn.textContent = 'Aplicar no meu plano'; });
+      return;
+    }
     apiFetch('/api/aluno', { horas_dia: h, dias_semana: d })
       .catch(function(){})
       .then(function(){ return apiFetch('/api/cronograma', { gerar: true, horas_dia: h, dias_semana: d, ordem_estudo: ordemEscolhida() }); })
       .then(function(r){ return r.json(); })
       .then(function(x){
-        btn.disabled = false; btn.textContent = 'Aplicar e refazer o cronograma';
+        btn.disabled = false; btn.textContent = 'Aplicar no meu plano';
         if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui refazer agora'); return; }
         ESCOLHIDO = null; CONT = null;
         toast('Pronto: ' + fmtHoras(x.horas_dia) + ' por dia · ' + porDiaTxt(x.sessoes_por_dia) +
@@ -6117,7 +6147,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         carregarReal();
       })
       .catch(function(){
-        btn.disabled = false; btn.textContent = 'Aplicar e refazer o cronograma';
+        btn.disabled = false; btn.textContent = 'Aplicar no meu plano';
         toast('Sem conexão para refazer agora');
       });
   }
@@ -8302,6 +8332,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   /* ---------- Feynman: explicar em voz alta de verdade ---------- */
   // O aluno fala o tempo que quiser; só para quando ele toca no microfone de
   // novo. A fala é transcrita e comparada com os pontos que o assunto exige.
+  var FEYN_ESCREVER = '<p style="margin:10px 0 6px">Ou escreva aqui, que eu avalio do mesmo jeito:</p><textarea id="feynTx" rows="4" style="width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:12px; padding:10px; background:var(--card); color:var(--ink); font:inherit; font-size:16px"></textarea><button class="btn small" style="margin-top:8px" onclick="feynEscrito()">Avaliar o que escrevi</button>';
   var feynOn = false, FEY = { sr: null, texto: '', rec: null, chunks: [], mime: '', t0: 0, relogio: null };
 
   // "as palavras que importam" de um ponto-chave: fora as de ligação
@@ -8372,11 +8403,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(feynOn){ feynPararEAvaliar(); return; }
     var fb = $('feynFb');
     fb.className = 'fb'; fb.innerHTML = '';
-    FEY.texto = ''; FEY.t0 = Date.now();
+    FEY.texto = ''; FEY.base = ''; FEY.t0 = Date.now();
     feynOn = true; feynEstado(true); feynAoVivo('');
 
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if(SR){
+    // no celular e no app instalado o reconhecimento do navegador falha ou corta: grava e transcreve no servidor
+    var instalado = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    if(SR && !instalado && !/iPhone|iPad|Android/i.test(navigator.userAgent) && !(/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)){
       try {
         var r = new SR();
         r.lang = 'pt-BR'; r.continuous = true; r.interimResults = true;
@@ -8384,21 +8417,20 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         r.onresult = function(ev){
           var t = '';
           for(var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript + ' ';
-          FEY.texto = t.trim();
+          FEY.texto = (FEY.base + ' ' + t).trim();
           if(feynOn) feynAoVivo(FEY.texto);
         };
         // o navegador encerra sozinho em cada pausa: religamos enquanto o aluno não parar
         r.onend = function(){
-          if(!feynOn) return;
+          if(!feynOn || FEY.sr !== r) return;
+          FEY.base = FEY.texto;          // cada pausa recomeça a lista de resultados: o que já foi dito fica guardado
           try { r.start(); } catch(e){}
         };
         r.onerror = function(ev){
           if(!feynOn) return;
-          if(ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')){
-            feynOn = false; feynEstado(false); FEY.sr = null;
-            $('feynFb').className = 'fb no';
-            $('feynFb').innerHTML = '<b>Preciso da permissão do microfone.</b>Libere o microfone para este site e toque de novo.';
-          }
+          if(!ev || ev.error === 'no-speech' || ev.error === 'aborted' || FEY.texto) return;
+          FEY.sr = null; try { r.abort(); } catch(e){}
+          feynGravar();                  // reconhecimento indisponível aqui: grava
         };
         r.start();
         return;
@@ -8412,22 +8444,24 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       feynOn = false; feynEstado(false);
       $('feynFb').className = 'fb no';
-      $('feynFb').innerHTML = '<b>Seu navegador não deixa gravar aqui.</b>Tente pelo Chrome, ou escreva a explicação no verbo Digitar.';
+      $('feynFb').innerHTML = '<b>Seu navegador não deixa gravar aqui.</b>' + FEYN_ESCREVER;
       return;
     }
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
-      FEY.chunks = []; FEY.mime = '';
+      if(!feynOn){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }   // desistiu antes de liberar o microfone
+      FEY.t0 = Date.now(); FEY.chunks = []; FEY.mime = '';
       ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus',''].some(function(t){
         if(!t || (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t))){ FEY.mime = t; return true; }
         return false;
       });
-      var rec = FEY.mime ? new MediaRecorder(stream, { mimeType: FEY.mime }) : new MediaRecorder(stream);
+      var rec = FEY.mime ? new MediaRecorder(stream, { mimeType: FEY.mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream, { audioBitsPerSecond: 32000 });   // voz: uns 10 min cabem no envio
       FEY.mime = FEY.mime || rec.mimeType || 'audio/webm';
       FEY.rec = rec;
       rec.ondataavailable = function(e){ if(e.data && e.data.size) FEY.chunks.push(e.data); };
       rec.onstop = function(){
         stream.getTracks().forEach(function(t){ t.stop(); });
         FEY.rec = null;
+        if(FEY.descartar){ FEY.descartar = false; return; }
         if(!FEY.chunks.length){ feynAvaliar(''); return; }
         var blob = new Blob(FEY.chunks, { type: FEY.mime });
         if(blob.size > 3000000){ feynAvaliar(''); return; }
@@ -8447,7 +8481,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     }).catch(function(){
       feynOn = false; feynEstado(false);
       $('feynFb').className = 'fb no';
-      $('feynFb').innerHTML = '<b>Preciso da permissão do microfone.</b>Libere o microfone para este site e toque de novo.';
+      $('feynFb').innerHTML = '<b>Preciso da permissão do microfone.</b>Libere o microfone para este site e toque de novo.' + FEYN_ESCREVER;
     });
   }
 
@@ -8456,6 +8490,20 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(FEY.sr){ try { FEY.sr.onend = null; FEY.sr.onerror = null; FEY.sr.stop(); } catch(e){} FEY.sr = null; }
     if(FEY.rec){ try { FEY.rec.stop(); } catch(e){} return; }   // a avaliação vem no onstop
     feynAvaliar(FEY.texto);
+  }
+
+  // saiu do Falar com a gravação ligada: o que foi dito é avaliado; um toque sem querer é descartado
+  function feynSair(){
+    if(!feynOn) return;
+    if(Date.now() - FEY.t0 > 8000){ feynPararEAvaliar(); return; }
+    FEY.descartar = !!FEY.rec; feynOn = false; feynEstado(false);
+    if(FEY.sr){ var r = FEY.sr; FEY.sr = null; try { r.abort(); } catch(e){} }
+    if(FEY.rec){ try { FEY.rec.stop(); } catch(e){} }
+  }
+  function feynEscrito(){
+    var t = $('feynTx') ? $('feynTx').value.trim() : '';
+    if(t.split(/\s+/).length < 5){ toast('Escreva pelo menos uma frase'); return; }
+    FEY.t0 = 0; feynAvaliar(t);
   }
 
   // Nota de relevância: o quanto a explicação cobriu do que o assunto exige.
@@ -8512,7 +8560,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       fb.className = 'fb no';
       fb.innerHTML = '<b>Não consegui ouvir sua explicação.</b>' +
         'Confira se o microfone está liberado para este site e fale um pouco mais alto. ' +
-        'Se preferir, escreva a explicação no verbo <b>Digitar</b> — vale a mesma coisa para a memória.';
+        FEYN_ESCREVER;
       return;
     }
 
@@ -11622,6 +11670,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
   }
   function devolverVerbo(){
     if(!VJAN) return;
+    if(VJAN.v === 'falar') feynSair();
     VJAN.itens.forEach(function(it){ it.el.classList.remove('fora'); if(it.marca.parentNode){ it.marca.parentNode.insertBefore(it.el, it.marca); it.marca.remove(); } });
     PARTES_LER.forEach(function(p){ $(p[0]).classList.remove('fora'); }); $('cardRefazer').classList.remove('fora');
     if(VJAN.v === 'ler'){ pararFala(); stopTp(); stopEco(); $('leitor').classList.remove('open'); }
@@ -11985,7 +12034,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '31/12/2026 · botões no topo em todo verbo com mais de uma parte; seguir de um verbo para o outro; mapas em cada parágrafo; música em rock';
+  var VERSAO = '31/12/2026 · voltar depois de faltar com um botão e reorganizar o plano com um toque, sem perder o que já fez; Falar conserta a gravação; botões no topo em todo verbo com mais de uma parte; música em rock';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -12257,6 +12306,13 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     faseIr(minha, 'falhou', erro);
     $('lerIntro').textContent = 'Não consegui abrir a aula agora. Toque em “Tentar de novo agora”.';
   }
+  // Ao abrir o app, uma aula já concluída que tinha sido escolhida outro dia não segura a tela: vale a de hoje
+  var ABRIU = false;
+  function soltarConcluida(d){
+    if(ABRIU || !ESCOLHIDO) return;
+    var it = (d.itens || []).filter(function(x){ return x.cron_id === ESCOLHIDO; })[0];
+    if(it && it.status === 'concluido'){ ESCOLHIDO = null; try { localStorage.removeItem('persisteia_topico'); } catch(e){} }
+  }
   function carregarReal(){
     if(!(API && TOKEN)) return;
     var minha = ++CARGA, vivo = function(){ return minha === CARGA; };
@@ -12269,7 +12325,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     redeOuGuardado('/api/cronograma', REAL ? null : ['/api/cronograma'], function(d){ return !!d.hoje; }, vivo, function(x){
       var d = x.d; if(!vivo() || !d || !d.hoje) return;
       var antes = itemAtivo();
-      semDataDepoisDaProva(d);
+      semDataDepoisDaProva(d); soltarConcluida(d);
       if(antes && !ESCOLHIDO && antes.cron_id !== d.hoje.cron_id){
         if(!$('leitor').classList.contains('open') && !VJAN){ CONT = null; enterLoading(); REAL = d; carregarReal(); return; }
         ESCOLHIDO = antes.cron_id;       // já está lendo: não troca a aula debaixo do olho
@@ -12283,6 +12339,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         return apiFetch('/api/cronograma', { gerar: true }).then(function(){ carregarReal(); });
       }
       if(!d || !d.hoje){ faseIr(minha, d && !d.erro && x.s === 200 ? 'vazio' : 'falhou', d && d.erro); return; }
+      soltarConcluida(d); ABRIU = true;
       REAL = semDataDepoisDaProva(d);
       var it = itemAtivo();
       aplicarHojeReal(d, it);
@@ -12290,7 +12347,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
       registrarAberta(it);
       aplicarPlanoReal(d);
       CORES_DISC = null;            // cronograma novo, cores recalculadas
-      avisarReplano(d.replano, d);
+      avisarReplano(d.replano, d); pintarRetomar(d);
       // Primeiro pergunta só pelo que já está pronto (uma resposta, sem IA). Se a aula ainda não
       // foi escrita, aí sim saem os quatro blocos; a teoria aparece antes e o resto vai chegando.
       // Ao refazer, a teoria apaga os blocos antigos no servidor: os outros três só podem ser
@@ -13779,12 +13836,72 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     if(prox) prox.style.display = 'block';
   }
 
+  /* ---------- voltou depois de faltar / reorganizar com um toque (31/12/2026) ---------- */
+  // fica na tela até a última aula atrasada ser feita; o ✕ guarda só por hoje
+  function pintarRetomar(d){
+    var a = d && d.atraso, visto = ''; try { visto = localStorage.getItem('persisteia_retomar') || ''; } catch(e){}
+    var box = $('retomar'); if(!a || visto === hojeDia()){ box.style.display = 'none'; return; }
+    var voltou = d.replano && d.replano.atrasadas > 0;
+    $('rtTit').textContent = voltou ? '💚 Que bom te ver de novo!' : '💪 Você está recuperando';
+    $('rtTxt').innerHTML = (voltou ? 'Nada se perdeu. ' : '') + (a.aulas === 1 ? 'Falta só <b>1 aula</b>' : 'Faltam <b>' + a.aulas + ' aulas</b>') +
+      ' para você recuperar o que ficou para trás. ' + (a.aulas === 1 ? 'Ela já está' : 'Elas já estão') + ' no começo do seu plano: é só continuar.';
+    box.style.display = '';
+  }
+  function fecharRetomar(){ try { localStorage.setItem('persisteia_retomar', hojeDia()); } catch(e){} $('retomar').style.display = 'none'; }
+  function continuarDeOndeParei(){
+    var falta = VERBOS_ANEL.filter(function(x){ return !FEITOS[x[0]]; })[0];
+    focoVerbo(falta ? falta[0] : 'ler');
+  }
+  var REORG = [];
+  function abrirReorganizar(){
+    if(!REAL){ toast('Seu cronograma ainda está carregando'); return; }
+    var h = Number(REAL.horas_dia) || 2, c = REAL.cobertura || {}, leve = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8].filter(function(x){ return x < h; }).pop();
+    REORG = [{ i: '🌱', c: '#0B8562', t: 'Recomeçar hoje, no mesmo ritmo', s: fmtHoras(h) + ' por dia, a partir da aula que ficou esperando', h: h }];
+    if(leve) REORG.push({ i: '🌿', c: '#1E78C8', t: 'Deixar mais leve', s: fmtHoras(leve) + ' por dia', h: leve });
+    if(c.fora > 0 && c.horas_dia_que_cabe && c.horas_dia_que_cabe <= 8) REORG.push({ i: '🎯', c: '#C9581A', t: 'Fazer caber até a prova', s: fmtHoras(c.horas_dia_que_cabe) + ' por dia', h: c.horas_dia_que_cabe });
+    $('reorgOps').innerHTML = REORG.map(function(o, i){
+      return '<button class="reorg-op" style="--vc:' + o.c + '" onclick="reorganizar(' + i + ')"><i>' + o.i + '</i><span>' + o.t + '<small>' + o.s + '</small></span></button>'; }).join('') +
+      '<button class="reorg-op" style="--vc:#6D5BF5" onclick="fecharReorganizar(); irParaRitmo()"><i>⚙️</i><span>Escolher eu mesmo<small>horas por dia e dias da semana</small></span></button>';
+    $('reorgOps').innerHTML += '<button class="reorg-op" style="--vc:#CC3468" onclick="refazerTudo()"><i>🔄</i><span>Refazer tudo<small>monta de novo o que falta, começando pelo que mais cai. Algum conteúdo pode ficar de fora</small></span></button>';
+    $('reorg').classList.add('open');
+  }
+  function fecharReorganizar(){ $('reorg').classList.remove('open'); }
+  function reorganizar(i){
+    document.querySelectorAll('.reorg-op').forEach(function(b){ b.disabled = true; });
+    pedirReorganizar(REORG[i].h).then(function(ok){
+      if(ok) fecharReorganizar();
+      else document.querySelectorAll('.reorg-op').forEach(function(b){ b.disabled = false; });
+    });
+  }
+  function refazerTudo(){
+    var c = REAL.cobertura || {};
+    if(!confirm('Refazer tudo monta de novo as aulas que faltam, do que mais cai para o que menos cai. O que você já concluiu continua concluído.\n\n' +
+      (c.tem_prova && !c.prova_passou ? 'Se não couber tudo até a prova, o que menos cai pode ficar de fora.' : 'A ordem das próximas aulas vai mudar.') + '\n\nRefazer agora?')) return;
+    document.querySelectorAll('.reorg-op').forEach(function(b){ b.disabled = true; });
+    apiFetch('/api/cronograma', { gerar: true, horas_dia: Number(REAL.horas_dia) || 2, dias_semana: Number(REAL.dias_semana) || 6, ordem_estudo: 'prioridade' }).then(function(r){ return r.json(); }).then(function(x){
+      if(!x || !x.ok) throw 0;
+      ESCOLHIDO = null; try { localStorage.removeItem('persisteia_topico'); } catch(e){}
+      var k = x.cobertura || {};
+      fecharReorganizar(); CONT = null; enterLoading(); carregarReal();
+      toast(k.fora > 0 ? 'Plano refeito. Até a prova cabem ' + k.assuntos_dentro + ' de ' + k.assuntos + ' assuntos, começando pelos que mais caem.' : 'Plano refeito ✓ Cabe tudo.');
+    }).catch(function(){ document.querySelectorAll('.reorg-op').forEach(function(b){ b.disabled = false; }); toast('Não consegui refazer agora. Tente de novo.'); });
+  }
+  function pedirReorganizar(h, d){
+    return apiFetch('/api/cronograma', { reorganizar: true, horas_dia: h, dias_semana: d }).then(function(r){ return r.json(); }).then(function(x){
+      if(!x || !x.ok){ toast((x && x.erro) || 'Não consegui reorganizar agora. Tente de novo.'); return false; }
+      ESCOLHIDO = null; try { localStorage.removeItem('persisteia_topico'); } catch(e){}
+      toast('Plano reorganizado ✓ ' + fmtHoras(x.horas_dia) + ' por dia. O que você já fez continua feito.');
+      carregarReal();
+      return true;
+    }).catch(function(){ toast('Sem conexão para reorganizar agora'); return false; });
+  }
+
   // O plano se acertou sozinho: o aluno precisa saber, senão parece que o
   // sistema mexeu nas coisas dele pelas costas.
   function avisarReplano(rp, d){
     var c = (d && d.cobertura) || {}, naoCabe = c.fora > 0, dd = d ? d.dias_para_prova : null;
     rp = rp || {};
-    if(!rp.replanejado && !naoCabe){ if($('avisoReplano')) $('avisoReplano').remove(); return; }
+    if((!rp.replanejado || rp.atrasadas > 0) && !naoCabe){ if($('avisoReplano')) $('avisoReplano').remove(); return; }
     var cx = $('avisoReplano');
     if(!cx){
       cx = document.createElement('div');
@@ -13803,14 +13920,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
         'Nenhum dia passa das ' + fmtHoras(c.horas_dia) + ' que você informou. Por isso <b>faltam ' + fmtHoras(c.horas_fora) + '</b>: ' +
         'até a prova ' + quantoCabe(c) + ' ' + textoCaberia(c, dd) + '</p>' +
         '<p style="font-size:.78rem; margin-top:8px"><button class="lg-alt" style="padding:0" onclick="verOQueFicaDeFora()">Ver o que ficou de fora →</button><br>' +
-        '<button class="lg-alt" style="padding:0; margin-top:6px" onclick="irParaRitmo()">Ajustar minhas horas →</button></p>';
-    } else if(rp.atrasadas > 0){
-      txt = '<b>Seu plano se reorganizou sozinho.</b>' +
-        '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">' +
-        rp.atrasadas + (rp.atrasadas === 1 ? ' sessão ficou' : ' sessões ficaram') + ' para trás e ' +
-        (rp.atrasadas === 1 ? 'voltou' : 'voltaram') + ' para os próximos dias. Nada se perdeu.' +
-        (rp.termina_em ? ' Neste ritmo, você fecha o edital em <b>' + fmtData(rp.termina_em) + '</b>.' : '') +
-        '</p>';
+        '<button class="lg-alt" style="padding:0; margin-top:6px" onclick="abrirReorganizar()">Reorganizar meu plano →</button></p>';
     } else if(rp.corrigiu_excesso){
       txt = '<b>Acertei os dias que estavam cheios demais.</b>' +
         '<p style="font-size:.85rem; line-height:1.6; margin-top:6px">Agora nenhum dia passa das ' + fmtHoras(rp.carga_dia) + ' que você informou. O que sobrava foi para os dias seguintes, e nada se perdeu.' +

@@ -274,6 +274,7 @@ async function replanejar(db, alunoId, edital, op = {}) {
   });
   if (!comandos.length && !op.forcar) return null;       // já estava no melhor arranjo
   if (comandos.length) await db.batch(comandos, 'write');
+  if (atrasadas) await guardarAtrasadas(db, alunoId, linhas.filter(r => r.status !== 'concluido' && r.data < hoje).map(r => r.id));
   const fora = mapa.filter(m => !antesDaProva(m.data, dataProva, hoje));
   return {
     replanejado: true, atrasadas, reagendadas: mapa.length, corrigiu_excesso: acima, carga_dia: horasDia,
@@ -282,4 +283,14 @@ async function replanejar(db, alunoId, edital, op = {}) {
   };
 }
 
-module.exports = { HORAS_MIN, HORAS_MAX, EPS, limitarHoras, limitarDias, calendario, ehDiaDeEstudo, semRepetidas, marcarPedacos, totais, totaisDosAlunos, distribuir, distribuirMelhor, horasQueCabem, cobertura, replanejar };
+// As aulas que ficaram para trás, para o aviso "em N dias você põe em dia" durar até a última delas,
+// em qualquer aparelho. Reorganizar ou refazer o plano zera a lista.
+async function lerAtrasadas(db, alunoId) {
+  try { return JSON.parse(((await db.execute({ sql: 'SELECT atrasadas FROM config WHERE aluno_id = ?', args: [alunoId] })).rows[0] || {}).atrasadas || '[]'); } catch (_) { return []; }
+}
+async function guardarAtrasadas(db, alunoId, ids) {
+  const l = ids.length ? [...new Set((await lerAtrasadas(db, alunoId)).concat(ids))].slice(-400) : [];
+  await db.execute({ sql: 'INSERT INTO config (aluno_id, atrasadas) VALUES (?,?) ON CONFLICT(aluno_id) DO UPDATE SET atrasadas = excluded.atrasadas', args: [alunoId, JSON.stringify(l)] });
+}
+
+module.exports = { lerAtrasadas, guardarAtrasadas, HORAS_MIN, HORAS_MAX, EPS, limitarHoras, limitarDias, calendario, ehDiaDeEstudo, semRepetidas, marcarPedacos, totais, totaisDosAlunos, distribuir, distribuirMelhor, horasQueCabem, cobertura, replanejar };

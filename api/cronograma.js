@@ -4,7 +4,7 @@
 // GET                      → {hoje, proximos, resumo}
 const { getDb, ensureSchema, agora, id, alunoDoToken, cors, editalAtivo, hojeLocal, diasAte } = require('./_lib');
 const { agendarRevisao } = require('./_revisao');
-const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, marcarPedacos, totais, cobertura, replanejar } = require('./_plano');
+const { EPS, limitarHoras, limitarDias, calendario, semRepetidas, marcarPedacos, totais, cobertura, replanejar, lerAtrasadas, guardarAtrasadas } = require('./_plano');
 const { distinguir } = require('./_partes');
 const { assuntosRepetidos, tamanhoDoAssunto } = require('./_repetidos');
 
@@ -77,6 +77,23 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, proximo });
     }
 
+    // Reorganizar com um toque: muda só os dias. As aulas (e o que já foi escrito e feito nelas) são as mesmas.
+    if (req.method === 'POST' && (req.body || {}).reorganizar) {
+      const h = Number(req.body.horas_dia), d = Number(req.body.dias_semana);
+      if (h > 0 || (d >= 1 && d <= 7)) {
+        await db.execute({
+          sql: `INSERT INTO config (aluno_id, horas_dia, dias_semana, atualizado_em) VALUES (?,?,?,?)
+                ON CONFLICT(aluno_id) DO UPDATE SET horas_dia = COALESCE(excluded.horas_dia, config.horas_dia),
+                  dias_semana = COALESCE(excluded.dias_semana, config.dias_semana), atualizado_em = excluded.atualizado_em`,
+          args: [aluno.id, h > 0 ? limitarHoras(h) : null, d >= 1 && d <= 7 ? Math.round(d) : null, agora()]
+        });
+      }
+      const rp = await replanejar(db, aluno.id, edital, { forcar: true });
+      await guardarAtrasadas(db, aluno.id, []);
+      const c = (await db.execute({ sql: 'SELECT horas_dia, dias_semana FROM config WHERE aluno_id = ?', args: [aluno.id] })).rows[0] || {};
+      return res.status(200).json({ ok: true, horas_dia: limitarHoras(c.horas_dia), dias_semana: limitarDias(c.dias_semana), termina_em: rp ? rp.termina_em : null, nao_coube: rp ? rp.nao_coube : 0 });
+    }
+
     if (req.method === 'POST' && (req.body || {}).gerar) {
       // As horas podem vir no próprio pedido. Antes só vinham da tabela config,
       // e quem já tinha uma configuração antiga via a escolha nova ser ignorada
@@ -113,6 +130,20 @@ module.exports = async (req, res) => {
       const ocultos = await assuntosRepetidos(db, aluno.id);
       tops.rows = tops.rows.filter(t => !ocultos.has(t.topico_id));
       if (!tops.rows.length) return res.status(422).json({ erro: 'Edital sem tópicos' });
+      const nAssuntos = tops.rows.length;
+      // Refazer não apaga o que o aluno já fez (31/12/2026): assunto com sessão concluída fica como está,
+      // inclusive as partes que faltam dele; só o que ainda não começou é montado de novo.
+      // Aula começada (algum verbo feito) também fica, para o aluno achar tudo como deixou.
+      const mexidas = (await db.execute({ sql: 'SELECT DISTINCT assunto FROM progresso WHERE aluno_id = ?', args: [aluno.id] })).rows.map(r => String(r.assunto || ''));
+      const comecados = JSON.stringify(mexidas.length ? tops.rows.filter(t => mexidas.some(a => a === t.nome + ' — ' + t.disciplina ||
+        (a.startsWith(t.nome + ' (parte ') && a.endsWith(' — ' + t.disciplina)))).map(t => t.topico_id) : []);
+      const FICAM = `(SELECT topico_id FROM cronograma WHERE aluno_id = ? AND edital_id = ? AND (status = 'concluido' OR topico_id IN (SELECT value FROM json_each(?))))`;
+      const guardadas = (await db.execute({
+        sql: 'SELECT topico_id, ordem FROM cronograma WHERE aluno_id = ? AND edital_id = ? AND topico_id IN ' + FICAM,
+        args: [aluno.id, edital.id, aluno.id, edital.id, comecados]
+      })).rows;
+      const iniciados = new Set(guardadas.map(r => r.topico_id));
+      tops.rows = tops.rows.filter(t => !iniciados.has(t.topico_id));
 
       // ---- ORDEM DE ESTUDO ----------------------------------------------
       // Quando o edital não cabe inteiro antes da prova, o que fica de fora não
@@ -305,8 +336,9 @@ module.exports = async (req, res) => {
       const listaDatas = plano.map(() => proximoDia());
       // Apaga só o cronograma DESTE edital, e grava o novo no mesmo pacote: dois pedidos
       // ao mesmo tempo gravavam o plano duas vezes, com as horas em dobro.
-      let ordem = 0, totalHoras = 0;
-      const comandos = [{ sql: 'DELETE FROM cronograma WHERE aluno_id = ? AND edital_id = ?', args: [aluno.id, edital.id] }];
+      const ordem0 = guardadas.reduce((m, r) => Math.max(m, (Number(r.ordem) || 0) + 1), 0);
+      let ordem = ordem0, totalHoras = 0;
+      const comandos = [{ sql: 'DELETE FROM cronograma WHERE aluno_id = ? AND edital_id = ? AND topico_id NOT IN ' + FICAM, args: [aluno.id, edital.id, aluno.id, edital.id, comecados] }];
       for (let i = 0; i < plano.length; i++) {
         for (const s of plano[i]) {
           comandos.push({
@@ -317,28 +349,30 @@ module.exports = async (req, res) => {
         }
       }
       await db.batch(comandos, 'write');
+      await guardarAtrasadas(db, aluno.id, []);
       const contaDaProva = { dataProva: provaG, hoje: hojeG, horasDia, diasSemana: dias };
-      let cob = cobertura(plano.flat(), contaDaProva);
+      let cob = cobertura(plano.flat(), contaDaProva), fim = listaDatas[listaDatas.length - 1], nDias = plano.length;
       // ficou algo de fora: tenta aproveitar cada hora livre antes da prova
-      if (cob.fora) {
-        const rp = await replanejar(db, aluno.id, edital, { forcar: true, soSeMelhorar: cob.fora }).catch(() => null);
-        if (rp) {
+      if (cob.fora || iniciados.size) {
+        const rp = await replanejar(db, aluno.id, edital, iniciados.size ? { forcar: true } : { forcar: true, soSeMelhorar: cob.fora }).catch(() => null);
+        if (rp || iniciados.size) {
           const at = await db.execute({ sql: `SELECT c.id, c.topico_id, c.data, c.status, c.parte, c.horas, t.nome AS topico, t.incidencia, d.nome AS disciplina
             FROM cronograma c JOIN topicos t ON t.id = c.topico_id JOIN disciplinas d ON d.id = t.disciplina_id
             WHERE c.aluno_id = ? AND c.edital_id = ? ORDER BY c.ordem`, args: [aluno.id, edital.id] });
           cob = cobertura(at.rows, contaDaProva);
+          if (iniciados.size) { fim = (rp && rp.termina_em) || fim; nDias = new Set(at.rows.filter(r => r.status !== 'concluido').map(r => r.data)).size; }
         }
       }
       return res.status(200).json({
-        ok: true, itens: ordem, sessoes: ordem, assuntos: tops.rows.length, dias: plano.length,
+        ok: true, itens: ordem - ordem0 + guardadas.length, sessoes: ordem - ordem0 + guardadas.length, assuntos: nAssuntos, dias: nDias,
         horas_totais: Math.round(totalHoras * 10) / 10,
         // a primeira sessão: o site já pede a aula dela enquanto a pessoa espera o plano
         primeira: plano[0] && plano[0][0] ? { topico_id: plano[0][0].topico_id, parte: plano[0][0].parte } : null,
         horas_dia: horasDia, dias_semana: dias,
         ordem_estudo: ordemEscolhida,
         // quanto o dia realmente ficou cheio — é isto que a aluna quer conferir
-        sessoes_por_dia: plano.length ? Math.round((ordem / plano.length) * 10) / 10 : 0,
-        termina_em: listaDatas[listaDatas.length - 1],
+        sessoes_por_dia: plano.length ? Math.round(((ordem - ordem0) / plano.length) * 10) / 10 : 0,
+        termina_em: fim,
         data_prova: provaG, dias_para_prova: diasAte(provaG),
         cobertura: cob
       });
@@ -429,8 +463,16 @@ module.exports = async (req, res) => {
       }));
     } catch (_) {}
 
+    // quantas aulas atrasadas ainda faltam e em quantos dias de estudo elas ficam em dia
+    let atraso = null;
+    try {
+      const ids = new Set(await lerAtrasadas(db, aluno.id));
+      const l = ids.size ? todos.filter(r => ids.has(r.cron_id) && r.status !== 'concluido') : [];
+      if (l.length) { const ds = [...new Set(l.map(r => r.data))].sort(); atraso = { aulas: l.length, dias: ds.length, ate: ds[ds.length - 1] }; }
+    } catch (_) {}
+
     return res.status(200).json({
-      recentes,
+      atraso, recentes,
       edital: edital.titulo, edital_id: edital.id, banca: edital.banca || null, data_prova: dataProvaFinal, dias_para_prova: diasAte(dataProvaFinal),
       formato: (() => { try { return edital.formato ? JSON.parse(edital.formato) : null; } catch (_) { return null; } })(),
       // o app precisa saber com que ritmo o plano foi montado, para mostrar e
