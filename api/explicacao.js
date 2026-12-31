@@ -68,8 +68,12 @@ module.exports = async (req, res) => {
     '\n\n<aula>\n' + String(b.aula || '').slice(0, 14000) + '\n</aula>' +
     '\n\n<fala_do_aluno>\n' + texto + '\n</fala_do_aluno>';
   try {
-    const d = JSON.parse(await chamarGemini(SIS, pedido, SCHEMA, MODELO_LEVE, { raciocinio: 1024 }));
-    return res.status(200).json(avaliar(d, pontos, texto));
+    // duas avaliações ao mesmo tempo e vale a melhor: às vezes a IA vê erro em fala certa.
+    // Fala errada continua baixa, porque as duas têm o mesmo teto.
+    const uma = () => chamarGemini(SIS, pedido, SCHEMA, MODELO_LEVE, { raciocinio: 1024 }).then(t => avaliar(JSON.parse(t), pontos, texto));
+    const l = await Promise.allSettled([uma(), uma()]), boas = l.filter(x => x.status === 'fulfilled').map(x => x.value);
+    if (!boas.length) throw l[0].reason;
+    return res.status(200).json(boas.sort((x, y) => y.nota - x.nota)[0]);
   } catch (e) {
     const f = falhaIA(e, 'Não consegui avaliar agora');
     return res.status(f.status).json(f.corpo);
