@@ -16,7 +16,7 @@ globalThis.fetch = async (u, o) => {
     assert.equal(conferir(bom, P1).ramos.length, 2);
     const com = r => conferir({ centro: bom.centro, ramos: bom.ramos.concat([r]) }, P1).ramos.length;
     assert.equal(com({ icone: 'x', rotulo: 'Prazo', texto: 'anular em 10 anos' }), 2);
-    assert.equal(com({ icone: 'x', rotulo: 'Rição', texto: 'a lei autoriza' }), 2); assert.equal(com({ icone: 'x', rotulo: 'Lei', texto: 'dissipação do princípio fundamental' }), 2);
+    assert.equal(com({ icone: 'x', rotulo: 'Rição luso-espanhola', texto: 'a lei autoriza' }), 2); assert.equal(com({ icone: 'x', rotulo: 'Lei', texto: 'dissipação do princípio fundamental' }), 2);
     assert.equal(com({ icone: 'texto', rotulo: 'Servidor', texto: 'não pode agir por vontade própria' }), 3);
     const E = 'Os erros comuns da banca neste ponto: afirmar que o sigilo é absoluto e que o prazo é de 10 anos, quando a lei traz exceções.';
     const er = conferir({ centro: 'Erros da banca', ramos: [{ icone: '🔒', rotulo: 'Sigilo', texto: 'sigilo é absoluto' }, { icone: '❌', rotulo: 'Sigilo', texto: 'Errado: dizer que o sigilo é absoluto' }, { icone: '⏳', rotulo: 'Prazo', texto: 'Errado: prazo de 10 anos' }] }, E);
@@ -41,7 +41,7 @@ globalThis.fetch = async (u, o) => {
   });
   await teste('mapa que não se sustenta: tenta duas vezes, fica sem ele e não pede de novo', async () => {
     banco.prepare('UPDATE conteudos SET json = ? WHERE topico_id = ?').run(JSON.stringify({ resumo: [P1, P2, P2 + ' Outra frase.'].join('\n\n'), questoes: [], questoes_me: [] }), 't');
-    responder = () => [{ n: 3, centro: 'Xadrez', ramos: [] }]; const n = pedidos.length;
+    responder = () => [{ n: 3, centro: 'Xadrez medieval', ramos: [] }]; const n = pedidos.length;
     const r = await ver(); assert.equal(r.d.mapas[2].m, null); assert(r.d.mapas[0].m); assert.equal(pedidos.length, n + 2); await ver(); assert.equal(pedidos.length, n + 2);
   });
   await teste('tela: o respiro não corta abreviação, negrito nem palavras', () => {

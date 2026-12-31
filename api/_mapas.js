@@ -8,7 +8,7 @@ const MODELO = process.env.GEMINI_MAPAS_MODEL || 'gemini-3.6-flash';
 
 const cru = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const paragrafosDe = resumo => String(resumo || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
-const marca = p => 'v4:' + crypto.createHash('sha1').update(p).digest('hex');
+const marca = p => 'v5:' + crypto.createHash('sha1').update(p).digest('hex');
 const numeros = t => (cru(t).match(/\d+(?:[.,]\d+)*/g) || []);
 const DE_ERRO = /\b(erros?|armadilhas?|pegadinhas?|confus[aã]o|confundir|equ[ií]vocos?)\b/i, AVISA = /errad|confund|confus|troc|fals[ao]|armadilh|cilada|cuidado|evit|\bn[aã]o (é|e|s[aã]o|confund|se)\b|\bcerto\b/i;
 const palavras = t => cru(t).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(x => x.length >= 5 && !/^\d/.test(x));
@@ -41,14 +41,14 @@ const EXTENSO = { um: 1, uma: 1, primeir: 1, dois: 2, duas: 2, segund: 2, tres: 
 function conferir(m, paragrafo, aula) {
   const nums = new Set(numeros(paragrafo)), base = cru(aula || paragrafo);
   for (const k of Object.keys(EXTENSO)) if (new RegExp('\\b' + k + (k.length > 5 ? '[oa]' : '') + '\\b').test(cru(paragrafo))) nums.add(String(EXTENSO[k]));   // "três vezes" vira "3 vezes"
-  // o texto do ramo pode ter uma palavra de ligação que não está na aula; o rótulo e o centro, nenhuma
+  // cada trecho pode ter uma palavra de ligação que não está na aula; número, nenhum
   const firme = (t, folga) => numeros(t).every(x => nums.has(x)) && palavras(t).filter(x => !LIVRES.has(x) && !base.includes(x.slice(0, Math.max(4, Math.min(7, x.length - 2))))).length <= (folga || 0);
   const vistos = new Set();
   const ramos = ((m && m.ramos) || []).map(r => ({
     icone: (String(r.icone || '').match(/\p{Extended_Pictographic}\uFE0F?/u) || ['🔹'])[0], rotulo: limpa(r.rotulo, 40), texto: limpa(r.texto, 200).replace(/^\p{Ll}/u, x => x.toUpperCase())
-  })).filter(r => r.rotulo && r.texto && firme(r.rotulo) && firme(r.texto, 1) && r.texto.split(' ').length <= 16 && (!DE_ERRO.test(paragrafo) || !DE_ERRO.test(m.centro + ' ' + paragrafo.slice(0, 160)) || AVISA.test(r.rotulo + ' ' + r.texto)) && !vistos.has(cru(r.texto)) && vistos.add(cru(r.texto))).slice(0, 4);
+  })).filter(r => r.rotulo && r.texto && firme(r.rotulo, 1) && firme(r.texto, 1) && r.texto.split(' ').length <= 16 && (!DE_ERRO.test(paragrafo) || !DE_ERRO.test(m.centro + ' ' + paragrafo.slice(0, 160)) || AVISA.test(r.rotulo + ' ' + r.texto)) && !vistos.has(cru(r.texto)) && vistos.add(cru(r.texto))).slice(0, 4);
   const centro = limpa(m && m.centro, 60);
-  return centro && firme(centro) && ramos.length >= 2 ? { centro, ramos } : null;
+  return centro && firme(centro, 1) && ramos.length >= 2 ? { centro, ramos } : null;
 }
 
 async function pedir(faltam, info) {
@@ -56,7 +56,7 @@ async function pedir(faltam, info) {
   const texto = faltam.map(i => `[${i + 1}] ${info.paragrafos[i]}`).join('\n\n');
   const r = JSON.parse(await chamarGemini(SIS, `Disciplina: ${info.disciplina || ''}\nAssunto: ${info.topico || ''}\n\n${texto}`, SCHEMA, MODELO, { raciocinio: 0, timeoutMs: 40000, orcamentoMs: 60000 }));
   const feitos = {};
-  for (const m of r.mapas || []) { const i = Number(m.n) - 1; if (faltam.includes(i)) { const ok = conferir(m, info.paragrafos[i], aula); if (ok) feitos[i] = ok; } }
+  for (const m of r.mapas || []) { const i = Number(m.n) - 1; if (faltam.includes(i)) { const ok = conferir(m, info.paragrafos[i], aula); if (ok) feitos[i] = ok; else console.log('[mapas] sem sustentação', JSON.stringify(m).slice(0, 700)); } }
   return feitos;
 }
 
