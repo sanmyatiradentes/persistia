@@ -46,12 +46,15 @@ module.exports = async (req, res) => {
   try {
     const d = JSON.parse(await chamarGemini(SIS, pedido, SCHEMA, MODELO_LEVE));
     const idx = new Set((d.cobertos || []).map(Number).filter(i => i >= 0 && i < pontos.length));
+    // a nota da IA tem teto: o que faltou explicar e o que foi dito errado aparecem no número
+    const nErros = (d.erros || []).filter(e => e && e.trecho && e.correcao).length;
+    const teto = (pontos.length ? 40 + 60 * pontos.filter((_, i) => idx.has(i)).length / pontos.length : 100) - 15 * Math.min(2, nErros);
     return res.status(200).json({
       cobertos: pontos.filter((_, i) => idx.has(i)),
       faltaram: pontos.filter((_, i) => !idx.has(i)),
       erros: (d.erros || []).filter(e => e && e.trecho && e.correcao).slice(0, 4),
       comentario: String(d.comentario || '').slice(0, 600),
-      nota: Math.max(0, Math.min(100, Math.round(Number(d.nota) || 0)))
+      nota: Math.max(0, Math.min(Math.round(teto), Math.round(Number(d.nota) || 0)))
     });
   } catch (e) {
     const f = falhaIA(e, 'Não consegui avaliar agora');
