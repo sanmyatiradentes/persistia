@@ -9,6 +9,7 @@ const { getDb, ensureSchema, agora, alunoDoToken, cors, acessoDoAluno, chamarGem
 const { consertarAcentos } = require('./_fala');
 const { problemaDoMacete, refazerMacete } = require('./_macete');
 const { revisarGrafia, trocarGrafia } = require('./_grafia');
+const { mapasDaAula } = require('./_mapas');
 const { fonteOficial } = require('./_fontes');
 const { normaLocal, registroDaNorma, regrasDaNorma, conferirPeloTexto, sanearSelos } = require('./_normas');
 const { conferirNoPlanalto } = require('./_leis');
@@ -430,6 +431,17 @@ module.exports = async (req, res) => {
         await db.execute({ sql: 'UPDATE conteudos SET json = ? WHERE topico_id = ?', args: [JSON.stringify(p), chave] });
       }
       return res.status(200).json(comoMostrar(semRepetidosNaAula(limpar(p)), contextoAula));
+    }
+
+    // ?mapas=1 — o mapa mental de cada parágrafo da aula já escrita (ver _mapas.js). Nunca escreve a aula.
+    if (url.searchParams.get('mapas')) {
+      const g = await db.execute({ sql: 'SELECT topico_id, json FROM conteudos WHERE topico_id IN (?,?)', args: [chave, chave + '::texto'] });
+      const l = g.rows.find(r => r.topico_id === chave) || g.rows[0];
+      let p = null;
+      try { p = l ? JSON.parse(l.json) : null; } catch (_) { /* aula estragada: sem mapas */ }
+      if (!p || !p.resumo) return res.status(202).json({ pendente: true });
+      const mapas = await mapasDaAula(db, mostrar(limpar(p)).resumo, { topico: t.rows[0].topico, disciplina: t.rows[0].disciplina });
+      return res.status(200).json({ mapas });
     }
 
     // ?refazer=1 joga fora o conteúdo guardado e gera outro do zero
