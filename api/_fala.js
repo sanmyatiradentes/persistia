@@ -145,11 +145,11 @@ function letraEmPartes(letra) {
   return saida.join('\n').trim();
 }
 
+const RITMO = 'Rock brasileiro';
 function pedidoDeMusica(m) {
-  // só o gênero: nome de artista faz o modelo recusar
-  const estilo = String((m && m.estilo) || '').split(/[,(;–—]| - | no estilo | ao estilo | tipo | como | à la /i)[0].trim().slice(0, 40) || 'forró';
-  return 'Crie uma música brasileira completa de ' + estilo + ', animada e dançante, com cerca de 1 minuto e meio. ' +
-    'Batida marcante e percussão típica do gênero, baixo presente e instrumentos reais do começo ao fim. Introdução instrumental curta, de 4 segundos. ' +
+  // sempre rock (31/12/2026): a letra é a mesma que a aula já tinha, qualquer que fosse o ritmo sugerido
+  return 'Crie uma música completa de rock brasileiro, animada e empolgante, com cerca de 1 minuto e meio. ' +
+    'Guitarras elétricas com riff marcante, baixo presente e bateria firme do começo ao fim, refrão para cantar junto. Nada de samba, pagode, forró ou percussão de samba. Introdução instrumental curta, de 4 segundos. ' +
     'Voz cantada em português do Brasil, com sotaque brasileiro e dicção muito clara, na frente dos instrumentos: é uma música para decorar matéria de concurso. ' +
     'Cante exatamente esta letra, sem trocar nem inventar palavras, com o refrão mais forte:\n\n' + letraEmPartes(paraFala(m && m.letra).slice(0, 2500));
 }
@@ -186,4 +186,4 @@ function somDaResposta(d) {
 // o áudio e a imagem de um aluno servirem a todos os que têm aquele mesmo texto de aula.
 const marcaDoTexto = t => require('crypto').createHash('sha1').update(semAcento(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()).digest('hex');
 
-module.exports = { marcaDoTexto, semAcento, faltaAcento, aplicarAcentos, acentuar, consertarAcentos, paraFala, paraMp3, letraEmPartes, pedidoDeMusica, cantar, somDaResposta };
+module.exports = { RITMO, marcaDoTexto, semAcento, faltaAcento, aplicarAcentos, acentuar, consertarAcentos, paraFala, paraMp3, letraEmPartes, pedidoDeMusica, cantar, somDaResposta };

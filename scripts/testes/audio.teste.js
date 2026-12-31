@@ -52,7 +52,7 @@ const por = (id, extra) => banco.prepare('INSERT OR REPLACE INTO conteudos (topi
     const r = await pedir({ refazer: true, aceita_url: true }, 'musica');
     assert.equal(r.d.cantada, true); assert(/^https:\/\/blob\.test\/voz\/musica/.test(r.d.url));
     const m = pedidos.filter(p => /lyria-4/.test((p.corpo || {}).model))[0].corpo.input;
-    assert(/\[Chorus\]\nO céu é verde na questão/.test(m) && /de Samba,/.test(m));
+    assert(/\[Chorus\]\nO céu é verde na questão/.test(m) && /de rock brasileiro,/.test(m));
   });
   await teste('app aberto na versão antiga recebe os bytes do arquivo', async () => { const r = await pedir({}, 'musica'); assert.equal(Buffer.from(r.d.audio_base64, 'base64').toString(), 'mp3'); });
   await teste('música: um modelo cai, o outro canta; os dois caem, a letra é recitada', async () => {

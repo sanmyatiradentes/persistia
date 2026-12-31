@@ -19,5 +19,5 @@ ok(aplicarAcentos('o ceu e verde', 'o céu é muito verde'), null);          // 
 ok(aplicarAcentos('o ceu e verde', 'o mar é verde'), null);                // palavra trocada: recusa
 const l = letraEmPartes('verso um\nRefrão:\ncanta junto\nRefrao: de novo\nEstrofe 2:\nmais um');
 ok(l, '[Verse 1]\nverso um\n\n[Chorus]\ncanta junto\n\n[Chorus]\nde novo\n\n[Verse 2]\nmais um');
-ok(/completa de Forró, animada/.test(pedidoDeMusica({ estilo: 'Forró no estilo Fulano', letra: 'a' })), true);
+ok(/completa de rock brasileiro, animada/.test(pedidoDeMusica({ estilo: 'Forró no estilo Fulano', letra: 'a' })) && !/Fulano/.test(pedidoDeMusica({ estilo: 'Forró no estilo Fulano', letra: 'a' })), true);
 console.log(n + ' verificações certas');

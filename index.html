@@ -821,7 +821,7 @@
   .l-segue button[onclick^="expandirBloco"], .l-segue button[onclick^="expandirBloco"] + .muted{display:none}
   .l-segue .so-fora{display:none !important}
   .l-segue .task-h{pointer-events:none}   /* já vem aberto: não há o que abrir ou fechar */
-  .l-segue > .btn{width:100%; margin:16px 0 0}
+  .l-segue .v-nav{margin-top:18px}
   #leitor.tpmode .l-segue, #leitor.tpmode .l-ind, #leitor.tpmode .l-leg, #leitor.tpmode .mpl, #leitor.tpmode .mpl-t, #leitor.tpmode .mpl-esp{display:none !important}
   .folego{display:block; height:.7em}
   /* mapa mental de cada parágrafo */
@@ -2039,7 +2039,10 @@
   .assunto-feito span{font-weight:500; opacity:.85}
   .pdf-btn{flex:none; margin-left:auto; border:none; border-radius:999px; background:var(--accent); color:var(--on-accent,#fff); font:800 .78rem "Albert Sans",sans-serif; padding:8px 12px; cursor:pointer; white-space:nowrap; box-shadow:0 2px 8px rgba(11,159,116,.3)}
   .vjan-fim{padding:10px 14px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card)}
-  .vjan-fim .btn{width:100%; margin:0}
+  .v-nav .v-nl{display:flex; gap:8px}
+  .v-nav .btn{margin:0; padding:13px 12px; font-size:.92rem; line-height:1.2}
+  .v-nav .v-vai{flex:1} .v-nav .v-volta{flex:none}
+  .v-nav .lg-alt{display:block; margin:8px auto 0; padding:4px 10px; font-size:.8rem}
   body.vjan-aberta .fab, body.vjan-aberta .tabbar, body.vjan-aberta .wafab{display:none !important}
   /* os dois botões redondos saem da frente do texto enquanto a página desce e voltam ao subir */
   .fab, .wafab{transition:transform .25s, opacity .25s}
@@ -3231,7 +3234,7 @@
           <div class="player">
             <button class="play" id="musBtn" style="background:var(--warm)" onclick="tocarAudio('musica')" aria-label="Tocar música"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
             <div style="flex:1">
-              <b style="font-size:.88rem" id="musTitle">Forró do LIMPE</b>
+              <b style="font-size:.88rem" id="musTitle">Rock do LIMPE</b>
               <p class="muted" style="font-size:.75rem" id="musSub">PersisteIA Estúdio · Direito Administrativo</p>
             </div>
           </div>
@@ -3650,7 +3653,7 @@
       <button class="pdf-btn" id="vjanPdf" style="display:none" onclick="apostilaPDF()" aria-label="Baixar a apostila em PDF">⬇ Apostila PDF</button>
     </div>
     <div class="vjan-body" id="vjanBody"></div>
-    <div class="vjan-fim"><button class="btn" id="vjanOk" onclick="concluirVerboJanela()">✓ Concluí este verbo</button></div>
+    <div class="vjan-fim v-nav" id="vjanNav"></div>
   </div>
 
   <!-- ================= LEITOR ================= -->
@@ -3698,11 +3701,10 @@
         <h2 style="font-size:1rem">30 segundos de memória</h2>
         <p class="muted" style="font-size:.8rem; margin:4px 0 12px">Responder agora, sem voltar ao texto, faz a matéria ficar.</p>
         <div id="recapQs" style="display:flex; flex-direction:column; gap:12px"></div>
-        <div class="recap-fim" id="recapFim" style="margin-top:12px"><b>Muito bem ✓</b> Agora é só concluir aqui embaixo.</div>
+        <div class="recap-fim" id="recapFim" style="margin-top:12px"><b>Muito bem ✓</b> Pode seguir para o próximo.</div>
       </div>
       <div id="lSegB"></div>
-      <button class="btn" id="lerProx" onclick="proximaParteLer()">Próximo →</button>
-      <button class="btn ghost" id="lerOk" onclick="concluirVerboJanela()">✓ Concluí este verbo</button>
+      <div class="v-nav" id="lerNav"></div>
     </div>
     </div>
     <div class="l-done" id="lDone">
@@ -5213,9 +5215,10 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var a = document.querySelector('.screen.active');
     return a ? a.id.replace('scr-', '') : 'hoje';
   }
+  var TROCANDO = false;
   function empilhar(estado, hash){
     if(VOLTANDO) return;
-    try { history.pushState(estado, '', hash); } catch(e){}
+    try { history[TROCANDO ? 'replaceState' : 'pushState'](estado, '', hash); } catch(e){}
   }
   function nav(scr, btn){
     scr = mostrarTela(scr);
@@ -9430,10 +9433,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     $('cardRefazer').classList.toggle('fora', PARTE_LER !== 't-ler');
     $('lLeg').classList.toggle('fora', PARTE_LER !== 'lBody');
     $('leitor').classList.toggle('fora-texto', PARTE_LER !== 'lBody');
-    var i = l.map(function(p){ return p[0]; }).indexOf(PARTE_LER), px = l[i + 1], ha = px && NOME_PARTE[px[0]];
-    $('lerProx').style.display = ha ? '' : 'none';
-    if(ha) $('lerProx').textContent = 'Próximo: ' + px[1] + ' ' + ha + ' →';
-    $('lerOk').classList.toggle('ghost', !!ha || !!FEITOS.ler);
+    pintarNav();
   }
   function irParteLer(id){
     var r = $('lRola'); if(id === PARTE_LER) return;
@@ -9442,7 +9442,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     r.scrollTop = id === 'lBody' ? ROLAGEM_TEXTO : 0;   // volta ao ponto em que a leitura parou
     if(id === 'lBody'){ dimensionarCanvas(); redesenhar(); progressoRolagem(); }
   }
-  function proximaParteLer(){ var l = partesLer().map(function(p){ return p[0]; }), px = l[l.indexOf(PARTE_LER) + 1]; if(px) irParteLer(px); }
+  function vizinhaLer(d){ var l = partesLer().map(function(p){ return p[0]; }); return l[l.indexOf(PARTE_LER) + d]; }
   // três perguntas da própria aula, no fim da leitura
   var MEMORIA_DE = '';
   function pintarMemoria(){
@@ -11182,7 +11182,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     2: ['Por que o concurso público concretiza a impessoalidade?',
         'Porque troca a relação pessoal pelo <span class="realce">mérito</span>: qualquer pessoa, em igualdade de condições, disputa o cargo por critérios objetivos — ninguém entra por ser amigo de alguém. É a face "isonomia" da impessoalidade; a outra face é a vedação à promoção pessoal.<br><span class="fonte-chip">Fonte: art. 37, caput e II, CF</span><button class="fc-btn" onclick="fcSave(this)">virar flashcard</button>'],
     3: ['Me dá um macete para o LIMPE',
-        'Imagine um <span class="realce">balde de LIMPEza</span> no hall do órgão público — a Administração precisa estar sempre "limpa": <b>L</b>egalidade, <b>I</b>mpessoalidade, <b>M</b>oralidade, <b>P</b>ublicidade, <b>E</b>ficiência. E o E chegou por último, na faxina da Emenda 19/98. Quer fixar de vez? Toca o Forró do LIMPE na tela Hoje.<br><span class="fonte-chip">Fonte: art. 37, caput, CF</span><button class="fc-btn" onclick="fcSave(this)">virar flashcard</button>']
+        'Imagine um <span class="realce">balde de LIMPEza</span> no hall do órgão público — a Administração precisa estar sempre "limpa": <b>L</b>egalidade, <b>I</b>mpessoalidade, <b>M</b>oralidade, <b>P</b>ublicidade, <b>E</b>ficiência. E o E chegou por último, na faxina da Emenda 19/98. Quer fixar de vez? Toca o Rock do LIMPE na tela Hoje.<br><span class="fonte-chip">Fonte: art. 37, caput, CF</span><button class="fc-btn" onclick="fcSave(this)">virar flashcard</button>']
   };
   // Sugestões e subtítulo seguem o assunto que a aluna está estudando (antes ficavam
   // fixos em Direito Administrativo, o exemplo da demonstração).
@@ -11507,13 +11507,44 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     requestAnimationFrame(function(){ c.scrollTop = 0; });
     setTimeout(function(){ c.scrollTop = 0; }, 120);
   }
-  function pintarBotaoConcluir(){
+  /* ---------- fim de cada verbo: voltar, concluir e já seguir para o próximo, sem passar pela tela Hoje (31/12/2026) ---------- */
+  function verboVizinho(d){ var l = VERBOS_ANEL.map(function(x){ return x[0]; }); return VJAN ? VERBOS_ANEL[l.indexOf(VJAN.v) + d] || null : null; }
+  function pintarNav(){
     if(!VJAN) return;
-    var b = $(VJAN.v === 'ler' ? 'lerOk' : 'vjanOk'); if(!b) return;
-    var feito = !!FEITOS[VJAN.v];
-    b.textContent = feito ? '✓ Verbo concluído · toque para desfazer' : '✓ Concluí este verbo';
-    b.classList.toggle('ghost', feito);
-    if(VJAN.v === 'ler') pintarPartes();
+    var v = VJAN.v, ler = v === 'ler', box = $(ler ? 'lerNav' : 'vjanNav'), feito = !!FEITOS[v], px = verboVizinho(1), ant = verboVizinho(-1);
+    var volta = ant ? [ant[1], "irVerbo('" + ant[0] + "')"] : null, vai, extra;
+    var prox = px ? px[1] + ' →' : '';
+    vai = feito ? (px ? [prox, 'seguirVerbo()'] : ['Voltar à tela Hoje', 'seguirVerbo()']) : ['✓ Concluí' + (px ? ' · ' + prox : ' este verbo'), 'seguirVerbo(true)'];
+    extra = feito ? ['✓ Concluído · desfazer', 'desfazerVerbo()'] : px ? ['Ir para ' + px[1] + ' sem concluir', 'seguirVerbo()'] : null;
+    if(ler){
+      var a = vizinhaLer(-1), p = vizinhaLer(1);
+      volta = a ? [NOME_PARTE[a] || 'texto', "irParteLer('" + a + "')"] : null;
+      if(p && NOME_PARTE[p]){ extra = feito ? extra : vai; vai = ['Próximo: ' + NOME_PARTE[p] + ' →', "irParteLer('" + p + "')"]; }
+    }
+    box.innerHTML = '<div class="v-nl">' + (volta ? '<button class="btn ghost v-volta" onclick="' + volta[1] + '">← ' + volta[0] + '</button>' : '') +
+      '<button class="btn v-vai" onclick="' + vai[1] + '">' + vai[0] + '</button></div>' + (extra ? '<button class="lg-alt" onclick="' + extra[1] + '">' + extra[0] + '</button>' : '');
+  }
+  function pintarBotaoConcluir(){ pintarNav(); }
+  // troca de verbo com a janela aberta: a seta e o “voltar” do celular continuam levando à tela Hoje
+  function irVerbo(v){
+    if(!VJAN) return focoVerbo(v);
+    if(VJAN.v === 'ler' && !FASE && !FEITOS.ler) evento('leitura_teoria', 'ler', { marcacoes: marks }, 'em_andamento');
+    if(VJAN.v === 'ouvir') pararTodosOsSons();
+    TROCANDO = true;
+    try { focoVerbo(v); } finally { TROCANDO = false; }
+  }
+  function seguirVerbo(concluir){
+    if(!VJAN) return;
+    var v = VJAN.v, px = verboVizinho(1);
+    if(concluir && !FEITOS[v]){
+      evento(v === 'ler' ? 'leitura_teoria' : 'verbo_concluido_manual', v, v === 'ler' ? { marcacoes: marks } : { manual: true }, 'concluido');
+      toast('✓ ' + NOME_VERBO[v].split(' ·')[0] + ' concluído');
+    }
+    if(px) irVerbo(px[0]); else fecharVerbo();
+  }
+  function desfazerVerbo(){
+    if(!VJAN) return;
+    var v = VJAN.v; desmarcarVerbo(v); toast('Desfeito: ' + NOME_VERBO[v].split(' ·')[0] + ' voltou a ficar em aberto');
   }
   // Apertou sem querer: tocar de novo desfaz (13/12/2026)
   function desmarcarVerbo(v){
@@ -11548,17 +11579,6 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     var box = $('assuntoFeito'); if(!box) return;
     var feito = it && (it.status === 'concluido' || (it.cron_id in SEGUIR));
     box.style.display = feito ? '' : 'none';
-  }
-  function concluirVerboJanela(){
-    if(!VJAN) return;
-    var v = VJAN.v;
-    if(FEITOS[v]){ desmarcarVerbo(v); toast('Desfeito: ' + (NOME_VERBO[v] || v).split(' ·')[0] + ' voltou a ficar em aberto'); return; }
-    if(v === 'ler'){ toast('✓ Ler concluído'); reallyClose(true); return; }
-    if(!FEITOS[v]){
-      evento('verbo_concluido_manual', v, { manual: true }, 'concluido');
-      toast('✓ ' + (NOME_VERBO[v] || v).split(' ·')[0] + ' concluído');
-    }
-    fecharVerbo();
   }
   function devolverVerbo(){
     if(!VJAN) return;
@@ -11925,7 +11945,7 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
     } catch(e){}
   }
   // Carimbo da versão: some a dúvida sobre o que está realmente no ar.
-  var VERSAO = '31/12/2026 · o Ler com botões no topo (texto, fácil, desenho, vídeo, macete, quiz) e mapa mental em cada parágrafo';
+  var VERSAO = '31/12/2026 · seguir de um verbo para o outro sem voltar à tela Hoje, Ler com botões no topo e mapas em cada parágrafo, música em rock';
   var PAL = ['var(--d1)','var(--d2)','var(--d3)','var(--d4)','var(--d5)','var(--d6)','var(--d7)'];
 
   // A cor de cada disciplina é decidida uma vez, pela ordem em que ela aparece
@@ -13453,9 +13473,9 @@ if($('podTx')) $('podTx').innerHTML = '<p class="muted" style="font-size:.85rem"
 
   function aplicarMusica(c){
     var m = c.musica || {};
-    $('musCard').textContent = 'Bônus · ' + (m.estilo || 'Música do assunto');
-    $('musTitle').textContent = 'Música do assunto';
-    $('musSub').textContent = esc(m.estilo || '');
+    $('musCard').textContent = 'Bônus · Rock do assunto';
+    $('musTitle').textContent = 'Rock do assunto';
+    $('musSub').textContent = m.letra ? 'Rock brasileiro' : '';
     $('musLyr').innerHTML = m.letra
       ? md(m.letra).replace(/\n/g, '<br>')
       : '<span class="muted">Gerando a letra…</span>';

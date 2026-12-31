@@ -8,6 +8,9 @@ const VOZ_A = process.env.GEMINI_VOZ_A || 'Kore';   // ANA
 const VOZ_B = process.env.GEMINI_VOZ_B || 'Puck';   // LÉO
 // Áudio gravado antes desta data tem roteiro sem acento ou lei lida ao pé da letra: grava de novo no próximo play.
 const VOZ_NOVA_EM = '2026-12-28T23:54:00.000Z';
+// música gravada antes de virar rock não toca mais: a nova entra no lugar no próximo play
+const ROCK_EM = '2026-12-31T13:49:00.000Z';
+const valeDesde = tipo => tipo === 'musica' ? ROCK_EM : VOZ_NOVA_EM;
 // Modelos de voz atuais, pela Interactions API.
 const TTS_NOVOS = (process.env.GEMINI_TTS_NOVO || 'gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts').split(',').map(s => s.trim()).filter(Boolean);
 // Reserva: o Google desliga estes dois em 30/01/2027.
@@ -318,7 +321,7 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       const c = await db.execute({
         sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?',
-        args: [chave, kind, VOZ_NOVA_EM]
+        args: [chave, kind, valeDesde(kind)]
       });
       return c.rows.length
         ? await entregar(c.rows[0].dados, { cache: true })
@@ -337,7 +340,7 @@ module.exports = async (req, res) => {
     } else {
       const cache = await db.execute({
         sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?',
-        args: [chave, kind, VOZ_NOVA_EM]
+        args: [chave, kind, valeDesde(kind)]
       });
       if (cache.rows.length) {
         return await entregar(cache.rows[0].dados, { cache: true });
@@ -367,7 +370,7 @@ module.exports = async (req, res) => {
       sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)', args: [id, kind, dados, agora()]
     })), 'write');
     if (!refazer) {
-      const g = await db.execute({ sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?', args: [geral, kind, VOZ_NOVA_EM] });
+      const g = await db.execute({ sql: 'SELECT dados FROM audios WHERE topico_id = ? AND tipo = ? AND criado_em >= ?', args: [geral, kind, valeDesde(kind)] });
       if (g.rows.length) {
         await db.execute({ sql: 'INSERT OR REPLACE INTO audios (topico_id, tipo, dados, criado_em) VALUES (?,?,?,?)', args: [chave, kind, g.rows[0].dados, agora()] });
         return await entregar(g.rows[0].dados, { cache: true });
@@ -397,7 +400,7 @@ module.exports = async (req, res) => {
       texto = paraFala(dois ? r.texto : r.texto.replace(/^(ANA|LEO):\s*/gm, ''));
     } else {
       dois = false;
-      estilo = 'recitando com muita energia, na cadência de ' + String((pacote.musica || {}).estilo || 'um ritmo animado').slice(0, 40);
+      estilo = 'recitando com muita energia, na cadência de ' + 'rock';
       texto = paraFala(String((pacote.musica || {}).letra || '').slice(0, 1800));
     }
 
