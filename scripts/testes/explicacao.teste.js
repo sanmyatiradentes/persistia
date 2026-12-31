@@ -17,6 +17,7 @@ const e = { trecho: 'a', correcao: 'b' };
   });
   await teste('misturada fica abaixo de "muito bom"; ponto errado não conta como explicado', () => {
     const r = avaliar({ pontos: pt('certo', 'errado', 'certo'), erros: [e], resposta: 'misturada' }, P, fala); assert.equal(r.nota, 65); assert(r.faltaram.includes(P[1]));
+    assert.equal(avaliar({ pontos: pt('certo', 'certo', 'faltou'), erros: [], resposta: 'misturada' }, P, fala).nota, 80);
   });
   await teste('"certo" sem as palavras do aluno não vale', () => assert.equal(avaliar({ pontos: [{ n: 0, veredito: 'certo', prova: 'legalidade administrativa federal' }], erros: [], resposta: 'certa' }, P, fala).cobertos.length, 0));
   fim();

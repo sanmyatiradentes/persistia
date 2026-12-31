@@ -42,7 +42,8 @@ function avaliar(d, pontos, texto) {
   const erros = (d.erros || []).filter(e => e && e.trecho && e.correcao).slice(0, 4);
   const certos = pontos.filter((_, i) => v[i] === 'certo').length, errados = pontos.filter((_, i) => v[i] === 'errado').length;
   let nota = pontos.length ? (certos ? 40 + 60 * certos / pontos.length : 25) : (d.resposta === 'certa' ? 85 : 60);
-  nota = Math.min(nota - 15 * Math.min(3, Math.max(erros.length, errados)), TETO[d.resposta] || 100);
+  const falhas = Math.max(erros.length, errados), teto = d.resposta === 'misturada' && !falhas ? 100 : TETO[d.resposta] || 100;   // sem erro apontado, sem desconto
+  nota = Math.min(nota - 15 * Math.min(3, falhas), teto);
   return {
     cobertos: pontos.filter((_, i) => v[i] === 'certo'), faltaram: pontos.filter((_, i) => v[i] !== 'certo'), erros,
     comentario: String(d.comentario || '').slice(0, 600), nota: Math.max(10, Math.round(nota))   // zero desanima quem tentou
